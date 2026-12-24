@@ -1,0 +1,15 @@
+{
+  "name": "peilpunt",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sensorplatform voor de buitenruimte: prullenbakken, bomen, temperatuur, lucht en water",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "demo": "DEMO=1 DB_PATH=data/demo.db node --disable-warning=ExperimentalWarning server/index.js",
+    "preview": "node --disable-warning=ExperimentalWarning scripts/preview.js",
+    "plan": "node --disable-warning=ExperimentalWarning scripts/plan.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  }
+}

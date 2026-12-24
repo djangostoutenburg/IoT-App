@@ -1,0 +1,97 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { routes, Fail, DEFAULT_TILES } from './api.js';
+import { userOf } from './auth.js';
+import { ROLES } from '../shared/types.js';
+import { bus, checkOffline } from './ingest.js';
+import { run } from './db.js';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const tileHost = new URL((process.env.TILE_URL || DEFAULT_TILES).replace(/\{\w+\}/g, 'a')).origin;
+const HEADERS = {
+  'content-security-policy': `default-src 'self'; img-src 'self' data: ${tileHost}; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin',
+};
+const table = routes.map(([method, path, role, fn]) => ({ method, role, fn, re: new RegExp('^' + path.replaceAll('.', '\\.').replace(':id', '(\\d{1,12})') + '$') }));
+
+async function readBody(req) {
+  let size = 0; const parts = [];
+  for await (const c of req) { if ((size += c.length) > 64 * 1024) throw new Fail(413, 'Bericht is te groot'); parts.push(c); }
+  if (!size) return {};
+  // Een kruisverzoek vanaf een andere site kan geen JSON sturen zonder toestemming (CORS).
+  if (!/^application\/json/i.test(req.headers['content-type'] ?? '')) throw new Fail(415, 'Stuur JSON met content-type application/json');
+  let v; try { v = JSON.parse(Buffer.concat(parts)); } catch { throw new Fail(400, 'Dit is geen geldige JSON'); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Fail(400, 'Stuur een JSON-object');
+  return v;
+}
+
+function stream(req, res, user) {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+  res.write('retry: 4000\n\n');
+  const on = org => org === user.org && res.write('data: change\n\n');
+  // Elke 25 s een teken van leven; meteen ook controleren of de sessie nog geldig is.
+  const beat = setInterval(() => userOf(req) ? res.write(':\n\n') : res.end(), 25e3);
+  bus.on('change', on);
+  res.on('close', () => { bus.off('change', on); clearInterval(beat); });
+}
+
+async function serveFile(path, req, res) {
+  let rel; try { rel = normalize(decodeURIComponent(path)); } catch { throw new Fail(400, 'Ongeldig pad'); }
+  if (rel === sep) rel = '/index.html';
+  const base = rel.startsWith('/shared/') ? root : join(root, 'public');
+  if (rel.includes('..') || rel.includes('\0')) throw new Fail(404, 'Niet gevonden');
+  const data = await readFile(join(base, rel)).catch(() => { throw new Fail(404, 'Niet gevonden'); });
+  const zip = data.length > 1024 && extname(rel) !== '.woff2' && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
+  const out = zip ? await promisify(gzip)(data) : data;
+  res.writeHead(200, { 'content-type': MIME[extname(rel)] ?? 'application/octet-stream', vary: 'accept-encoding', ...(zip && { 'content-encoding': 'gzip' }),
+    'cache-control': /^\/(fonts|vendor|data)\//.test(rel) ? 'public, max-age=86400' : 'no-cache' });
+  res.end(out);
+}
+
+export const server = http.createServer(async (req, res) => {
+  for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
+  const json = (status, v) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(v)); };
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (!url.pathname.startsWith('/api/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw new Fail(405, 'Niet toegestaan');
+      return await serveFile(url.pathname, req, res);
+    }
+    if (url.pathname === '/api/stream') {
+      const user = userOf(req);
+      if (!user) throw new Fail(401, 'Log eerst in');
+      return stream(req, res, user);
+    }
+    const hits = table.filter(r => r.re.test(url.pathname)), r = hits.find(x => x.method === req.method);
+    if (!r) throw new Fail(hits.length ? 405 : 404, hits.length ? 'Niet toegestaan' : 'Niet gevonden');
+    let user = null;
+    if (r.role) {
+      user = userOf(req);
+      if (!user) throw new Fail(401, 'Log eerst in');
+      if (ROLES[user.role] < ROLES[r.role]) throw new Fail(403, 'Hiervoor heb je geen rechten');
+    }
+    const body = req.method === 'GET' ? {} : await readBody(req);
+    // Achter een eigen proxy staat het echte adres achteraan in x-forwarded-for.
+    const ip = process.env.TRUST_PROXY === '1' ? (req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() : req.socket.remoteAddress;
+    const out = await r.fn({ req, res, user, body, ip, id: r.re.exec(url.pathname)[1], query: url.searchParams, setCookie: c => res.setHeader('set-cookie', c) });
+    if (!res.headersSent) json(200, out);
+  } catch (e) {
+    if (!(e instanceof Fail)) console.error(e);
+    if (res.headersSent) return res.destroy();
+    json(e.status ?? 500, { error: e instanceof Fail ? e.message : 'Er ging iets mis op de server' });
+  }
+});
+
+if (process.env.DEMO === '1') await (await import('./demo.js')).startDemo();
+setInterval(checkOffline, 60e3).unref();
+const keepDays = Number(process.env.RETENTION_DAYS) || 400;
+setInterval(() => run('DELETE FROM readings WHERE ts < ?', Date.now() - keepDays * 864e5), 6 * 3600e3).unref();
+
+const port = process.env.PORT ?? 3000;
+server.listen(port, () => console.log(`Peilpunt draait op http://localhost:${server.address().port}`));

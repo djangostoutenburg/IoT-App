@@ -1,0 +1,260 @@
+import { all, get, run, tx } from './db.js';
+import { METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
+import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
+import { ingest, changed, reevaluate } from './ingest.js';
+import { checkWebhook, postWebhook } from './notify.js';
+
+export class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const need = (ok, msg, status = 400) => { if (!ok) throw new Fail(status, msg); };
+const str = (v, label, max = 120) => {
+  need(typeof v === 'string' && v.trim(), `Vul ${label} in`);
+  need(v.trim().length <= max, `${label} is te lang`);
+  return v.trim();
+};
+const num = (v, lo, hi, label) => { need(typeof v === 'number' && v >= lo && v <= hi, `${label} moet tussen ${lo} en ${hi} liggen`); return v; };
+const email = v => { v = str(v, 'een e-mailadres', 200).toLowerCase(); need(/^\S+@\S+\.\S+$/.test(v), 'Dit e-mailadres klopt niet'); return v; };
+const password = v => { need(typeof v === 'string' && v.length >= 10 && v.length <= 200, 'Kies een wachtwoord van minstens 10 tekens'); return v; };
+
+export function createOrg(name, extra = {}) {
+  const id = Number(run('INSERT INTO orgs(name,plan,demo,created) VALUES(?,?,?,?)', name, extra.plan ?? 'proef', extra.demo ? 1 : 0, Date.now()).lastInsertRowid);
+  for (const [type, t] of Object.entries(TYPES)) for (const r of t.rules)
+    run('INSERT INTO rules(org,type,metric,op,value,severity) VALUES(?,?,?,?,?,?)', id, type, r.metric, r.op, r.value, r.severity);
+  return id;
+}
+
+const device = (org, id) => get('SELECT * FROM devices WHERE id = ? AND org = ?', Number(id), org) ?? need(false, 'Apparaat niet gevonden', 404);
+const view = d => ({ id: d.id, type: d.type, name: d.name, lat: d.lat, lng: d.lng, dev_eui: d.dev_eui, config: JSON.parse(d.config),
+  last: JSON.parse(d.last), last_seen: d.last_seen, eta: d.eta });
+
+function config(type, c = {}) {
+  const out = { offline_h: num(c.offline_h ?? 6, 1, 720, 'Offline na (uur)') };
+  if (type === 'bin') out.depth_cm = num(c.depth_cm ?? 100, 5, 1000, 'Diepte van de bak');
+  if (TYPES[type].waters) {
+    const a = c.auto ?? {};
+    out.auto = { on: !!a.on, below: num(a.below ?? 20, 0, 100, 'Grens voor bodemvocht'), liters: num(a.liters ?? 40, 1, 500, 'Aantal liters') };
+  }
+  return out;
+}
+const eui = v => {
+  if (!v) return null;
+  v = String(v).replace(/[^0-9a-f]/gi, '').toUpperCase();
+  need(v.length === 16, 'Een DevEUI bestaat uit 16 hexadecimale tekens');
+  return v;
+};
+const unique = fn => { try { return fn(); } catch (e) { if (/UNIQUE/.test(e.message)) throw new Fail(409, 'Dit bestaat al'); throw e; } };
+
+const RANGES = { '24h': [864e5, 30 * 60e3], '7d': [7 * 864e5, 2 * 3600e3], '30d': [30 * 864e5, 8 * 3600e3] };
+const range = q => RANGES[q.get('range')] ?? RANGES['24h'];
+const metricOf = m => { need(Object.hasOwn(METRICS, m ?? ''), 'Onbekende meetwaarde'); return m; };
+const typeOf = t => { need(Object.hasOwn(TYPES, t ?? ''), 'Onbekend type'); return t; };
+const csv = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^-?[\d.]+$/.test(s)) s = "'" + s; return /[";\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+
+// [methode, pad, minimale rol (null = openbaar), afhandeling]
+export const routes = [
+  ['GET', '/api/public', null, () => ({ demo: process.env.DEMO === '1', signup: process.env.OPEN_REGISTRATION !== '0' })],
+
+  ['POST', '/api/register', null, async ({ body, ip, setCookie }) => {
+    need(process.env.OPEN_REGISTRATION !== '0', 'Registreren staat uit op deze server', 403);
+    need(!limited('reg:' + ip, 10, 3600e3), 'Te veel pogingen, probeer het later opnieuw', 429);
+    const org = str(body.org, 'de naam van je organisatie'), name = str(body.name, 'je naam'), mail = email(body.email);
+    const hash = await hashPassword(password(body.password));
+    const uid = unique(() => tx(() => {
+      const id = createOrg(org);
+      return run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', id, mail, name, hash, 'beheerder').lastInsertRowid;
+    }));
+    setCookie(startSession(Number(uid)));
+    return { ok: true };
+  }],
+  ['POST', '/api/login', null, async ({ body, ip, setCookie }) => {
+    const mail = email(body.email);
+    need(!limited('ip:' + ip, 60, 900e3) && !limited('mail:' + mail, 12, 900e3), 'Te veel pogingen, wacht een kwartier', 429);
+    const u = get('SELECT * FROM users WHERE email = ?', mail);
+    need(await checkPassword(String(body.password ?? '').slice(0, 200), u?.pass), 'E-mailadres of wachtwoord klopt niet', 401);
+    setCookie(startSession(u.id));
+    return { ok: true };
+  }],
+  ['POST', '/api/demo-login', null, ({ setCookie }) => {
+    need(process.env.DEMO === '1', 'Niet gevonden', 404);
+    setCookie(startSession(get("SELECT u.id FROM users u JOIN orgs o ON o.id = u.org WHERE o.demo = 1 AND u.role = 'beheerder'").id));
+    return { ok: true };
+  }],
+  ['POST', '/api/logout', 'kijker', ({ req, setCookie }) => {
+    run('DELETE FROM sessions WHERE hash = ?', sha(sidOf(req)));
+    setCookie(cookie('', 0));
+    return { ok: true };
+  }],
+  ['POST', '/api/password', 'kijker', async ({ user, body, setCookie }) => {
+    need(!limited('pw:' + user.id, 10, 900e3), 'Te veel pogingen, wacht een kwartier', 429);
+    const u = get('SELECT pass FROM users WHERE id = ?', user.id);
+    need(await checkPassword(String(body.current ?? '').slice(0, 200), u.pass), 'Je huidige wachtwoord klopt niet');
+    run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(password(body.password)), user.id);
+    run('DELETE FROM sessions WHERE user = ?', user.id);
+    setCookie(startSession(user.id));
+    return { ok: true };
+  }],
+
+  ['GET', '/api/state', 'kijker', ({ user }) => {
+    const o = get('SELECT * FROM orgs WHERE id = ?', user.org);
+    return {
+      now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role },
+      org: { name: o.name, plan: o.plan, lat: o.lat, lng: o.lng, demo: !!o.demo, has_token: !!o.token_hash,
+        webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
+      tiles: process.env.TILE_URL || DEFAULT_TILES,
+      devices: all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org).map(view),
+      alerts: all('SELECT * FROM alerts WHERE org = ? AND closed IS NULL ORDER BY opened DESC', user.org),
+      rules: all('SELECT id,type,metric,op,value,severity,enabled FROM rules WHERE org = ? ORDER BY id', user.org),
+    };
+  }],
+  ['GET', '/api/trend', 'kijker', ({ user, query }) => {
+    // Hele uren, en het lopende tijdvak telt nog niet mee: dan heeft pas een deel van de apparaten gemeten.
+    const type = typeOf(query.get('type')), [span, s] = range(query), step = Math.max(s, 3600e3);
+    return all(`SELECT r.ts / CAST(? AS INTEGER) * CAST(? AS INTEGER) ts, AVG(r.value) value FROM readings r JOIN devices d ON d.id = r.device
+      WHERE d.org = ? AND d.type = ? AND r.metric = ? AND r.ts > ? AND r.ts < ? GROUP BY 1 ORDER BY 1`,
+      step, step, user.org, type, TYPES[type].primary, Date.now() - span, Math.floor(Date.now() / step) * step);
+  }],
+
+  ['POST', '/api/devices', 'medewerker', ({ user, body }) => {
+    const type = typeOf(body.type), name = str(body.name, 'een naam');
+    const lat = num(body.lat, -90, 90, 'Breedtegraad'), lng = num(body.lng, -180, 180, 'Lengtegraad');
+    const conf = config(type, body.config), dev = eui(body.dev_eui), key = newToken('pp_');
+    const id = tx(() => {
+      const max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].devices;
+      need(get('SELECT COUNT(*) n FROM devices WHERE org = ?', user.org).n < max, `Je abonnement gaat tot ${max} apparaten`, 402);
+      return unique(() => run('INSERT INTO devices(org,type,name,lat,lng,key_hash,dev_eui,config,created) VALUES(?,?,?,?,?,?,?,?,?)',
+        user.org, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
+    });
+    changed(user.org);
+    return { id: Number(id), key };
+  }],
+  ['GET', '/api/devices/:id', 'kijker', ({ user, id }) => {
+    const d = device(user.org, id);
+    return {
+      alerts: all('SELECT * FROM alerts WHERE device = ? ORDER BY opened DESC LIMIT 20', d.id),
+      commands: all('SELECT * FROM commands WHERE device = ? ORDER BY created DESC LIMIT 20', d.id),
+      visits: all('SELECT * FROM visits WHERE device = ? ORDER BY ts DESC LIMIT 20', d.id),
+    };
+  }],
+  ['GET', '/api/devices/:id/series', 'kijker', ({ user, id, query }) => {
+    const d = device(user.org, id), [span, step] = range(query);
+    return all('SELECT ts / CAST(? AS INTEGER) * CAST(? AS INTEGER) ts, AVG(value) value FROM readings WHERE device = ? AND metric = ? AND ts > ? GROUP BY 1 ORDER BY 1',
+      step, step, d.id, metricOf(query.get('metric')), Date.now() - span);
+  }],
+  ['PATCH', '/api/devices/:id', 'medewerker', ({ user, id, body }) => {
+    const d = device(user.org, id);
+    unique(() => run('UPDATE devices SET name = ?, lat = ?, lng = ?, dev_eui = ?, config = ? WHERE id = ?',
+      str(body.name ?? d.name, 'een naam'), num(body.lat ?? d.lat, -90, 90, 'Breedtegraad'), num(body.lng ?? d.lng, -180, 180, 'Lengtegraad'),
+      body.dev_eui === undefined ? d.dev_eui : eui(body.dev_eui), JSON.stringify(config(d.type, { ...JSON.parse(d.config), ...body.config })), d.id));
+    changed(user.org);
+    return { ok: true };
+  }],
+  ['DELETE', '/api/devices/:id', 'beheerder', ({ user, id }) => {
+    run('DELETE FROM devices WHERE id = ?', device(user.org, id).id);
+    changed(user.org);
+    return { ok: true };
+  }],
+  ['POST', '/api/devices/:id/key', 'beheerder', ({ user, id }) => {
+    const key = newToken('pp_');
+    run('UPDATE devices SET key_hash = ? WHERE id = ?', sha(key), device(user.org, id).id);
+    return { key };
+  }],
+  ['POST', '/api/devices/:id/visit', 'medewerker', ({ user, id }) => {
+    run('INSERT INTO visits(device,by,ts) VALUES(?,?,?)', device(user.org, id).id, user.name, Date.now());
+    changed(user.org);
+    return { ok: true };
+  }],
+  ['POST', '/api/devices/:id/water', 'medewerker', ({ user, id, body }) => {
+    const d = device(user.org, id);
+    need(TYPES[d.type].waters, 'Dit apparaat kan geen water geven');
+    need(!d.dev_eui, 'Een klep via LoRaWAN aansturen kan nog niet', 409);
+    const liters = num(body.liters, 1, 500, 'Aantal liters');
+    need(!get("SELECT 1 FROM commands WHERE device = ? AND status = 'queued'", d.id), 'Er staat al een opdracht klaar', 409);
+    run('INSERT INTO commands(device,liters,by,created) VALUES(?,?,?,?)', d.id, liters, user.name, Date.now());
+    changed(user.org);
+    return { ok: true };
+  }],
+
+  ['GET', '/api/alerts', 'kijker', ({ user }) =>
+    all('SELECT a.* FROM alerts a WHERE a.org = ? AND closed IS NOT NULL ORDER BY closed DESC LIMIT 100', user.org)],
+  ['POST', '/api/alerts/:id/ack', 'medewerker', ({ user, id }) => {
+    const r = run('UPDATE alerts SET ack_by = ?, ack_at = ? WHERE id = ? AND org = ? AND ack_by IS NULL', user.name, Date.now(), Number(id), user.org);
+    need(r.changes, 'Deze melding is al opgepakt', 409);
+    changed(user.org);
+    return { ok: true };
+  }],
+  ['PUT', '/api/rules/:id', 'beheerder', ({ user, id, body }) => {
+    const r = get('SELECT * FROM rules WHERE id = ? AND org = ?', Number(id), user.org) ?? need(false, 'Regel niet gevonden', 404);
+    const m = METRICS[r.metric];
+    run('UPDATE rules SET value = ?, enabled = ? WHERE id = ?', num(body.value ?? r.value, m.min, m.max, m.label), (body.enabled ?? r.enabled) ? 1 : 0, r.id);
+    tx(() => reevaluate(user.org, r.type));
+    changed(user.org);
+    return { ok: true };
+  }],
+
+  ['PUT', '/api/org', 'beheerder', ({ user, body }) => {
+    const hook = body.webhook_url ? str(body.webhook_url, 'een webhook', 1000) : null;
+    if (hook) { const e = checkWebhook(hook); need(!e, e); }
+    run('UPDATE orgs SET name = ?, lat = ?, lng = ?, webhook_url = ? WHERE id = ?', str(body.name, 'een naam'),
+      num(body.lat, -90, 90, 'Breedtegraad'), num(body.lng, -180, 180, 'Lengtegraad'), hook, user.org);
+    changed(user.org);
+    return { ok: true };
+  }],
+  ['POST', '/api/org/webhook-test', 'beheerder', async ({ user }) => {
+    need(!limited('hook:' + user.org, 5, 60e3), 'Wacht even voor je opnieuw test', 429);
+    const o = get('SELECT name, webhook_url FROM orgs WHERE id = ?', user.org);
+    need(o.webhook_url, 'Sla eerst een webhook op');
+    need(await postWebhook(o.webhook_url, { text: `Testbericht van Peilpunt voor ${o.name}` }), 'De webhook gaf geen goed antwoord', 502);
+    return { ok: true };
+  }],
+  ['POST', '/api/org/token', 'beheerder', ({ user }) => {
+    const token = newToken('ppo_');
+    run('UPDATE orgs SET token_hash = ? WHERE id = ?', sha(token), user.org);
+    changed(user.org);
+    return { token };
+  }],
+  ['GET', '/api/users', 'beheerder', ({ user }) => all('SELECT id,name,email,role FROM users WHERE org = ? ORDER BY name', user.org)],
+  ['POST', '/api/users', 'beheerder', async ({ user, body }) => {
+    const pw = newToken('').slice(0, 14), role = body.role;
+    need(Object.hasOwn(ROLES, role ?? ''), 'Kies een rol');
+    const name = str(body.name, 'een naam'), mail = email(body.email), hash = await hashPassword(pw);
+    unique(() => run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', user.org, mail, name, hash, role));
+    return { password: pw };
+  }],
+  ['DELETE', '/api/users/:id', 'beheerder', ({ user, id }) => {
+    need(Number(id) !== user.id, 'Je kunt jezelf niet verwijderen');
+    need(run('DELETE FROM users WHERE id = ? AND org = ?', Number(id), user.org).changes, 'Niet gevonden', 404);
+    return { ok: true };
+  }],
+
+  ['GET', '/api/export.csv', 'kijker', ({ user, query, res }) => {
+    const type = typeOf(query.get('type')), [span] = range(query);
+    const rows = all(`SELECT d.name, r.metric, r.ts, r.value FROM devices d JOIN readings r ON r.device = d.id
+      WHERE d.org = ? AND d.type = ? AND r.ts > ? ORDER BY d.name, r.metric, r.ts LIMIT 500000`, user.org, type, Date.now() - span);
+    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="peilpunt-${type}.csv"` });
+    res.end('\ufeffnaam;meetwaarde;eenheid;tijd (UTC);waarde\r\n' + rows.map(r =>
+      [r.name, METRICS[r.metric].label, METRICS[r.metric].unit, new Date(r.ts).toISOString(), String(r.value).replace('.', ',')].map(csv).join(';')).join('\r\n'));
+  }],
+
+  // Sensoren: eigen sleutel per apparaat, of één token per organisatie voor The Things Stack.
+  ['POST', '/api/v1/measurements', null, ({ req, body, ip }) => {
+    const key = req.headers['x-device-key'] ?? bearer(req);
+    const d = key && get('SELECT * FROM devices WHERE key_hash = ?', sha(String(key)));
+    if (!d) { need(!limited('bad:' + ip, 60, 60e3), 'Te veel verzoeken', 429); need(false, 'Onbekende apparaatsleutel', 401); }
+    need(!limited('dev:' + d.id, 60, 60e3), 'Maximaal 60 berichten per minuut', 429);
+    const r = ingest(d, body);
+    need(!r.error, r.error, 422);
+    return r;
+  }],
+  ['POST', '/api/v1/ttn', null, ({ req, body, ip }) => {
+    const token = bearer(req), org = token && get('SELECT id FROM orgs WHERE token_hash = ?', sha(token));
+    if (!org) { need(!limited('bad:' + ip, 60, 60e3), 'Te veel verzoeken', 429); need(false, 'Onbekend token', 401); }
+    if (!body.uplink_message) return { ok: true, ignored: 'geen uplink' };
+    const d = get('SELECT * FROM devices WHERE org = ? AND dev_eui = ?', org.id, String(body.end_device_ids?.dev_eui ?? '').toUpperCase());
+    need(d, 'Geen apparaat met deze DevEUI', 404);
+    need(!limited('dev:' + d.id, 60, 60e3), 'Maximaal 60 berichten per minuut', 429);
+    const r = ingest(d, body.uplink_message.decoded_payload);
+    need(!r.error, r.error, 422);
+    return { ok: true, stored: r.stored };
+  }],
+];
+const bearer = req => /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
+export const DEFAULT_TILES = 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png';

@@ -1,0 +1,57 @@
+# Peilpunt
+
+Sensorplatform voor de buitenruimte: prullenbakken met vulgraadsensor, bodemvocht en irrigatie bij bomen, temperatuur, luchtkwaliteit, waterpeil en energie.
+
+## Starten
+
+Nodig: Node.js 22.13 of nieuwer. Er zijn geen andere pakketten om te installeren.
+
+```
+npm run demo      # met gesimuleerde stad, http://localhost:3000
+npm start         # leeg, maak zelf een account
+npm test
+npm run preview   # klikbaar voorbeeld zonder server, in preview/
+```
+
+## Sensor koppelen
+
+Voeg in de app een apparaat toe. Je krijgt één keer een sleutel te zien.
+
+```
+curl -X POST https://jouw-domein/api/v1/measurements \
+  -H "X-Device-Key: pp_…" -H "Content-Type: application/json" \
+  -d '{"fill": 72, "battery": 88}'
+```
+
+| Type | Meetwaarden |
+|---|---|
+| Prullenbak | `fill` (%) of `distance_cm` / `distance_mm`, `temperature`, `battery` |
+| Boom | `soil` (%), `temperature`, `battery` |
+| Temperatuurpunt | `temperature` (°C), `humidity`, `battery` |
+| Luchtkwaliteit | `pm25`, `co2`, `noise`, `battery` |
+| Waterpeil | `level` (cm), `temperature`, `battery` |
+| Energiemeter | `power` (kW) |
+
+- `ts` (ms of ISO-tijd) mag mee voor nagezonden metingen, tot 30 dagen terug.
+- Een veld `distance` zonder eenheid wordt gelezen als millimeters.
+- Bomen met waterklep krijgen in het antwoord `commands: [{"id": 7, "type": "water", "liters": 40}]`. Een opdracht wordt één keer uitgegeven. Meld hem af met `{"done": [7]}`.
+- LoRaWAN gaat via een webhook van The Things Stack naar `/api/v1/ttn`; het token maak je bij Instellingen. Een klep aansturen via LoRaWAN zit er nog niet in.
+
+## In productie
+
+Zet er een proxy met HTTPS voor (bijvoorbeeld Caddy) en draai één serverproces.
+
+| Variabele | Betekenis |
+|---|---|
+| `PORT`, `DB_PATH` | poort (3000) en databasebestand (`data/peilpunt.db`) |
+| `COOKIE_SECURE=1` | inlogcookie alleen via HTTPS, altijd aanzetten in productie |
+| `TRUST_PROXY=1` | bezoekersadres uit `X-Forwarded-For`, alleen achter je eigen proxy |
+| `OPEN_REGISTRATION=0` | niemand kan zelf een account maken |
+| `RETENTION_DAYS` | bewaartermijn van metingen (400) |
+| `TILE_URL` | andere kaartachtergrond; standaard PDOK, alleen Nederland |
+
+Abonnement van een klant aanpassen: `npm run plan -- klant@bedrijf.nl team`. Limieten staan in `shared/types.js`.
+
+## Bronnen
+
+Demokaart van Utrecht: © OpenStreetMap contributors, via Overture Maps Foundation (ODbL). Leaflet (BSD-2) en Barlow (OFL) zijn meegeleverd in `public/`.
