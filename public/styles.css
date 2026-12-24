@@ -129,3 +129,4 @@ dialog h2{font-size:28px}.types{display:grid;grid-template-columns:repeat(auto-f
   .wide{display:none}td,th{padding:8px 4px}.devices .badge{white-space:normal;display:inline-block}.devices .link{gap:7px;overflow-wrap:anywhere}.login{grid-template-columns:1fr}.poster{display:none}.alerts .badge{min-width:0}
   .now{grid-template-columns:96px 1fr;gap:16px}#toast{bottom:84px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.trends:empty{display:none}
