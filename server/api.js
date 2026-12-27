@@ -1,5 +1,5 @@
 import { all, get, run, tx } from './db.js';
-import { METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
+import { KINDS, METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
@@ -20,11 +20,16 @@ export function createOrg(name, extra = {}) {
   const id = Number(run('INSERT INTO orgs(name,plan,demo,created) VALUES(?,?,?,?)', name, extra.plan ?? 'proef', extra.demo ?? 0, Date.now()).lastInsertRowid);
   for (const [type, t] of Object.entries(TYPES)) for (const r of t.rules)
     run('INSERT INTO rules(org,type,metric,op,value,severity) VALUES(?,?,?,?,?,?)', id, type, r.metric, r.op, r.value, r.severity);
+  createProject(id, extra.project ?? { kind: 'project', name, lat: 52.0907, lng: 5.1214 });
   return id;
 }
+export const createProject = (org, p) => Number(run('INSERT INTO projects(org,kind,name,lat,lng,public_on,created) VALUES(?,?,?,?,?,?,?)', org, p.kind, p.name, p.lat, p.lng, p.public ? 1 : 0, Date.now()).lastInsertRowid);
+const project = (org, id) => get('SELECT * FROM projects WHERE id = ? AND org = ?', Number(id), org) ?? need(false, 'Project niet gevonden', 404);
+const projectOf = b => { need(Object.hasOwn(KINDS, b.kind ?? ''), 'Kies een soort'); return { kind: b.kind, name: str(b.name, 'een naam'), lat: num(b.lat, -90, 90, 'Breedtegraad'), lng: num(b.lng, -180, 180, 'Lengtegraad') }; };
+const refill = id => sync(id).catch(e => console.warn('Openbare bron:', e.message));
 
 const device = (org, id) => get('SELECT * FROM devices WHERE id = ? AND org = ?', Number(id), org) ?? need(false, 'Apparaat niet gevonden', 404);
-const view = d => ({ id: d.id, type: d.type, name: d.name, lat: d.lat, lng: d.lng, dev_eui: d.dev_eui, config: JSON.parse(d.config),
+const view = d => ({ id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, dev_eui: d.dev_eui, config: JSON.parse(d.config),
   last: JSON.parse(d.last), last_seen: d.last_seen, eta: d.eta });
 
 function config(type, c = {}) {
@@ -98,9 +103,10 @@ export const routes = [
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org);
     return {
       now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role },
-      org: { name: o.name, plan: o.plan, lat: o.lat, lng: o.lng, demo: o.demo === 1, public: !!o.public_on, has_token: !!o.token_hash,
+      org: { name: o.name, plan: o.plan, demo: o.demo === 1, has_token: !!o.token_hash,
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || DEFAULT_TILES,
+      projects: all('SELECT id, kind, name, lat, lng, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
       devices: all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org).map(view),
       alerts: all('SELECT * FROM alerts WHERE org = ? AND closed IS NULL ORDER BY opened DESC', user.org),
       rules: all('SELECT id,type,metric,op,value,severity,enabled FROM rules WHERE org = ? ORDER BY id', user.org),
@@ -108,22 +114,49 @@ export const routes = [
   }],
   ['GET', '/api/trend', 'kijker', ({ user, query }) => {
     // Hele uren, en het lopende tijdvak telt nog niet mee: dan heeft pas een deel van de apparaten gemeten.
-    const type = typeOf(query.get('type')), [span, s] = range(query), step = Math.max(s, 3600e3), metric = query.get('metric') ?? TYPES[type].primary;
+    const p = project(user.org, query.get('project')), type = typeOf(query.get('type')), [span, s] = range(query), step = Math.max(s, 3600e3), metric = query.get('metric') ?? TYPES[type].primary;
     need(TYPES[type].metrics.includes(metric), 'Onbekende meetwaarde');
     return all(`SELECT r.ts / CAST(? AS INTEGER) * CAST(? AS INTEGER) ts, AVG(r.value) value FROM readings r JOIN devices d ON d.id = r.device
-      WHERE d.org = ? AND d.type = ? AND r.metric = ? AND r.ts > ? AND r.ts < ? GROUP BY 1 ORDER BY 1`,
-      step, step, user.org, type, metric, Date.now() - span, Math.floor(Date.now() / step) * step);
+      WHERE d.project = ? AND d.type = ? AND r.metric = ? AND r.ts > ? AND r.ts < ? GROUP BY 1 ORDER BY 1`,
+      step, step, p.id, type, metric, Date.now() - span, Math.floor(Date.now() / step) * step);
+  }],
+
+  ['POST', '/api/projects', 'beheerder', ({ user, body }) => {
+    const p = projectOf(body), max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].projects;
+    need(!body.public || !limited('pub:' + user.org, 12, 600e3), 'Wacht even voor je weer openbare sensoren ophaalt', 429);
+    need(get('SELECT COUNT(*) n FROM projects WHERE org = ?', user.org).n < max, `Je abonnement gaat tot ${max} projecten`, 402);
+    const id = createProject(user.org, { ...p, public: body.public });
+    changed(user.org); if (body.public) refill(id);
+    return { id };
+  }],
+  ['PUT', '/api/projects/:id', 'beheerder', ({ user, id, body }) => {
+    const old = project(user.org, id), p = projectOf(body), moved = old.lat !== p.lat || old.lng !== p.lng, on = !!body.public;
+    const redo = on && (moved || !old.public_on);
+    need(!redo || !limited('pub:' + user.org, 12, 600e3), 'Wacht even voor je weer openbare sensoren ophaalt', 429);
+    run('UPDATE projects SET kind = ?, name = ?, lat = ?, lng = ? WHERE id = ?', p.kind, p.name, p.lat, p.lng, old.id);
+    if (redo || on !== !!old.public_on) setPublic(old.id, on); // op een nieuwe plek horen andere sensoren
+    changed(user.org); if (redo) refill(old.id);
+    return { ok: true };
+  }],
+  ['DELETE', '/api/projects/:id', 'beheerder', ({ user, id }) => {
+    const p = project(user.org, id);
+    need(get('SELECT COUNT(*) n FROM projects WHERE org = ?', user.org).n > 1, 'Je hebt minstens één project nodig');
+    need(!get('SELECT 1 FROM devices WHERE project = ? AND source IS NULL', p.id), 'Verwijder eerst de eigen apparaten in dit project');
+    run('DELETE FROM projects WHERE id = ?', p.id);
+    changed(user.org);
+    return { ok: true };
   }],
 
   ['POST', '/api/devices', 'medewerker', ({ user, body }) => {
+    const p = project(user.org, body.project ?? get('SELECT MIN(id) id FROM projects WHERE org = ?', user.org).id);
     const type = typeOf(body.type), name = str(body.name, 'een naam');
     const lat = num(body.lat, -90, 90, 'Breedtegraad'), lng = num(body.lng, -180, 180, 'Lengtegraad');
     const conf = config(type, body.config), dev = eui(body.dev_eui), key = newToken('pp_');
     const id = tx(() => {
       const max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].devices;
       need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n < max, `Je abonnement gaat tot ${max} apparaten`, 402);
-      return unique(() => run('INSERT INTO devices(org,type,name,lat,lng,key_hash,dev_eui,config,created) VALUES(?,?,?,?,?,?,?,?,?)',
-        user.org, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
+      return unique(() => run('INSERT INTO devices(org,project,type,name,lat,lng,key_hash,dev_eui,config,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        user.org, p.id, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
     });
     changed(user.org);
     return { id: Number(id), key };
@@ -152,7 +185,7 @@ export const routes = [
   }],
   ['DELETE', '/api/devices/:id', 'beheerder', ({ user, id }) => {
     const d = device(user.org, id);
-    if (d.source) run('INSERT OR IGNORE INTO public_skip VALUES(?,?)', user.org, d.source); // komt anders vanzelf terug
+    if (d.source) run('INSERT OR IGNORE INTO project_skip VALUES(?,?)', d.project, d.source); // komt anders vanzelf terug
     run('DELETE FROM devices WHERE id = ?', d.id);
     changed(user.org);
     return { ok: true };
@@ -198,15 +231,8 @@ export const routes = [
   ['PUT', '/api/org', 'beheerder', ({ user, body }) => {
     const hook = body.webhook_url ? str(body.webhook_url, 'een webhook', 1000) : null;
     if (hook) { const e = checkWebhook(hook); need(!e, e); }
-    run('UPDATE orgs SET name = ?, lat = ?, lng = ?, webhook_url = ? WHERE id = ?', str(body.name, 'een naam'),
-      num(body.lat, -90, 90, 'Breedtegraad'), num(body.lng, -180, 180, 'Lengtegraad'), hook, user.org);
+    run('UPDATE orgs SET name = ?, webhook_url = ? WHERE id = ?', str(body.name, 'een naam'), hook, user.org);
     changed(user.org);
-    return { ok: true };
-  }],
-  ['PUT', '/api/org/public', 'beheerder', ({ user, body }) => {
-    need(!limited('pub:' + user.org, 6, 600e3), 'Wacht even voor je dit opnieuw omzet', 429);
-    setPublic(user.org, !!body.on);
-    if (body.on) sync(user.org).catch(e => console.warn('Openbare bron:', e.message));
     return { ok: true };
   }],
   ['POST', '/api/org/webhook-test', 'beheerder', async ({ user }) => {
@@ -237,9 +263,9 @@ export const routes = [
   }],
 
   ['GET', '/api/export.csv', 'kijker', ({ user, query, res }) => {
-    const type = typeOf(query.get('type')), [span] = range(query);
+    const p = project(user.org, query.get('project')), type = typeOf(query.get('type')), [span] = range(query);
     const rows = all(`SELECT d.name, r.metric, r.ts, r.value FROM devices d JOIN readings r ON r.device = d.id
-      WHERE d.org = ? AND d.type = ? AND r.ts > ? ORDER BY d.name, r.metric, r.ts LIMIT 500000`, user.org, type, Date.now() - span);
+      WHERE d.project = ? AND d.type = ? AND r.ts > ? ORDER BY d.name, r.metric, r.ts LIMIT 500000`, p.id, type, Date.now() - span);
     res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="bor-iot-${type}.csv"` });
     res.end('\ufeffnaam;meetwaarde;eenheid;tijd (UTC);waarde\r\n' + rows.map(r =>
       [r.name, METRICS[r.metric].label, METRICS[r.metric].unit, new Date(r.ts).toISOString(), String(r.value).replace('.', ',')].map(csv).join(';')).join('\r\n'));

@@ -2,7 +2,7 @@
 // DEMO=sim: een gesimuleerde stad, om prullenbakken en bomen te tonen zonder hardware.
 import { readFileSync } from 'node:fs';
 import { all, get, run, tx } from './db.js';
-import { createOrg } from './api.js';
+import { createOrg, createProject } from './api.js';
 import { ingest, checkOffline } from './ingest.js';
 import { hashPassword, newToken } from './auth.js';
 
@@ -43,9 +43,10 @@ const sim = new Map();
 export async function startDemo(simulate) {
   if (!simulate) {
     if (get('SELECT 1 FROM orgs WHERE demo = 2')) return;
-    const org = createOrg('Utrecht', { plan: 'team', demo: 2 });
-    run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', org, 'open@demo.invalid', 'Demo-beheerder', await hashPassword(newToken('')), 'beheerder');
-    return run('UPDATE orgs SET public_on = 1 WHERE id = ?', org);
+    const org = createOrg('Demo Nederland', { plan: 'team', demo: 2, project: { kind: 'gemeente', name: 'Utrecht', lat: 52.0907, lng: 5.1214, public: true } });
+    createProject(org, { kind: 'gemeente', name: 'Rotterdam', lat: 51.9225, lng: 4.4792, public: true });
+    createProject(org, { kind: 'gemeente', name: 'Groningen', lat: 53.2194, lng: 6.5665, public: true });
+    return run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', org, 'open@demo.invalid', 'Demo-beheerder', await hashPassword(newToken('')), 'beheerder');
   }
   if (!get('SELECT 1 FROM orgs WHERE demo = 1')) await create();
   for (const d of all('SELECT d.* FROM devices d JOIN orgs o ON o.id = d.org WHERE o.demo = 1')) {
@@ -64,14 +65,14 @@ async function create() {
     const org = createOrg('Demo Stadsbeheer', { plan: 'team', demo: 1 });
     run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', org, 'demo@demo.invalid', 'Demo-beheerder', pass, 'beheerder');
     const spots = JSON.parse(readFileSync(new URL('./demo-spots.json', import.meta.url)));
-    const now = Date.now(), H = 3600e3;
+    const now = Date.now(), H = 3600e3, project = get('SELECT id FROM projects WHERE org = ?', org).id;
     const put = 'INSERT OR REPLACE INTO readings VALUES(?,?,?,?)';
     for (const [type, n] of Object.entries(COUNT)) for (let i = 0; i < n; i++) {
       let place;
       if (type === 'water') { const k = spots.findIndex(s => /brug|gracht|singel|kade/i.test(s[0])); place = spots.splice(k, 1)[0]; }
       else { const k = spots.findIndex(s => !/brug|Fietsen|passage/i.test(s[0])); place = spots.splice(k, 1)[0]; }
       const conf = { offline_h: 6, ...(type === 'bin' && { depth_cm: 90 }), ...(type === 'tree' && { auto: { on: i % 3 === 0, below: 20, liters: 40 } }) };
-      const id = Number(run('INSERT INTO devices(org,type,name,lat,lng,config,created) VALUES(?,?,?,?,?,?,?)', org, type, place[0], place[2], place[1], JSON.stringify(conf), now - 90 * 864e5).lastInsertRowid);
+      const id = Number(run('INSERT INTO devices(org,project,type,name,lat,lng,config,created) VALUES(?,?,?,?,?,?,?,?)', org, project, type, place[0], place[2], place[1], JSON.stringify(conf), now - 90 * 864e5).lastInsertRowid);
       const s = { ...start[type](), battery: i === 5 ? 16.3 : 60 + rnd() * 40 };
       const until = i === 7 && type === 'bin' ? now - 9 * H : now - 4 * 60e3, begin = now - 30 * 864e5;
       let prev = null;

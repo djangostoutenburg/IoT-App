@@ -1,9 +1,9 @@
-import { TYPES, METRICS, PLANS, ROLES, fmt, rulesFor } from './shared/types.js';
+import { KINDS, TYPES, METRICS, PLANS, ROLES, fmt, rulesFor } from './shared/types.js';
 import { planRoute } from './shared/route.js';
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, STATUS } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
-import { makeMap, markers, fit, drawRoute, pickPoint } from './map.js';
+import { makeMap, markers, fit, drawRoute, pickPoint, projectPins } from './map.js';
 
 async function http(method, path, body) {
   const r = await fetch('api' + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) });
@@ -14,10 +14,12 @@ async function http(method, path, body) {
 }
 const PRE = window.borPreview;                       // alleen gezet in de losse voorbeeldversie
 const api = PRE ? PRE.api : http;
-let S = null, view = null, map = null, openId = null, source = null, stateSeq = 0;
+let S = null, P = null, view = null, map = null, openId = null, source = null, stateSeq = 0;
 
+// Kleine voorkeuren, bewaard in deze browser.
+const store = { get: k => { try { return JSON.parse(localStorage.getItem('bor-' + k)) ?? {}; } catch { return {}; } }, set: (k, v) => { try { localStorage.setItem('bor-' + k, JSON.stringify(v)); } catch { /* dan alleen voor nu */ } } };
 const can = role => ROLES[S.me.role] >= ROLES[role];
-const byId = id => S.devices.find(d => d.id === Number(id));
+const byId = id => S.all.find(d => d.id === Number(id));
 const ORDER = { crit: 0, warn: 1, offline: 2, new: 3, ok: 4 };
 
 async function load() {
@@ -29,8 +31,18 @@ async function load() {
     d.value = d.last[TYPES[d.type].primary];
     d.status = !d.last_seen ? 'new' : a.some(x => x.severity === 'crit') ? 'crit' : d.silent ? 'offline' : a.length ? 'warn' : 'ok';
   }
-  S = s;
+  s.all = s.devices; s.allAlerts = s.alerts;
+  S = s; choose(P?.id ?? store.get('project').id);
 }
+/** Kiest het project waar alle schermen over gaan. */
+function choose(id) {
+  P = S.projects.find(p => p.id === id) ?? S.projects.reduce((a, b) => b.id < a.id ? b : a);
+  S.at = { lat: P.lat, lng: P.lng };
+  S.devices = S.all.filter(d => d.project === P.id);
+  S.alerts = S.allAlerts.filter(a => S.devices.some(d => d.id === a.device));
+  store.set('project', { id: P.id });
+}
+function openProject(id) { if (id !== P.id) { choose(id); filter = null; opened.clear(); } location.hash.slice(1) === 'overzicht' ? go() : location.hash = 'overzicht'; }
 let pending;
 function refresh() { // bundel snelle opeenvolgende wijzigingen
   pending ??= setTimeout(async () => { pending = null; try { await load(); view?.update?.(); updateNav(); wizardLive(); } catch { /* volgende melding probeert opnieuw */ } }, 400);
@@ -49,19 +61,20 @@ const alertText = a => a.metric === 'offline' ? 'Geen signaal meer' : `${METRICS
 const etaText = d => d.eta && (d.type === 'bin' ? 'bijna vol ' : 'te droog ') + until(d.eta);
 
 /* ---------- schil ---------- */
-const NAV = [['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route'], ['apparaten', 'Meetwaarden', 'list'], ['instellingen', 'Instellingen', 'gear']];
-const VIEWS = { overzicht, regels, meldingen, apparaten, kaart, rondes, instellingen, apparaat };
+const NAV = [['projecten', 'Projecten', 'layers'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route'], ['apparaten', 'Meetwaarden', 'list'], ['instellingen', 'Instellingen', 'gear']];
+const VIEWS = { overzicht, regels, meldingen, apparaten, kaart, rondes, instellingen, apparaat, projecten };
 // Tabbladen van de organisatie; een sensor heeft zijn eigen tabbladen.
 const TABS = [['overzicht', 'Dashboard', 'grid'], ['regels', 'Slimme regels', 'gear'], ['meldingen', 'Meldingen', 'bell'], ['apparaten', 'Meetwaarden', 'list'], ['kaart', 'Locatie', 'nav']];
 const tabbar = now => html`<nav class="tabs" aria-label="Onderdelen">${TABS.map(([id, l, ic]) => html`<a href="#${id}" ${id === now && 'aria-current=page'}>${icon(ic, 18)}${l}</a>`)}
   ${can('medewerker') && html`<button class="btn line" data-act="add">${icon('plus', 18)}Apparaat koppelen</button>`}</nav>`;
 const opened = new Set(), shown = {};
-const LOGO = html`<svg class="mark" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="currentColor" stroke-width="2.500"/><path d="M8.500 26a14 14 0 0 1 27 0" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="1.700 2.600"/><path d="M22 14c5 5.500 6.500 8.500 6.500 11.500a6.500 6.500 0 0 1-13 0c0-3 1.500-6 6.500-11.500z" fill="#14a014"/></svg>`;
+const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
   put($('#app'), html`<div class="shell">
     <nav class="nav" aria-label="Hoofdmenu">
-      <a class="logo" href="#overzicht">${LOGO}<span>BOR-IoT</span></a>
+      <a class="logo" href="#overzicht">${LOGO}</a>
+      <label class="switch"><span id="pname"></span>${icon('caret', 16)}<select id="pick" aria-label="Kies een project of gemeente"></select></label>
       <div class="scroller"><a href="#overzicht" data-nav="overzicht">${icon('grid')}<span>Dashboard</span></a><div class="tree" id="tree"></div>
       ${NAV.map(([id, label, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic)}<span>${label}</span><em></em></a>`)}</div>
       <div class="who"><span>${S.org.name}</span><button data-act="logout">Uitloggen</button></div>
@@ -70,6 +83,7 @@ function shell() {
       <label class="find"><input id="find" type="search" list="names" placeholder="Zoek een plek" aria-label="Zoek een plek">${icon('search', 26)}<datalist id="names"></datalist></label>
       <span class="avatar" title="${S.me.name}">${S.me.name.split(/[\s-]+/).slice(0, 2).map(w => w[0].toUpperCase()).join('')}</span></header>
     <main id="view" tabindex="-1"></main></div></div>`);
+  $('#pick').onchange = e => { const v = e.target.value; e.target.value = P.id; v === 'new' ? projectForm() : openProject(Number(v)); };
   $('#find').onchange = e => {
     const v = e.target.value.trim().toLowerCase(), d = v && (S.devices.find(x => x.name.toLowerCase() === v) ?? S.devices.find(x => x.name.toLowerCase().includes(v)));
     if (d) { openDevice(d.id); e.target.value = ''; } else if (v) toast('Geen plek met die naam');
@@ -81,6 +95,9 @@ function updateNav() {
     a.toggleAttribute('aria-current', a.dataset.nav === now);
     if (a.dataset.nav === 'meldingen') $('em', a).textContent = open || '';
   });
+  renew($('#pname'), html`<b>${P.name}</b><small>${KINDS[P.kind]}</small>`);
+  renew($('#pick'), html`${Object.entries(KINDS).map(([k, l]) => { const g = S.projects.filter(p => p.kind === k); return g.length > 0 && html`<optgroup label="${l}">${g.map(p => html`<option value="${p.id}">${p.name}</option>`)}</optgroup>`; })}${can('beheerder') && html`<option value="new">+ Nieuw project of gemeente</option>`}`);
+  $('#pick').value = P.id;
   renew($('#names'), S.devices.map(d => html`<option value="${d.name}">${TYPES[d.type].label}</option>`));
   renew($('#tree'), present().map(t => {
     const l = S.devices.filter(d => d.type === t), on = opened.has(t), n = shown[t] ?? 4, list = l.filter((d, i) => i < n || d.id === openId);
@@ -92,9 +109,10 @@ const present = () => Object.keys(TYPES).filter(t => S.devices.some(d => d.type 
 function go() {
   if (!S) return;
   const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (name !== 'apparaat' || byId(id)) ? name : 'overzicht';
-  map?.remove(); map = null; openId = v === 'apparaat' ? Number(id) : null; document.body.classList.remove('maxed');
+  if (v === 'apparaat' && byId(id).project !== P.id) choose(byId(id).project);
+  map?.stop().remove(); map = null; openId = v === 'apparaat' ? Number(id) : null; document.body.classList.remove('maxed');
   $('#view').className = 'v-' + v; $('#view').onchange = null; editing = false;
-  $('#title').textContent = openId ? byId(openId).name : NAV.find(n => n[0] === v && ['rondes', 'instellingen'].includes(v))?.[1] ?? S.org.name;
+  $('#title').textContent = openId ? byId(openId).name : NAV.find(n => n[0] === v && ['projecten', 'rondes', 'instellingen'].includes(v))?.[1] ?? P.name;
   if (openId) opened.add(byId(openId).type);
   view = VIEWS[v]($('#view')) ?? null;
   updateNav(); $('#view').scrollTop = 0;
@@ -117,7 +135,6 @@ const toolbar = (range, extra = '') => html`<div class="tools"><button class="fl
   ${document.fullscreenEnabled && html`<button class="iconbtn" data-act="full" aria-label="Volledig scherm">${icon('expand', 19)}</button>`}</div>`;
 
 // Volgorde en verborgen widgets, per scherm bewaard in deze browser.
-const store = { get: k => { try { return JSON.parse(localStorage.getItem('bor-' + k)) ?? {}; } catch { return {}; } }, set: (k, v) => { try { localStorage.setItem('bor-' + k, JSON.stringify(v)); } catch { /* dan alleen voor nu */ } } };
 const boardKey = () => openId ? 'sensor' : 'dashboard';
 const wid = w => w.dataset.w.startsWith('m-') ? 'm-' + [...w.parentElement.querySelectorAll('[data-w^="m-"]')].indexOf(w) : w.dataset.w;
 function arrange() {
@@ -151,8 +168,9 @@ function overzicht(el) {
   const types = present();
   if (filter && !types.includes(filter)) filter = null;
   if (!S.devices.length) {
-    put(el, html`${tabbar('overzicht')}<section class="widget start"><h2>Koppel je eerste apparaat</h2><p>Kies wat je wilt meten, prik de plek op de kaart en je krijgt een sleutel voor de sensor. Je kunt bij Instellingen ook openbare sensoren uit de buurt laten meelopen.</p>
-      ${can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Apparaat koppelen</button>`}</section>`);
+    put(el, html`${tabbar('overzicht')}<section class="widget start"><h2>${P.public && !PRE ? 'Sensoren worden opgehaald' : `Koppel het eerste apparaat in ${P.name}`}</h2><p>${P.public && !PRE ? 'De openbare sensoren in de buurt verschijnen hier vanzelf, meestal binnen een minuut.' : 'Kies wat je wilt meten, prik de plek op de kaart en je krijgt een sleutel voor de sensor.'}</p>
+      <div class="acts">${can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Apparaat koppelen</button>`}${can('beheerder') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div></section><div class="bigmap"><div id="map"></div></div>`);
+    map = makeMap($('#map'), S);
     return { update: () => S.devices.length && go() };
   }
   const list = () => S.devices.filter(d => !filter || d.type === filter);
@@ -178,8 +196,8 @@ function overzicht(el) {
     if ($('#b-chart .empty')) chart(); // de historie komt soms later binnen
   }
   async function chart() {
-    const range = B.range, got = await Promise.all(lines.map(m => api('GET', `/trend?type=${main}&metric=${m}&range=${range}`).catch(() => []))), p = $('#b-chart .plot');
-    if (p && range === B.range && $('#w-chart')) view.redraw = plot(p, lines.map((m, i) => ({ metric: m, name: `gemiddelde van ${S.devices.filter(d => d.type === main && d.last[m] !== undefined).length} plekken`, pts: got[i] })), { keep });
+    const range = B.range, pid = P.id, got = await Promise.all(lines.map(m => api('GET', `/trend?project=${pid}&type=${main}&metric=${m}&range=${range}`).catch(() => []))), p = $('#b-chart .plot');
+    if (p && range === B.range && pid === P.id && $('#w-chart')) view.redraw = plot(p, lines.map((m, i) => ({ metric: m, name: `gemiddelde van ${S.devices.filter(d => d.type === main && d.last[m] !== undefined).length} plekken`, pts: got[i] })), { keep });
   }
   $('#period').onchange = e => { B.range = e.target.value; keep.win = [0, 1]; renew($('#ptext'), periodText(B.range)); chart(); };
   $('#ftype').onchange = e => { filter = e.target.value || null; go(); };
@@ -247,7 +265,7 @@ function rondes(el) {
     <label class="slider"><span id="rl"></span><input id="rs" type="range" min="10" max="${R.type === 'bin' ? 95 : 50}" step="5" value="${R[R.type]}"></label><div id="rb"></div></aside>`);
   map = makeMap($('#map'), S);
   let layer, key = '';
-  const depot = { lat: S.org.lat, lng: S.org.lng };
+  const depot = S.at;
   const update = () => {
     const bin = R.type === 'bin', lim = R[R.type], t = TYPES[R.type], all = S.devices.filter(d => d.type === R.type && d.value !== undefined);
     const pick = all.filter(d => bin ? d.value >= lim : d.value <= lim), route = planRoute(depot, pick), full = planRoute(depot, all);
@@ -270,7 +288,7 @@ function rondes(el) {
 /* ---------- meldingen ---------- */
 function meldingen(el) {
   put(el, html`${tabbar('meldingen')}<div class="duo"><section class="panel"><h2>Open</h2><div id="open"></div></section><section class="panel"><h2>Opgelost</h2><div id="hist"></div></section></div>`);
-  const item = a => { const d = byId(a.device); return d && html`<li>${a.closed ? '' : badge(a.metric === 'offline' ? 'offline' : a.severity)}<button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span><b>${d.name}</b><small>${alertText(a)}</small></span></button>
+  const item = a => { const d = byId(a.device); return d?.project === P.id && html`<li>${a.closed ? '' : badge(a.metric === 'offline' ? 'offline' : a.severity)}<button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span><b>${d.name}</b><small>${alertText(a)}</small></span></button>
     <span class="time">${a.closed ? `${when(a.opened)}, opgelost na ${until(Date.now() + a.closed - a.opened).replace('over ', '')}` : ago(a.opened)}</span>
     ${!a.closed && (a.ack_by ? html`<span class="time">Opgepakt door ${a.ack_by}</span>` : can('medewerker') && html`<button class="btn small" data-act="ack" data-id="${a.id}">Oppakken</button>`)}</li>`; };
   const update = () => {
@@ -284,25 +302,18 @@ function meldingen(el) {
 
 /* ---------- instellingen ---------- */
 function instellingen(el) {
-  const admin = can('beheerder'), plan = PLANS[S.org.plan], used = S.devices.filter(d => !d.config.public).length;
+  const admin = can('beheerder'), plan = PLANS[S.org.plan], used = S.all.filter(d => !d.config.public).length;
   put(el, html`<div class="settings">
-    <section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} apparaten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div></section>
+    <section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} eigen apparaten en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div></section>
     ${admin && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
-      <div class="two"><label>Startpunt breedtegraad<input name="lat" type="number" step="any" value="${S.org.lat}" required></label><label>Lengtegraad<input name="lng" type="number" step="any" value="${S.org.lng}" required></label></div>
       <label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>
       <div class="acts"><button class="btn">Opslaan</button><button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button></div></form></section>`}
     <section class="panel"><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section>
-    ${admin && html`<section class="panel full"><h2>Openbare sensoren in de buurt</h2><p>Laat echte metingen rond je startpunt meelopen: temperatuur en fijnstof van Sensor.Community, fijnstof van Luchtmeetnet en waterstanden van Rijkswaterstaat. Ze tellen niet mee voor je abonnement.</p>
-      <label class="check"><input type="checkbox" id="public" ${S.org.public && 'checked'}><span>Openbare sensoren tonen</span></label></section>`}
     ${admin && html`<section class="panel"><h2>LoRaWAN via The Things Stack</h2><p>Maak daar een webhook (JSON) met pad <code>${origin()}/api/v1/ttn</code>, zet alleen “Uplink message” aan en voeg de header <code>Authorization: Bearer &lt;token&gt;</code> toe.</p>
       <div id="token"></div><button class="btn quiet" data-act="token" ${S.org.has_token && 'data-sure'}>${S.org.has_token ? 'Vervang token' : 'Maak token'}</button></section>
     <section class="panel"><h2>Team</h2><ul class="team" id="team"></ul><form data-form="user"><div class="two"><label>Naam<input name="name" required></label><label>E-mailadres<input name="email" type="email" required></label></div>
       <label>Rol<select name="role"><option value="medewerker">Medewerker: meldingen, rondes en apparaten</option><option value="kijker">Kijker: alleen bekijken</option><option value="beheerder">Beheerder: alles</option></select></label><button class="btn">Collega toevoegen</button><div id="newuser"></div></form></section>`}</div>`);
   if (admin) team();
-  if (admin) $('#public').onchange = async e => {
-    try { await api('PUT', '/org/public', { on: e.target.checked }); toast(e.target.checked ? 'Sensoren worden opgehaald, dit duurt ongeveer een minuut' : 'Openbare sensoren verwijderd'); refresh(); }
-    catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
-  };
   return {};
 }
 const team = () => api('GET', '/users').then(l => $('#team') && put($('#team'), l.map(u => html`<li><span><b>${u.name}</b><small>${u.email}, ${u.role}</small></span>${u.id !== S.me.id && html`<button class="btn quiet small" data-act="deluser" data-sure data-id="${u.id}">Verwijder</button>`}</li>`))).catch(e => toast(e.message));
@@ -385,10 +396,50 @@ const extra = (type, c = {}) => type === 'bin' ? html`<label>Diepte van de bak<s
     <div class="two"><label>Bij bodemvocht tot<span class="unit"><input name="auto_below" type="number" min="0" max="100" value="${c.auto?.below ?? 20}">%</span></label><label>Hoeveelheid<span class="unit"><input name="auto_liters" type="number" min="1" max="500" value="${c.auto?.liters ?? 40}">liter</span></label></div></fieldset>` : '';
 const confOf = f => ({ ...(f.offline_h && { offline_h: +f.offline_h }), ...(f.depth_cm && { depth_cm: +f.depth_cm }), ...(f.auto_below && { auto: { on: !!f.auto_on, below: +f.auto_below, liters: +f.auto_liters } }) });
 
+/* ---------- projecten ---------- */
+function projecten(el) {
+  put(el, html`<div class="tools"><p class="note" id="count"></p>${can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus', 18)}Nieuw project of gemeente</button>`}</div>
+    <div class="projects"><ul id="plist"></ul><div class="bigmap"><div id="map"></div></div></div>`);
+  map = makeMap($('#map'), S, { all: () => S.projects });
+  projectPins(map, S.projects.map(p => ({ ...p, now: p.id === P.id })), openProject); fit(map, S.projects, 60, 11);
+  const key = () => JSON.stringify(S.projects), was = key();
+  const update = () => {
+    if (key() !== was) return go();
+    $('#count').textContent = `${S.projects.length} ${S.projects.length === 1 ? 'project' : 'projecten'}, ${S.all.length} sensoren`;
+    renew($('#plist'), S.projects.map(p => {
+      const l = S.all.filter(d => d.project === p.id), n = l.filter(d => d.status !== 'ok' && d.status !== 'new').length;
+      return html`<li class="${p.id === P.id && 'now'}"><button class="open" data-act="openproject" data-id="${p.id}"><small>${KINDS[p.kind]}</small><b>${p.name}</b>
+        <span class="counts">${Object.keys(TYPES).map(t => [t, l.filter(d => d.type === t).length]).filter(x => x[1]).map(([t, c]) => html`<span title="${TYPES[t].plural}">${icon(t, 17)}${c}</span>`)}${!l.length && html`<span>Nog geen sensoren</span>`}</span></button>
+        <span class="side2">${n > 0 && html`<span class="badge crit">${n} ${n === 1 ? 'melding' : 'meldingen'}</span>`}${can('beheerder') && html`<button class="iconbtn" data-act="editproject" data-id="${p.id}" aria-label="${p.name} aanpassen">${icon('gear')}</button>`}</span></li>`; }));
+  };
+  update();
+  return { update };
+}
+let towns;
+async function projectForm(p) {
+  towns ??= await fetch('gemeenten.json').then(r => r.json()).catch(() => []);
+  const el = $('#dialog'), own = p && S.all.some(d => d.project === p.id && !d.config.public), n = p && S.all.filter(d => d.project === p.id).length;
+  W = { project: p?.id, lat: p?.lat ?? S.at.lat, lng: p?.lng ?? S.at.lng, placed: !!p };
+  put(el, html`<header><h2>${p ? `${p.name} aanpassen` : 'Nieuw project of gemeente'}</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>
+    <form data-form="project"><fieldset class="kinds"><legend>Soort</legend>${Object.entries(KINDS).map(([k, l]) => html`<label><input type="radio" name="kind" value="${k}" ${k === (p?.kind ?? 'gemeente') && 'checked'}><span>${l}</span></label>`)}</fieldset>
+      <label id="townrow">Gemeente<input id="town" list="towns" placeholder="Typ de naam, bijvoorbeeld Amersfoort" autocomplete="off" value="${p?.kind === 'gemeente' ? p.name : ''}"><datalist id="towns">${towns.map(t => html`<option value="${t[0]}"></option>`)}</datalist></label>
+      <label id="namerow">Naam<input name="name" maxlength="120" value="${p?.name ?? ''}" placeholder="Bijvoorbeeld Nieuwe aanplant Stationsplein"></label>
+      <div><span class="lab">Middelpunt, klik op de kaart om te verplaatsen</span><div id="wmap"></div></div>
+      ${PRE ? html`<p class="note">In dit voorbeeld blijft een nieuw project staan tot je de pagina ververst, en komen er geen openbare metingen bij.</p>` : html`<label class="check"><input type="checkbox" name="public" ${(p ? p.public : true) && 'checked'}><span>Openbare sensoren in de buurt tonen<br><small>Echte metingen van Sensor.Community, Luchtmeetnet en Rijkswaterstaat. Ze tellen niet mee voor je abonnement.</small></span></label>`}
+      <div class="acts"><button class="btn">${p ? 'Opslaan' : 'Aanmaken'}</button>${p && S.projects.length > 1 && (own ? html`<small>Verwijderen kan als er geen eigen apparaten meer in zitten.</small>` : html`<button type="button" class="btn danger" data-act="delproject" data-sure data-id="${p.id}">Verwijder project${n ? ` met ${n} sensoren` : ''}</button>`)}</div></form>`);
+  if (!el.open) el.showModal();
+  W.map = makeMap($('#wmap'), S); W.map.setView([W.lat, W.lng], p ? 12 : 8);
+  W.set = pickPoint(W.map, W, at => { Object.assign(W, at); W.placed = true; });
+  const kind = () => el.querySelector('[name=kind]:checked').value, rows = () => { $('#namerow').hidden = kind() === 'gemeente'; $('#townrow').firstChild.data = kind() === 'gemeente' ? 'Gemeente' : 'Ligt in gemeente (zet de kaart op de goede plek)'; };
+  el.querySelectorAll('[name=kind]').forEach(i => { i.onchange = rows; }); rows();
+  $('#town').oninput = e => { const t = towns.find(x => x[0].toLowerCase() === e.target.value.trim().toLowerCase()); if (t) { W.set({ lat: t[1], lng: t[2] }); W.map.setView([t[1], t[2]], 12, { animate: false }); } };
+  $('#town').focus();
+}
+
 /* ---------- koppelen ---------- */
 let W = null;
 function wizard() {
-  W = { step: 1, lat: S.org.lat, lng: S.org.lng };
+  W = { step: 1, ...S.at };
   $('#dialog').showModal(); wizardStep();
 }
 function wizardStep() {
@@ -407,7 +458,7 @@ function wizardStep() {
   const sample = JSON.stringify({ [t.primary]: { fill: 42, soil: 31, temperature: 18.5, pm25: 12, level: 74, power: 9.5 }[t.primary], ...(t.metrics.includes('battery') && { battery: 95 }) });
   const url = origin() + '/api/v1/measurements';
   put(el, html`<header><h2>${W.name} is aangemaakt</h2>${x}</header>
-    <p class="wait" id="wait">Wacht op de eerste meting…</p>
+    <p class="wait" id="wait">${PRE ? 'In dit voorbeeld komen geen nieuwe metingen binnen' : 'Wacht op de eerste meting…'}</p>
     ${W.eui ? html`<p>Dit apparaat stuurt via The Things Stack. Stel de webhook één keer in bij Instellingen. Daarna komt de eerste uplink hier vanzelf binnen.</p>` : html`
     <h3>Apparaatsleutel</h3>${secret(W.key, 'Bewaar hem nu, de sleutel is later niet meer op te vragen.')}
     <h3>Testen vanaf je computer</h3><pre>curl -X POST ${url} \\
@@ -444,6 +495,8 @@ $('#dialog').addEventListener('close', () => { W?.map?.remove(); W = null; });
 /* ---------- acties ---------- */
 const act = {
   open: e => openDevice(e.dataset.id), add: wizard,
+  newproject: () => projectForm(), editproject: e => projectForm(S.projects.find(p => p.id === Number(e.dataset.id))), openproject: e => openProject(Number(e.dataset.id)),
+  delproject: async e => { await api('DELETE', '/projects/' + e.dataset.id); $('#dialog').close(); await load(); toast('Project verwijderd'); location.hash.slice(1) === 'projecten' ? go() : location.hash = 'projecten'; },
   more: e => { shown[e.dataset.v] = (shown[e.dataset.v] ?? 4) + 20; updateNav(); },
   reload: () => { left = 30; refresh(); view?.every?.(); },
   edit: () => { editing = !editing; const b = $('.board'); b.classList.toggle('edit', editing); $('#elabel').textContent = editing ? 'Klaar met bewerken' : 'Widgets bewerken'; if (!editing) saveBoard(); view.resize?.(); },
@@ -465,7 +518,7 @@ const act = {
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
   token: async () => { const r = await api('POST', '/org/token'); put($('#token'), secret(r.token, 'Bewaar hem nu, later is hij niet meer op te vragen.')); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
-  export: () => { const t = q.type || 'bin'; if (PRE) return toast('Exporteren kan niet in dit voorbeeld'); location.href = `api/export.csv?type=${t}&range=30d`; toast(`Export van ${TYPES[t].plural.toLowerCase()}, laatste 30 dagen`); },
+  export: () => { const t = q.type || 'bin'; if (PRE) return toast('Exporteren kan niet in dit voorbeeld'); location.href = `api/export.csv?project=${P.id}&type=${t}&range=30d`; toast(`Export van ${TYPES[t].plural.toLowerCase()}, laatste 30 dagen`); },
   logout: async () => { await api('POST', '/logout'); location.reload(); },
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
@@ -484,12 +537,21 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#dialo
 const form = {
   login: async f => { await api('POST', '/login', f); start(); },
   register: async f => { await api('POST', '/register', f); start(); },
-  org: async f => { await api('PUT', '/org', { ...f, lat: +f.lat, lng: +f.lng }); toast('Opgeslagen'); },
+  org: async f => { await api('PUT', '/org', f); toast('Opgeslagen'); },
   user: async (f, el) => { const r = await api('POST', '/users', f); el.reset(); put($('#newuser'), secret(r.password, `Tijdelijk wachtwoord voor ${f.email}. Geef het zelf door.`)); team(); },
   password: async (f, el) => { await api('POST', '/password', f); el.reset(); toast('Wachtwoord gewijzigd'); },
   water: async f => { await api('POST', `/devices/${openId}/water`, { liters: +f.liters }); toast('Opdracht staat klaar, de klep haalt hem op bij het volgende bericht'); refresh(); },
+  project: async (f, el) => {
+    const town = $('#town', el).value.trim(), name = f.kind === 'gemeente' ? towns.find(t => t[0].toLowerCase() === town.toLowerCase())?.[0] : f.name.trim();
+    if (!name) throw new Error(f.kind === 'gemeente' ? 'Kies een gemeente uit de lijst' : 'Geef het project een naam');
+    if (!W.placed) throw new Error('Kies een gemeente of klik op de kaart');
+    const body = { kind: f.kind, name, lat: W.lat, lng: W.lng, public: !!f.public }, id = W.project;
+    const got = await api(id ? 'PUT' : 'POST', id ? '/projects/' + id : '/projects', body);
+    $('#dialog').close(); await load(); toast(id ? 'Opgeslagen' : `${name} is aangemaakt`);
+    if (id) { choose(P.id); go(); } else openProject(got.id);
+  },
   device: async f => { await api('PATCH', '/devices/' + openId, { name: f.name, lat: +f.lat, lng: +f.lng, dev_eui: f.dev_eui, config: confOf(f) }); toast('Opgeslagen'); refresh(); },
-  add: async f => { const r = await api('POST', '/devices', { type: W.type, name: f.name, lat: W.lat, lng: W.lng, dev_eui: f.dev_eui, config: confOf(f) }); Object.assign(W, { ...r, name: f.name, eui: f.dev_eui, step: 3 }); wizardStep(); refresh(); },
+  add: async f => { const r = await api('POST', '/devices', { project: P.id, type: W.type, name: f.name, lat: W.lat, lng: W.lng, dev_eui: f.dev_eui, config: confOf(f) }); Object.assign(W, { ...r, name: f.name, eui: f.dev_eui, step: 3 }); wizardStep(); refresh(); },
 };
 document.addEventListener('submit', async ev => {
   const el = ev.target.closest('[data-form]'); if (!el) return;
@@ -505,7 +567,7 @@ function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;
   const reg = mode === 'register';
   put($('#app'), html`<div class="login"><div class="poster" aria-hidden="true"><p>Weet waar het vol, droog of heet is, voordat er iemand belt.</p></div>
-    <div class="entry"><a class="logo">${LOGO}BOR-IoT</a><h1>${reg ? 'Account aanmaken' : 'Inloggen'}</h1>
+    <div class="entry"><a class="logo">${LOGO}</a><h1>${reg ? 'Account aanmaken' : 'Inloggen'}</h1>
     <form data-form="${mode}">${reg && html`<label>Organisatie<input name="org" required autocomplete="organization"></label><label>Je naam<input name="name" required autocomplete="name"></label>`}
       <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}">${reg && html`<small>Minstens 10 tekens</small>`}</label>
       <button class="btn">${reg ? 'Account aanmaken' : 'Inloggen'}</button></form>

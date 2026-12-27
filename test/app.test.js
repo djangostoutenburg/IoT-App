@@ -137,13 +137,13 @@ test('openbare sensoren: alleen buiten, zonder onmogelijke temperatuur, en niet 
   assert.deepEqual(r.map(x => [x.key, x.points[0].temperature ?? x.points[0].pm25]), [['sc:1:climate', 6], ['sc:2:climate', 7], ['sc:1:air', 4.5]]);
 
   const c = await signup('g@test.nl'), org = (await import('../server/db.js')).get("SELECT org FROM users WHERE email = 'g@test.nl'").org;
-  const id = Number(run("INSERT INTO devices(org,type,name,lat,lng,config,source,created) VALUES(?,'water','Kanaal',52,5,?,'rws:x',0)", org, JSON.stringify({ public: { source: 'Rijkswaterstaat' } })).lastInsertRowid);
+  const id = Number(run("INSERT INTO devices(org,project,type,name,lat,lng,config,source,created) SELECT org,id,'water','Kanaal',52,5,?,'rws:x',0 FROM projects WHERE org = ?", JSON.stringify({ public: { source: 'Rijkswaterstaat' } }), org).lastInsertRowid);
   const { ingest } = await import('../server/ingest.js'), db = await import('../server/db.js');
   ingest(db.get('SELECT * FROM devices WHERE id = ?', id), { level: 300 });
   assert.equal((await state(c)).alerts.length, 0, 'NAP-stand geeft geen melding');
   assert.equal((await c('PATCH', `/api/devices/${id}`, { name: 'x' })).status, 400);
   assert.equal((await c('DELETE', `/api/devices/${id}`)).status, 200);
-  assert.equal(db.get('SELECT COUNT(*) n FROM public_skip WHERE org = ?', org).n, 1);
+  assert.equal(db.get('SELECT COUNT(*) n FROM project_skip WHERE project = (SELECT MIN(id) FROM projects WHERE org = ?)', org).n, 1);
 });
 
 test('archief: gemiddelden per 10 minuten, zonder onmogelijke waarden', async () => {
@@ -151,4 +151,37 @@ test('archief: gemiddelden per 10 minuten, zonder onmogelijke waarden', async ()
   const csv = 'sensor_id;sensor_type;location;lat;lon;timestamp;temperature;humidity\n1;BME280;2;52;5;2026-12-26T00:02:07;9.0;80\n1;BME280;2;52;5;2026-12-26T00:04:07;10.0;\n1;BME280;2;52;5;2026-12-26T00:12:07;-145;81\n';
   const t = Date.parse('2026-12-26T00:00Z');
   assert.deepEqual(parseArchive(csv, 'climate'), [{ ts: t, metric: 'temperature', value: 9.5 }, { ts: t, metric: 'humidity', value: 80 }, { ts: t + 600e3, metric: 'humidity', value: 81 }]);
+});
+
+test('projecten: gescheiden gegevens, grens van het abonnement en veilig verwijderen', async () => {
+  const c = await signup('p@test.nl'), other = await signup('q@test.nl'), first = (await state(c)).projects[0].id;
+  assert.equal((await c('POST', '/api/projects', { kind: 'onzin', name: 'x', ...place })).status, 400);
+  const { data: { id } } = await c('POST', '/api/projects', { kind: 'gemeente', name: 'Zeist', ...place });
+  assert.equal((await c('POST', '/api/projects', { kind: 'park', name: 'Derde', ...place })).status, 402);
+  const { data: d } = await c('POST', '/api/devices', { project: id, type: 'climate', name: 'Slot', ...place });
+  assert.equal((await state(c)).devices[0].project, id);
+  assert.equal((await other('POST', '/api/devices', { project: id, type: 'climate', name: 'Inbraak', ...place })).status, 404);
+  assert.equal((await other('GET', `/api/trend?project=${id}&type=climate`)).status, 404);
+  assert.equal((await other('PUT', `/api/projects/${id}`, { kind: 'park', name: 'Weg', ...place })).status, 404);
+  assert.equal((await other('DELETE', `/api/projects/${id}`)).status, 404);
+  assert.equal((await c('PUT', `/api/projects/${id}`, { kind: 'park', name: 'Slotpark', ...place })).status, 200);
+  assert.equal((await c('DELETE', `/api/projects/${id}`)).status, 400, 'heeft nog een eigen apparaat');
+  await c('DELETE', `/api/devices/${d.id}`);
+  assert.equal((await c('DELETE', `/api/projects/${id}`)).status, 200);
+  assert.equal((await c('DELETE', `/api/projects/${first}`)).status, 400, 'het laatste project blijft');
+});
+
+test('een database van voor de projecten krijgt er één met alle apparaten', async () => {
+  const { DatabaseSync } = await import('node:sqlite'), { execFileSync } = await import('node:child_process'), { mkdtempSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(tmpdir() + '/bor-'), path = dir + '/oud.db', old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE orgs(id INTEGER PRIMARY KEY, name TEXT NOT NULL, plan TEXT NOT NULL DEFAULT 'proef', webhook_url TEXT, token_hash TEXT UNIQUE, lat REAL NOT NULL, lng REAL NOT NULL, demo INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, public_on INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE devices(id INTEGER PRIMARY KEY, org INTEGER NOT NULL REFERENCES orgs ON DELETE CASCADE, type TEXT NOT NULL, name TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, key_hash TEXT UNIQUE, dev_eui TEXT, config TEXT NOT NULL DEFAULT '{}', last TEXT NOT NULL DEFAULT '{}', last_seen INTEGER, eta INTEGER, created INTEGER NOT NULL, source TEXT, UNIQUE(org, dev_eui));
+    CREATE TABLE public_skip(org INTEGER NOT NULL, source TEXT NOT NULL, PRIMARY KEY(org, source)) WITHOUT ROWID;
+    INSERT INTO orgs VALUES(4,'Oud','team',NULL,NULL,51.5,5.5,0,1,1); INSERT INTO devices(org,type,name,lat,lng,created) VALUES(4,'bin','Bak',51,5,1); INSERT INTO public_skip VALUES(4,'rws:x');`);
+  old.close();
+  for (let i = 0; i < 2; i++) execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL('../server/db.js', import.meta.url).href)})`], { env: { ...process.env, DB_PATH: path }, stdio: 'pipe' });
+  const db = new DatabaseSync(path);
+  assert.deepEqual({ ...db.prepare('SELECT p.name, p.lat, p.public_on, d.name device, s.source FROM projects p JOIN devices d ON d.project = p.id JOIN project_skip s ON s.project = p.id').get() }, { name: 'Oud', lat: 51.5, public_on: 1, device: 'Bak', source: 'rws:x' });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM projects').get().n, 1);
+  db.close(); rmSync(dir, { recursive: true });
 });

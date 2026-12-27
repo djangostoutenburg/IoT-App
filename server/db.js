@@ -39,13 +39,25 @@ CREATE INDEX IF NOT EXISTS commands_device ON commands(device, status);
 CREATE TABLE IF NOT EXISTS visits(
   id INTEGER PRIMARY KEY, device INTEGER NOT NULL REFERENCES devices ON DELETE CASCADE, by TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS visits_device ON visits(device, ts);
-CREATE TABLE IF NOT EXISTS public_skip(org INTEGER NOT NULL REFERENCES orgs ON DELETE CASCADE, source TEXT NOT NULL, PRIMARY KEY(org, source)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS projects(
+  id INTEGER PRIMARY KEY, org INTEGER NOT NULL REFERENCES orgs ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL,
+  lat REAL NOT NULL, lng REAL NOT NULL, public_on INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS project_skip(project INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, source TEXT NOT NULL, PRIMARY KEY(project, source)) WITHOUT ROWID;
 `);
 // Kolommen die later zijn toegevoegd, ook voor bestaande databases.
 const add = (table, col, def) => db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(col) || db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
 add('devices', 'source', 'TEXT');
-db.exec('CREATE UNIQUE INDEX IF NOT EXISTS devices_source ON devices(org, source) WHERE source IS NOT NULL');
+add('devices', 'project', 'INTEGER REFERENCES projects ON DELETE CASCADE');
+// Organisaties van voor de projecten krijgen er één, met hun naam, startpunt en apparaten.
+db.exec(`
+INSERT INTO projects(org,kind,name,lat,lng,public_on,created) SELECT id,'project',name,lat,lng,public_on,created FROM orgs WHERE id NOT IN (SELECT org FROM projects);
+UPDATE devices SET project = (SELECT MIN(id) FROM projects p WHERE p.org = devices.org) WHERE project IS NULL;
+DROP INDEX IF EXISTS devices_source;
+CREATE UNIQUE INDEX IF NOT EXISTS devices_project_source ON devices(project, source) WHERE source IS NOT NULL;
+`);
+if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'public_skip'").get())
+  db.exec('INSERT OR IGNORE INTO project_skip SELECT p.id, s.source FROM public_skip s JOIN projects p ON p.org = s.org; DROP TABLE public_skip');
 
 const cache = new Map();
 const prep = sql => cache.get(sql) ?? cache.set(sql, db.prepare(sql)).get(sql);

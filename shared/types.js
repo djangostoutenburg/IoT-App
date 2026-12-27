@@ -57,10 +57,12 @@ export const TYPES = {
 };
 
 export const PLANS = {
-  proef: { label: 'Proef', devices: 10 },
-  team: { label: 'Team', devices: 100 },
-  stad: { label: 'Stad', devices: 2000 },
+  proef: { label: 'Proef', devices: 10, projects: 2 },
+  team: { label: 'Team', devices: 100, projects: 25 },
+  stad: { label: 'Stad', devices: 2000, projects: 500 },
 };
+
+export const KINDS = { gemeente: 'Gemeente', project: 'Project', wijk: 'Wijk', park: 'Park', terrein: 'Bedrijventerrein' };
 
 export const ROLES = { kijker: 0, medewerker: 1, beheerder: 2 };
 

@@ -7,7 +7,7 @@ Sensorplatform voor de buitenruimte: prullenbakken met vulgraadsensor, bodemvoch
 Nodig: Node.js 22.13 of nieuwer. Er zijn geen andere pakketten om te installeren.
 
 ```
-npm run demo      # echte openbare metingen rond Utrecht, http://localhost:3000
+npm run demo      # echte openbare metingen in Utrecht, Rotterdam en Groningen, http://localhost:3000
 npm run demo:sim  # gesimuleerde stad met prullenbakken en bomen
 npm start         # leeg, maak zelf een account
 npm test
@@ -39,9 +39,13 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 - Bomen met waterklep krijgen in het antwoord `commands: [{"id": 7, "type": "water", "liters": 40}]`. Een opdracht wordt één keer uitgegeven. Meld hem af met `{"done": [7]}`.
 - LoRaWAN gaat via een webhook van The Things Stack naar `/api/v1/ttn`; het token maak je bij Instellingen. Een klep aansturen via LoRaWAN zit er nog niet in.
 
+## Projecten en gemeentes
+
+Een organisatie verdeelt haar sensoren over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
+
 ## Openbare sensoren
 
-Een beheerder zet ze aan bij Instellingen. Elke 5 minuten haalt de server echte metingen op rond het startpunt van de organisatie:
+Een beheerder zet ze per project aan. Elke 5 minuten haalt de server echte metingen op rond het middelpunt van het project:
 
 | Bron | Metingen | Historie bij de start |
 |---|---|---|
@@ -70,4 +74,4 @@ Abonnement van een klant aanpassen: `npm run plan -- klant@bedrijf.nl team`. Lim
 
 ## Bronnen
 
-Demokaart van Utrecht: © OpenStreetMap contributors, via Overture Maps Foundation (ODbL). Leaflet (BSD-2) en Barlow (OFL) zijn meegeleverd in `public/`.
+Kaart: PDOK, Kadaster (CC BY 4.0). Leaflet (BSD-2) en Public Sans (OFL) zijn meegeleverd in `public/`.

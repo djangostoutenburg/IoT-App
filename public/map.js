@@ -12,7 +12,7 @@ export function makeMap(el, state, { all } = {}) {
   el.focus = () => HTMLElement.prototype.focus.call(el, { preventScroll: true });
   map.attributionControl.setPrefix(false).addAttribution(pdok ? 'Kaart: PDOK, Kadaster (CC BY 4.0)' : '© OpenStreetMap contributors');
   L.control.zoom({ position: 'topleft', zoomInTitle: 'Inzoomen', zoomOutTitle: 'Uitzoomen' }).addTo(map);
-  map.setView([state.org.lat, state.org.lng], 14);
+  map.setView([state.at.lat, state.at.lng], PRE && !state.devices.length ? 11 : 14); // het voorbeeld heeft alleen rond sensoren detail
   const base = PRE ? packed(map) : L.tileLayer(state.tiles, { maxZoom: 19 }).addTo(map), bar = L.control({ position: 'topright' });
   bar.onAdd = () => {
     const box = L.DomUtil.create('div', 'leaflet-bar'); L.DomEvent.disableClickPropagation(box);
@@ -42,8 +42,8 @@ function packed(map) {
     },
   });
   // Buiten de sensoren is er geen detailkaart; daar blijft de laag eronder vergroot zichtbaar.
-  for (const z of [13, 15, 16, 17]) new Part({ tileSize: 1024, maxNativeZoom: z, minZoom: { 13: 11, 15: 14 }[z] ?? z, maxZoom: 18, zIndex: z }).addTo(map);
-  map.setMaxBounds(PRE.map.bounds).setMinZoom(11);
+  for (const z of [10, 13, 15, 16, 17]) new Part({ tileSize: 1024, maxNativeZoom: z, minZoom: { 10: 7, 13: 11, 15: 14 }[z] ?? z, maxZoom: 18, zIndex: z }).addTo(map);
+  map.setMaxBounds(PRE.map.bounds).setMinZoom(7);
 }
 
 const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 };
@@ -69,9 +69,13 @@ export function markers(map, onClick) {
   };
 }
 
-export function fit(map, pts, pad = 26) {
+export function fit(map, pts, pad = 26, maxZoom = 15) {
   map.invalidateSize({ pan: false });
-  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { padding: [pad, pad], maxZoom: 15, animate: false });
+  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { padding: [pad, pad], maxZoom, animate: false });
+}
+/** Kaart met alle projecten, met hun naam erbij. */
+export function projectPins(map, list, onClick) {
+  for (const p of list) L.marker([p.lat, p.lng], { title: p.name, icon: L.divIcon({ className: 'pinwrap', html: String(html`<span class="tag${p.now ? ' now' : ''}">${p.name}</span>`), iconSize: [0, 0] }) }).addTo(map).on('click', () => onClick(p.id));
 }
 export function drawRoute(map, depot, stops, onClick) {
   const g = L.layerGroup().addTo(map), line = [depot, ...stops, depot].map(p => [p.lat, p.lng]);

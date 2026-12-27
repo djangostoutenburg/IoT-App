@@ -10,12 +10,14 @@ const get = async p => (await fetch(base + p, { headers: { cookie } })).json();
 const pack = l => l.map(p => [p.ts, Math.round(p.value * 10) / 10]);
 
 const demo = await import('../server/db.js');
-await (await import('../server/sources.js')).sync(demo.get('SELECT id FROM orgs WHERE demo = 2').id);
-for (let i = 0; i < 80 && !(await get('/state')).devices.length; i++) await new Promise(r => setTimeout(r, 1000));
+const { sync } = await import('../server/sources.js'), projects = demo.all('SELECT id FROM projects');
+for (const p of projects) await sync(p.id);
 
 const snap = { state: await get('/state'), history: await get('/alerts'), trend: {}, details: {}, series: {} };
 snap.state.org.webhook_url = null;
-for (const t of Object.keys(TYPES)) { snap.trend[t] = {}; for (const m of TYPES[t].metrics) { snap.trend[t][m] = {}; for (const r of ['24h', '7d', '30d']) snap.trend[t][m][r] = pack(await get(`/trend?type=${t}&metric=${m}&range=${r}`)); } }
+for (const { id } of projects) { snap.trend[id] = {}; for (const t of new Set(snap.state.devices.filter(d => d.project === id).map(d => d.type))) for (const m of TYPES[t].metrics) {
+  const s = (snap.trend[id][t] ??= {})[m] = {}; for (const r of ['24h', '7d', '30d']) s[r] = pack(await get(`/trend?project=${id}&type=${t}&metric=${m}&range=${r}`));
+} }
 for (const d of snap.state.devices) {
   snap.details[d.id] = await get('/devices/' + d.id);
   snap.series[d.id] = {};
@@ -25,11 +27,11 @@ for (const d of snap.state.devices) {
   }
 }
 const packs = existsSync('preview-map') ? readdirSync('preview-map') : [];
-snap.map = { bounds: [[51.845, 4.685], [52.3, 5.575]], tiles: {} };
+snap.map = { bounds: [[50.5, 2.9], [53.8, 7.6]], tiles: {} };
 // Bundels per gebied: het overzicht in één bestand, de details per vak, zodat je alleen laadt wat je ziet.
 const bundles = {};
 for (const f of packs) {
-  const key = f.replace('.webp', ''), [z, x, y] = key.split('-').map(Number), group = z <= 12 ? 10 : z === 13 ? 12 : z <= 15 ? 13 : 14, name = z <= 12 ? 'basis' : `${group}-${x >> (z - group)}-${y >> (z - group)}`;
+  const key = f.replace('.webp', ''), [z, x, y] = key.split('-').map(Number), group = z <= 12 ? 10 : z === 13 ? 12 : z <= 15 ? 13 : 14, name = z <= 10 ? 'basis' : `${group}-${x >> (z - group)}-${y >> (z - group)}`;
   (bundles[name] ??= {})[key] = readFileSync('preview-map/' + f).toString('base64'); snap.map.tiles[key] = name;
 }
 if (!packs.length) console.warn('Nog geen kaart: draai scripts/preview-map.py en daarna dit opnieuw');
@@ -39,5 +41,5 @@ mkdirSync('preview/data', { recursive: true }); mkdirSync('preview/map');
 for (const [name, b] of Object.entries(bundles)) writeFileSync(`preview/map/${name}.json`, JSON.stringify(b));
 writeFileSync('preview/data/snapshot.json', JSON.stringify(snap));
 writeFileSync('preview/index.html', readFileSync('public/index.html', 'utf8').replace('src="app.js"', 'src="preview.js"')
-  .replace('</title>', '</title>\n<meta name="claude:search" content="Klikbaar voorbeeld in het Nederlands van een IoT-dashboard voor de buitenruimte. Een kaart toont sensoren voor temperatuur, lucht en water, met thermometer, meters, grafiek, meldingen en een kaart van het Kadaster. Wit met groen, momentopname van echte openbare metingen rond Utrecht. Ook: smart city dashboard, sensorbeheer.">'));
+  .replace('</title>', '</title>\n<meta name="claude:search" content="Klikbaar voorbeeld in het Nederlands van een IoT-dashboard voor de buitenruimte. Een kaart toont sensoren voor temperatuur, lucht en water, met thermometer, meters, grafiek, meldingen en een kaart van het Kadaster. Wit met groen, momentopname van echte openbare metingen in Utrecht, Rotterdam en Groningen, per project of gemeente te bekijken. Ook: smart city dashboard, sensorbeheer.">'));
 console.log('Klaar: preview/'); process.exit(0);

@@ -50,10 +50,10 @@ export function parseArchive(csv, type) {
 }
 const dayOf = ts => new Date(ts).toISOString().slice(0, 10);
 /** Vult de historie van Sensor.Community aan: bij de start een week, daarna elke dag de vorige dag. */
-async function history(org, items) {
+async function history(project, items) {
   const last = dayOf(Date.now() - 34 * H), jobs = []; // het archief van gisteren staat pas in de loop van de ochtend klaar
   for (const i of items) {
-    const d = i.file && get('SELECT id, config FROM devices WHERE org = ? AND source = ?', org, i.key), done = d && JSON.parse(d.config).archive;
+    const d = i.file && get('SELECT id, config FROM devices WHERE project = ? AND source = ?', project, i.key), done = d && JSON.parse(d.config).archive;
     if (!d || done >= last) continue;
     for (let t = Date.parse(last); t > Date.parse(last) - 7 * 24 * H && !(done >= dayOf(t)); t -= 24 * H) jobs.push({ d, i, day: dayOf(t) });
   }
@@ -67,7 +67,7 @@ async function history(org, items) {
       tx(() => { for (const p of pts) run('INSERT OR IGNORE INTO readings SELECT id, ?, ?, ? FROM devices WHERE id = ?', p.metric, p.ts, p.value, j.d.id); });
     } catch { failed.add(j.d.id); }
   }));
-  for (const i of items) { const d = i.file && get('SELECT id FROM devices WHERE org = ? AND source = ?', org, i.key); if (d && !failed.has(d.id)) run("UPDATE devices SET config = json_set(config, '$.archive', ?) WHERE id = ?", last, d.id); }
+  for (const i of items) { const d = i.file && get('SELECT id FROM devices WHERE project = ? AND source = ?', project, i.key); if (d && !failed.has(d.id)) run("UPDATE devices SET config = json_set(config, '$.archive', ?) WHERE id = ?", last, d.id); }
 }
 
 async function street(p) {
@@ -108,47 +108,48 @@ async function rijkswaterstaat(at, since) {
 }
 
 const busy = new Map();
-/** Haalt nieuwe metingen op; loopt het al, dan wacht je op die ronde. */
-export function sync(orgId) {
-  if (!busy.has(orgId)) busy.set(orgId, load(orgId).finally(() => busy.delete(orgId)));
-  return busy.get(orgId);
+/** Haalt nieuwe metingen voor een project op; loopt het al, dan wacht je op die ronde. */
+export function sync(id) {
+  if (!busy.has(id)) busy.set(id, load(id).finally(() => busy.delete(id)));
+  return busy.get(id);
 }
-async function load(orgId) {
-    const org = get('SELECT * FROM orgs WHERE id = ? AND public_on = 1', orgId);
-    if (!org) return;
-    const at = { lat: org.lat, lng: org.lng }, seen = key => get('SELECT last_seen FROM devices WHERE org = ? AND source = ?', orgId, key)?.last_seen;
-    const since = key => Math.max(seen(key) ?? 0, Date.now() - 7 * 24 * H);
-    const got = await Promise.allSettled([
-      json(`https://data.sensor.community/airrohr/v1/filter/area=${org.lat},${org.lng},${RADIUS.community}`).then(d => parseCommunity(d, at)),
-      luchtmeetnet(at, since), rijkswaterstaat(at, since)]);
-    for (const g of got) if (g.status === 'rejected') console.warn('Openbare bron:', g.reason.message);
-    const items = got.flatMap(g => g.value ?? []).filter(i => !get('SELECT 1 FROM public_skip WHERE org = ? AND source = ?', orgId, i.key));
-    const fresh = items.filter(i => seen(i.key) === undefined && i.points.length), names = new Map();
-    for (let i = 0; i < fresh.length; i += 5) await Promise.all(fresh.slice(i, i + 5).map(async f => names.set(f.key, f.name ?? await street(f))));
-    if (!get('SELECT 1 FROM orgs WHERE id = ? AND public_on = 1', orgId)) return; // intussen uitgezet
-    for (const i of items) store(orgId, i, names.get(i.key));
-    changed(orgId);
-    await history(orgId, items);
-    changed(orgId);
+async function load(id) {
+  const p = get('SELECT * FROM projects WHERE id = ? AND public_on = 1', id);
+  if (!p) return;
+  const at = { lat: p.lat, lng: p.lng }, seen = key => get('SELECT last_seen FROM devices WHERE project = ? AND source = ?', id, key)?.last_seen;
+  const since = key => Math.max(seen(key) ?? 0, Date.now() - 7 * 24 * H);
+  const got = await Promise.allSettled([
+    json(`https://data.sensor.community/airrohr/v1/filter/area=${p.lat},${p.lng},${RADIUS.community}`).then(d => parseCommunity(d, at)),
+    luchtmeetnet(at, since), rijkswaterstaat(at, since)]);
+  for (const g of got) if (g.status === 'rejected') console.warn('Openbare bron:', g.reason.message);
+  const items = got.flatMap(g => g.value ?? []).filter(i => !get('SELECT 1 FROM project_skip WHERE project = ? AND source = ?', id, i.key));
+  const fresh = items.filter(i => seen(i.key) === undefined && i.points.length), names = new Map();
+  for (let i = 0; i < fresh.length; i += 5) await Promise.all(fresh.slice(i, i + 5).map(async f => names.set(f.key, f.name ?? await street(f))));
+  // Intussen verwijderd, uitgezet of verplaatst? Dan horen deze sensoren er niet meer bij.
+  if (!get('SELECT 1 FROM projects WHERE id = ? AND public_on = 1 AND lat = ? AND lng = ?', id, p.lat, p.lng)) return busy.delete(id), sync(id);
+  for (const i of items) store(p, i, names.get(i.key));
+  changed(p.org);
+  await history(id, items);
+  changed(p.org);
 }
 
-function store(org, i, name) {
-  let d = get('SELECT * FROM devices WHERE org = ? AND source = ?', org, i.key);
+function store({ id, org }, i, name) {
+  let d = get('SELECT * FROM devices WHERE project = ? AND source = ?', id, i.key);
   if (!d) {
     if (!name) return;
-    run('INSERT INTO devices(org,type,name,lat,lng,config,source,created) VALUES(?,?,?,?,?,?,?,?)', org, i.type, name, i.lat, i.lng,
+    run('INSERT INTO devices(org,project,type,name,lat,lng,config,source,created) VALUES(?,?,?,?,?,?,?,?,?)', org, id, i.type, name, i.lat, i.lng,
       JSON.stringify({ offline_h: i.offline_h, public: { source: i.source } }), i.key, Date.now());
-    d = get('SELECT * FROM devices WHERE org = ? AND source = ?', org, i.key);
+    d = get('SELECT * FROM devices WHERE project = ? AND source = ?', id, i.key);
   }
   const pts = i.points.filter(p => p.ts > (d.last_seen ?? 0) && p.ts <= Date.now()).sort((a, b) => a.ts - b.ts), last = pts.pop();
   tx(() => { for (const { ts, ...v } of pts) for (const [m, x] of Object.entries(v)) run('INSERT OR REPLACE INTO readings VALUES(?,?,?,?)', d.id, m, ts, x); });
   if (last) ingest(d, last, { quiet: true });
 }
 
-export function setPublic(org, on) {
-  run('UPDATE orgs SET public_on = ? WHERE id = ?', on ? 1 : 0, org);
-  run('DELETE FROM public_skip WHERE org = ?', org);
-  if (!on) run('DELETE FROM devices WHERE org = ? AND source IS NOT NULL', org);
-  changed(org);
+/** Zet openbare sensoren aan of uit en begint met een schone lijst. */
+export function setPublic(id, on) {
+  run('UPDATE projects SET public_on = ? WHERE id = ?', on ? 1 : 0, id);
+  run('DELETE FROM project_skip WHERE project = ?', id);
+  run('DELETE FROM devices WHERE project = ? AND source IS NOT NULL', id);
 }
-export const syncAll = async () => { for (const o of all('SELECT id FROM orgs WHERE public_on = 1')) await sync(o.id).catch(e => console.warn('Openbare bron:', e.message)); };
+export const syncAll = async () => { for (const p of all('SELECT id FROM projects WHERE public_on = 1')) await sync(p.id).catch(e => console.warn('Openbare bron:', e.message)); };
