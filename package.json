@@ -11,7 +11,7 @@
     "preview": "node --disable-warning=ExperimentalWarning scripts/preview.js",
     "plan": "node --disable-warning=ExperimentalWarning scripts/plan.js",
     "demo:sim": "DEMO=sim DB_PATH=data/demo-sim.db node --disable-warning=ExperimentalWarning server/index.js",
-    "preview:map": "python3 scripts/preview-map.py",
+    "preview:map": "node --disable-warning=ExperimentalWarning --max-old-space-size=6000 scripts/kaart.js",
     "stations": "node scripts/stations.js",
     "test": "node --disable-warning=ExperimentalWarning --test"
   }

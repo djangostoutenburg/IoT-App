@@ -4,7 +4,7 @@ import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { routes, Fail, DEFAULT_TILES } from './api.js';
+import { routes, Fail } from './api.js';
 import { userOf } from './auth.js';
 import { ROLES } from '../shared/types.js';
 import { bus, checkOffline } from './ingest.js';
@@ -14,9 +14,9 @@ import { syncAll } from './sources.js';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
-const tileHost = new URL((process.env.TILE_URL || DEFAULT_TILES).replace(/\{\w+\}/g, 'a')).origin;
+const tileHost = process.env.TILE_URL ? new URL(process.env.TILE_URL.replace(/\{\w+\}/g, 'a')).origin : 'https://service.pdok.nl';
 const HEADERS = {
-  'content-security-policy': `default-src 'self'; img-src 'self' data: ${tileHost}; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+  'content-security-policy': `default-src 'self'; img-src 'self' data: ${tileHost}; connect-src 'self' https://api.pdok.nl; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin',
 };
 const table = routes.map(([method, path, role, fn]) => ({ method, role, fn, re: new RegExp('^' + path.replaceAll('.', '\\.').replace(':id', '(\\d{1,12})') + '$') }));

@@ -105,7 +105,7 @@ export const routes = [
       now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role },
       org: { name: o.name, plan: o.plan, demo: o.demo === 1, has_token: !!o.token_hash,
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
-      tiles: process.env.TILE_URL || DEFAULT_TILES,
+      tiles: process.env.TILE_URL || 'pdok',
       projects: all('SELECT id, kind, name, lat, lng, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
       devices: all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org).map(view),
       alerts: all('SELECT * FROM alerts WHERE org = ? AND closed IS NULL ORDER BY opened DESC', user.org),
@@ -294,4 +294,3 @@ export const routes = [
   }],
 ];
 const bearer = req => /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
-export const DEFAULT_TILES = 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png';

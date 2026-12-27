@@ -1,49 +1,31 @@
 import { icon, html, put } from './ui.js';
 import { fmt, TYPES } from './shared/types.js';
+import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 
-const PRE = window.borPreview;
+const PRE = window.borPreview; let source;
 const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';
 
 /** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */
 export function makeMap(el, state, { all } = {}) {
-  const map = L.map(el, { zoomControl: false, maxZoom: 18 }), pdok = state.tiles.includes('pdok.nl');
+  const map = L.map(el, { zoomControl: false, minZoom: 7, maxZoom: 21, maxBounds: PRE && [[50.3, 2.6], [54, 7.8]] }), pdok = state.tiles === 'pdok';
   // Leaflet geeft de kaart focus bij het indrukken; zonder dit verspringt het scherm en mist de klik.
   el.focus = () => HTMLElement.prototype.focus.call(el, { preventScroll: true });
-  map.attributionControl.setPrefix(false).addAttribution(pdok ? 'Kaart: PDOK, Kadaster (CC BY 4.0)' : '© OpenStreetMap contributors');
+  map.attributionControl.setPrefix(false).addAttribution(pdok ? 'Kaart: Kadaster, PDOK (CC BY 4.0)' : '© OpenStreetMap contributors');
   L.control.zoom({ position: 'topleft', zoomInTitle: 'Inzoomen', zoomOutTitle: 'Uitzoomen' }).addTo(map);
-  map.setView([state.at.lat, state.at.lng], PRE && !state.devices.length ? 11 : 14); // het voorbeeld heeft alleen rond sensoren detail
-  const base = PRE ? packed(map) : L.tileLayer(state.tiles, { maxZoom: 19 }).addTo(map), bar = L.control({ position: 'topright' });
+  map.setView([state.at.lat, state.at.lng], 14);
+  const base = pdok ? vectorMap(map, PRE ? source ??= bundled(PRE.kaart) : live) : L.tileLayer(state.tiles, { maxNativeZoom: 19, maxZoom: 21 }).addTo(map), bar = L.control({ position: 'topright' });
   bar.onAdd = () => {
     const box = L.DomUtil.create('div', 'leaflet-bar'); L.DomEvent.disableClickPropagation(box);
     const btn = (ic, label, f) => { const b = L.DomUtil.create('button', 'mapbtn', box); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); put(b, icon(ic, 19)); b.onclick = () => f(b); };
     if (all) btn('target', 'Alle plekken in beeld', () => fit(map, all()));
-    if (pdok && !PRE) { let photo; btn('map', 'Luchtfoto aan of uit', b => { if (photo) { photo.remove(); photo = null; base.addTo(map); } else { photo = L.tileLayer(PHOTO, { maxZoom: 19 }).addTo(map); base.remove(); } b.setAttribute('aria-pressed', !!photo); }); }
+    if (pdok && !PRE) { let photo; btn('map', 'Luchtfoto aan of uit', b => { if (photo) { photo.remove(); photo = null; base.addTo(map); } else { photo = L.tileLayer(PHOTO, { maxNativeZoom: 21, maxZoom: 21, detectRetina: true }).addTo(map); base.remove(); } b.setAttribute('aria-pressed', !!photo); }); }
     return box;
   };
   if (all || !PRE && pdok) bar.addTo(map);
   const ro = new ResizeObserver(() => map.invalidateSize()); ro.observe(el);
   map.on('unload', () => ro.disconnect());
   return map;
-}
-
-/** Het losse voorbeeld mag geen kaartserver aanroepen en heeft de kaartdelen bij zich, als vakken van 4x4. */
-const bundles = {};
-function packed(map) {
-  const have = PRE.map.tiles, key = (l, c) => `${l._getZoomForUrl()}-${c.x}-${c.y}`;
-  const Part = L.GridLayer.extend({
-    _getZoomForUrl() { return this._tileZoom; },
-    _isValidTile(c) { return L.GridLayer.prototype._isValidTile.call(this, c) && Object.hasOwn(have, key(this, c)); },
-    createTile(c, done) {
-      const img = document.createElement('img'), k = key(this, c), name = have[k]; img.alt = '';
-      bundles[name] ??= fetch(`map/${name}.json`).then(r => r.json());
-      bundles[name].then(b => { img.onload = () => done(null, img); img.src = 'data:image/webp;base64,' + b[k]; }).catch(e => { delete bundles[name]; done(e, img); });
-      return img;
-    },
-  });
-  // Buiten de sensoren is er geen detailkaart; daar blijft de laag eronder vergroot zichtbaar.
-  for (const z of [10, 13, 15, 16, 17]) new Part({ tileSize: 1024, maxNativeZoom: z, minZoom: { 10: 7, 13: 11, 15: 14 }[z] ?? z, maxZoom: 18, zIndex: z }).addTo(map);
-  map.setMaxBounds(PRE.map.bounds).setMinZoom(7);
 }
 
 const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 };

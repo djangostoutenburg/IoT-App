@@ -34,7 +34,7 @@ const table = [
   }],
 ];
 window.borPreview = {
-  taken: S.now, map: snap.map,
+  taken: S.now, kaart: snap.kaart,
   live: f => { ping = f; },
   api: async (method, path, body) => {
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) return fn(...x.slice(1), body); }

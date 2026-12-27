@@ -11,7 +11,7 @@ npm run demo      # echte openbare metingen in Utrecht, Rotterdam en Groningen, 
 npm run demo:sim  # gesimuleerde stad met prullenbakken en bomen
 npm start         # leeg, maak zelf een account
 npm test
-npm run preview:map # kaartdelen voor het voorbeeld, na de eerste keer preview (vraagt Python met Pillow)
+npm run preview:map # vectorkaart van heel Nederland voor het voorbeeld (downloadt ongeveer 1,4 GB)
 npm run preview   # klikbaar voorbeeld zonder server, met een momentopname van echte metingen
 ```
 

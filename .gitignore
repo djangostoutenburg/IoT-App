@@ -3,3 +3,5 @@ node_modules/
 /preview/
 .env
 /preview-map/
+/preview-kaart/
+/kaart-werk/
