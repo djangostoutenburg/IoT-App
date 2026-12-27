@@ -19,11 +19,11 @@ export function thuis(x) {
     return { eerste, kleur, vak: html`<div class="tkop"><div><h2>${eerste}</h2><p>${over && haast ? `Nog ${haast} bijna vol` : straks ? `${vol.size ? 'Nog ' : ''}${straks} ${straks === 1 ? 'raakt' : 'raken'} binnen 24 uur vol` : `${S.devices.length} ${S.devices.length === 1 ? 'sensor' : 'sensoren'} in ${x.P.name}`}${S.org.demo ? ' (simulatie)' : ''}</p></div>
       ${vol.size > 0 ? html`<button class="btn" data-act="ronde">${icon('route')}<span>Start de ronde</span></button>` : bakken && rest > 0 ? html`<a class="btn quiet" href="#meldingen">${icon('bell')}<span>Bekijk meldingen</span></a>` : ''}</div>` };
   }
-  const rij = d => html`<li><button data-act="tkies" data-id="${d.id}" aria-pressed="${d.id === gekozen}"><span>${d.name}</span><b class="${d.status}">${d.status === 'offline' ? 'Geen signaal' : waarde(d) || 'Wacht op meting'}</b><i class="lijn2"><i class="${d.status}" style="width:${share(d.type, d.value) * 100}%"></i></i></button></li>`;
+  const rij = d => html`<li><button data-act="tkies" data-id="${d.id}" aria-pressed="${d.id === gekozen}"><span>${d.name}${d.demo && html` <em class="demo">Demo</em>`}</span><b class="${d.status}">${d.status === 'offline' ? 'Geen signaal' : waarde(d) || 'Wacht op meting'}</b><i class="lijn2"><i class="${d.status}" style="width:${share(d.type, d.value) * 100}%"></i></i></button></li>`;
   const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Sensoren worden opgehaald' : 'Koppel je eerste sensor';
   const leeg = () => { const { P } = x, none = P.none; return html`<div class="tleeg"><h2>${leegkop()}</h2>
     <p>${none ? 'Maak eerst een project of gemeente aan. Daarna koppel je je sensoren.' : P.public && !x.PRE ? 'Ze verschijnen hier vanzelf, meestal binnen een minuut.' : `Vul de sensorcode in en prik op de kaart waar de bak staat in ${P.name}.`}</p>
-    ${none ? x.can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus')}Project aanmaken</button>` : x.can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Sensor koppelen</button>`}
+    ${none ? x.can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus')}Project aanmaken</button>` : x.can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Sensor koppelen</button>${x.S.me.demo && html`<button class="btn quiet" data-act="adddemo">Demosensor maken</button>`}`}
     ${!none && x.can('beheerder') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div>`; };
 
   /** Klein verloop van de laatste week, met de grens waarop een melding komt. */
@@ -35,9 +35,9 @@ export function thuis(x) {
   }
   function kaartje(d) {
     const t = TYPES[d.type], eta = d.status !== 'crit' && x.etaText(d);
-    return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${d.last_seen ? `${STATUS[d.status]}, ${ago(d.last_seen)}` : 'Wacht op de eerste meting'}</p></div><strong class="${d.status}">${waarde(d)}</strong></header>
+    return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}${d.demo && html` <em class="demo">Demo</em>`}</h2><p>${d.last_seen ? `${STATUS[d.status]}, ${ago(d.last_seen)}` : 'Wacht op de eerste meting'}</p></div><strong class="${d.status}">${waarde(d)}</strong></header>
       ${lijn(d)}${eta && html`<p class="teta">${eta[0].toUpperCase() + eta.slice(1)}</p>`}
-      <div class="tknop">${t.visit && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><a class="btn quiet" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}">Route</a></div></section>`;
+      <div class="tknop">${t.visit && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><a class="btn quiet" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}">Route</a>${d.demo && x.can('medewerker') && html`<button class="btn quiet breed" data-act="demo2" data-id="${d.id}">Demosensor bedienen</button>`}</div></section>`;
   }
 
   function kaart(el) {

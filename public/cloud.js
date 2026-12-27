@@ -2,7 +2,7 @@
 import * as F from './vendor/firebase.js';
 import { FIREBASE } from './shared/firebase.js';
 import { METRICS, PLANS, ROLES, TYPES } from './shared/types.js';
-import { BEGIN, afstanden, leesCode, offlineAfter, ritme, ritmeRegel, vast } from './shared/bord.js';
+import { BEGIN, afstanden, bericht, leesCode, maakCode, offlineAfter, ritme, ritmeRegel, vast } from './shared/bord.js';
 import { meldingen, opgepakt, rapport, vakken, verwacht, vulgraad } from './shared/toets.js';
 
 const app = F.initializeApp(FIREBASE), auth = F.getAuth(app), db = F.getFirestore(app);
@@ -16,6 +16,10 @@ const FOUT = { 'auth/invalid-credential': 'E-mailadres of wachtwoord klopt niet'
 const leesbaar = e => e.code ? new Error(FOUT[e.code] ?? FOUT[e.code.replace('firestore/', '')] ?? `Er ging iets mis (${e.code})`) : e;
 /** Firestore blijft zonder verbinding eindeloos proberen; hier houdt het na 20 seconden op. */
 const wacht = p => { let t; return Promise.race([p, new Promise((_, nee) => { t = setTimeout(() => nee(new Error('De database geeft geen antwoord. Controleer je verbinding.')), 20e3); })]).finally(() => clearTimeout(t)); };
+/** Accounts die een demosensor mogen maken, als vingerafdruk van het e-mailadres: dit bestand is openbaar. */
+const DEMO = ['4cb094940d59b52231a8fc4f70c950641e82ad7743709a63200e41f8471249ef',
+  '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'];
+const magDemo = async mail => DEMO.includes([...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(mail).trim().toLowerCase())))].map(b => b.toString(16).padStart(2, '0')).join(''));
 const nieuwId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 const ms = t => t?.toMillis?.() ?? null;
 
@@ -38,7 +42,7 @@ async function open() {
   sluit();
   const me = await wacht(F.getDoc(F.doc(db, 'users', u.uid)));
   if (!me.exists()) { await F.signOut(auth); throw new Error('Dit account hoort niet bij een organisatie. Vraag je beheerder om je toe te voegen.'); }
-  const l = L = { uid: u.uid, org: me.data().org, me: { id: u.uid, ...me.data() }, stop: [], reeks: new Map(), rij: Promise.resolve() };
+  const l = L = { uid: u.uid, org: me.data().org, me: { id: u.uid, ...me.data(), demo: await magDemo(u.email) }, stop: [], reeks: new Map(), rij: Promise.resolve() };
   const volg = (naam, bron, zet) => new Promise((klaar, nee) => l.stop.push(F.onSnapshot(bron, s => {
     l[naam] = zet(s); klaar();
     if (l.alles) naam === 'sensoren' ? bijwerken(l).then(() => ping()) : ping();
@@ -82,7 +86,7 @@ function bekijk(d, rules) {
   if (!p.length && s?.gezien) { if (s.mm !== undefined) Object.assign(last, { fill: vulgraad(s.mm / 10, d.config), distance_cm: s.mm / 10 }); if (s.accu !== undefined) last.battery = s.accu; }
   for (const x of p) { Object.assign(last, x.values); if (x.cm !== undefined) last.distance_cm = x.cm; }
   const last_seen = Math.max(p.at(-1)?.t ?? 0, s?.gezien ?? 0) || null;
-  return { d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, last, last_seen, eta: verwacht(d, p, rules) },
+  return { d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, demo: !!d.demo, last, last_seen, eta: verwacht(d, p, rules) },
     alerts: meldingen(d, p, rules, last_seen).map(a => opgepakt(a, acks())) };
 }
 const alles = () => { const r = regels(); return [...L.devices].sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => bekijk(d, r)); };
@@ -134,8 +138,10 @@ const table = [
   ['POST', /^\/devices$/, async (_, b) => {
     mag('medewerker'); need(b.type === 'bin', 'Alleen de vulgraadsensor kan gekoppeld worden');
     const max = PLANS[L.info.plan].devices; need(L.devices.length < max, `Je abonnement gaat tot ${max} sensoren`);
+    need(!b.demo || L.me.demo, 'Een demosensor maken kan niet met dit account');
     const id = nieuwId(), c = conf(b.config), batch = F.writeBatch(db);
-    const d = { type: 'bin', project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: c };
+    if (b.demo) b.code = maakCode([...crypto.getRandomValues(new Uint8Array(15))].map(x => x & 31));
+    const d = { type: 'bin', project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: c, ...(b.demo && { demo: true }) };
     batch.set(docIn('devices', id), { ...d, codes: [await koppel(batch, b.code, id, c)] });
     await wacht(batch.commit()); return { id };
   }],
@@ -147,8 +153,23 @@ const table = [
       codes = [...codes.slice(0, -1), { ...codes.at(-1), tot: Date.now() }, await koppel(batch, b.code, d.id, c)];
       batch.update(F.doc(db, 'sensoren', nu), { actief: false, ritme: '' });
     } else batch.update(F.doc(db, 'sensoren', nu), { ritme: ritmeRegel(c) });
-    batch.update(docIn('devices', id), { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: c, codes });
+    batch.update(docIn('devices', id), { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: c, codes, ...(d.demo && codes !== d.codes && { demo: false }) });
     await wacht(batch.commit()); return ok;
+  }],
+  ['POST', /^\/devices\/(\d+)\/demo$/, async (id, b) => {
+    mag('medewerker'); const d = vind(L.devices, id); need(d.demo, 'Dit is geen demosensor');
+    const code = d.codes.at(-1).code, rust = n => new Promise(r => setTimeout(r, n));
+    for (let keer = 0; ; keer++) {
+      await rust(keer ? 21e3 : Math.min(21e3, Math.max(0, (L?.sensoren.get(code)?.gezien ?? 0) + 21e3 - Date.now())));
+      const fill = b.nieuwste?.() ?? b.fill; need(Number.isFinite(fill) && fill >= 0 && fill <= 100, 'Kies een vulgraad van 0 tot 100');
+      // Zonder inloggegevens en met hetzelfde bericht als het programma op de echte sensor.
+      const mm = Math.round((d.config.depth_cm - fill / 100 * (d.config.depth_cm - d.config.full_cm)) * 10);
+      const r = await fetch(`${auth.emulatorConfig ? 'http://127.0.0.1:8080' : 'https://firestore.googleapis.com'}/v1/projects/${FIREBASE.projectId}/databases/(default)/documents:commit`, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: bericht(FIREBASE.projectId, code, String(nieuwId()).padStart(16, '0').slice(-16), `"mm":{"integerValue":"${mm}"},"accu":{"integerValue":"90"}`, '"mm","accu",') });
+      if (r.ok) return ok;
+      need(r.status === 403 && !keer, `De meting kwam niet aan (${r.status})`); // 403: te snel na de vorige, bijvoorbeeld als de klok van de computer afwijkt
+      b.fill = fill;
+    }
   }],
   ['DELETE', /^\/devices\/(\d+)$/, async id => {
     mag('beheerder');

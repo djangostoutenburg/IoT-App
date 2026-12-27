@@ -110,7 +110,7 @@ export function telefoon(x) {
   function apparaat(el, id, tabs) {
     const D = x.D, t = TYPES[x.byId(id).type], m = t.primary, pub = x.byId(id).config.public, op = x.can('medewerker') && !pub, keep = {}, view = {};
     put(el, html`${tabs}<section class="stand2" id="mstand"></section>
-      <div class="doen">${op && (t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`)}<a class="btn quiet" target="_blank" rel="noopener" href="${route(x.byId(id))}">${icon('nav')}Route</a><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>
+      <div class="doen">${op && (t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`)}<a class="btn quiet" target="_blank" rel="noopener" href="${route(x.byId(id))}">${icon('nav')}Route</a><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && x.byId(id).demo && html`<button class="btn quiet demoknop" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}
       <div id="malarm"></div>
       <section class="vlak"><header><h2>Verloop</h2><div class="seg small">${delen.map(([k, l]) => html`<button data-act="mduur" data-v="${k}" aria-pressed="${k === D.range}">${l}</button>`)}</div></header><div class="plot" id="mplot"></div></section>
       <section class="vlak"><dl id="mlijst2"></dl></section>`);

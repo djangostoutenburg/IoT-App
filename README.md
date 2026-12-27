@@ -69,6 +69,8 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 
 ## Projecten en gemeentes
 
+Voor demonstraties op Firebase kunnen de accounts in `DEMO` (`public/cloud.js`, een SHA-256 van het e-mailadres) een demosensor maken. Die heeft een eigen sensorcode en stuurt hetzelfde bericht als een echte sensor; je kiest zelf de vulgraad.
+
 Een organisatie verdeelt haar sensoren over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
 
 ## Openbare sensoren

@@ -7,6 +7,7 @@ import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
 import { pc } from './pc.js';
 import { thuis } from './thuis.js';
+import { demosensor } from './demo.js';
 import { TEL, telefoon } from './mobiel.js';
 import { makeMap, markers, fit, drawRoute, pickPoint, projectPins } from './map.js';
 
@@ -52,7 +53,7 @@ function choose(id) {
 function openProject(id) { if (id !== P.id) { choose(id); filter = null; } ['', 'kaart'].includes(location.hash.slice(1)) ? go() : location.hash = 'kaart'; }
 let pending;
 function refresh() { // bundel snelle opeenvolgende wijzigingen
-  pending ??= setTimeout(async () => { pending = null; try { await load(); view?.update?.(); updateNav(); wizardLive(); } catch { /* volgende melding probeert opnieuw */ } }, 400);
+  pending ??= setTimeout(async () => { pending = null; try { await load(); view?.update?.(); updateNav(); wizardLive(); demo.toon(); } catch { /* volgende melding probeert opnieuw */ } }, 400);
 }
 function live() {
   source?.close?.();
@@ -340,7 +341,7 @@ function apparaat(el) {
     map = makeMap($('#map'), S); draw = markers(map, x => x !== id && openDevice(x)); map.setView([d.lat, d.lng], 17);
     // Het waterformulier staat los, zodat een nieuwe meting het invulveld niet wist.
     put($('#b-now'), html`<div id="dnow"></div>${op && !pub && html`<div class="acts">${t.waters && !d.dev_eui && html`<form data-form="water" class="inline"><span class="unit"><input name="liters" type="number" min="1" max="500" value="${d.config.auto?.liters ?? 40}" aria-label="Liters">liter</span><button class="btn">Geef water</button></form>`}
-      ${(d.type === 'bin' || t.waters) && html`<button class="btn quiet" data-act="visit" data-id="${id}">${t.waters ? 'Handmatig water gegeven' : 'Markeer als geleegd'}</button>`}</div>`}`);
+      ${(d.type === 'bin' || t.waters) && html`<button class="btn quiet" data-act="visit" data-id="${id}">${t.waters ? 'Handmatig water gegeven' : 'Markeer als geleegd'}</button>`}${d.demo && html`<button class="btn" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}</div>`}`);
   }
   async function log() {
     const x = await api('GET', '/devices/' + id).catch(() => null), el2 = $('#dlog');
@@ -366,7 +367,7 @@ function apparaat(el) {
   }
   function update() {
     const d = byId(id); if (!d) { location.hash = 'kaart'; return; }
-    renew($('#lead'), `${t.label}${d.last_seen ? '' : ', nog geen meting'}${pub ? ', bron: ' + pub.source : ''}`);
+    renew($('#lead'), `${d.demo ? 'Demosensor' : t.label}${d.last_seen ? '' : ', nog geen meting'}${pub ? ', bron: ' + pub.source : ''}`);
     $('#title').textContent = d.name;
     log();
     if (D.tab !== 'dashboard') return;
@@ -465,17 +466,18 @@ function wizard(prep) {
 function wizardStep() {
   const el = $('#dialog'), x = html`<button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button>`;
   W.map?.remove(); W.map = null; el.scrollTop = 0;
-  const tabs = html`<div class="seg">${[['prep', '1. Instellen'], ['pair', '2. Koppelen']].map(([k, l]) => html`<button type="button" data-act="wtab" data-v="${k}" aria-pressed="${k === W.tab}">${l}</button>`)}</div>`;
+  const tabs = html`<div class="seg">${[['prep', '1. Instellen'], ['pair', '2. Koppelen'], ...(S.me.demo ? [['demo', 'Demosensor']] : [])].map(([k, l]) => html`<button type="button" data-act="wtab" data-v="${k}" aria-pressed="${k === W.tab}">${l}</button>`)}</div>`;
   if (W.id) return put(el, html`<header><h2>${W.name} is gekoppeld</h2>${x}</header>
-    <p class="wait" id="wait">${PRE ? 'Dit is de proefversie. Metingen komen alleen binnen in de echte app op Firebase.' : 'Wacht op de eerste meting. Zet de sensor aan of druk op RST, dan stuurt hij meteen.'}</p>
-    <h3>Als hij in de bak hangt</h3><p>Open de sensor in BOR-IoT terwijl de bak leeg is en kies bij Instellingen <q>De bak is nu leeg</q>. Dan klopt de vulgraad voor jouw bak.</p>
-    <div class="acts"><button class="btn" data-act="wclose">Klaar</button></div>`);
+    <p class="wait" id="wait">${PRE ? 'Dit is de proefversie. Metingen komen alleen binnen in de echte app op Firebase.' : W.tab === 'demo' ? 'De eerste meting is onderweg' : 'Wacht op de eerste meting. Zet de sensor aan of druk op RST, dan stuurt hij meteen.'}</p>
+    ${W.tab === 'demo' ? html`<p>Kies zelf hoe vol de bak is, of laat hem langzaam vollopen. De kaart, meldingen en rondes reageren zoals bij een echte sensor.</p><div class="acts"><button class="btn" data-act="demo2" data-id="${W.id}">Demosensor bedienen</button><button class="btn quiet" data-act="wclose">Klaar</button></div>` : html`<h3>Als hij in de bak hangt</h3><p>Open de sensor in BOR-IoT terwijl de bak leeg is en kies bij Instellingen <q>De bak is nu leeg</q>. Dan klopt de vulgraad voor jouw bak.</p>
+    <div class="acts"><button class="btn" data-act="wclose">Klaar</button></div>`}`);
   if (W.tab === 'prep') return prepare(el, x, tabs);
-  put(el, html`<header><h2>Vulgraadsensor koppelen</h2>${x}</header>${tabs}<form data-form="add">
-    <label>Sensorcode<input name="code" class="code" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>16 tekens, staan op het etiket van de sensor. Nog geen code? Begin bij Instellen.</small></label>
-    <label>Naam van de bak<input name="name" placeholder="Bijvoorbeeld Marktplein noord" required maxlength="120"></label>
+  const nep = W.tab === 'demo';
+  put(el, html`<header><h2>${nep ? 'Demosensor maken' : 'Vulgraadsensor koppelen'}</h2>${x}</header>${tabs}<form data-form="add">
+    ${nep ? html`<p>Een demosensor werkt zoals een echte, maar jij bepaalt hoe vol de bak is. In de app staat er steeds Demo bij.</p>` : html`<label>Sensorcode<input name="code" class="code" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>16 tekens, staan op het etiket van de sensor. Nog geen code? Begin bij Instellen.</small></label>`}
+    <label>Naam van de bak<input name="name" value="${nep ? 'Demosensor' : ''}" placeholder="Bijvoorbeeld Marktplein noord" required maxlength="120"></label>
     <div><span class="lab">${TEL.matches ? 'Tik' : 'Klik'} op de plek op de kaart</span><div id="wmap"></div><div class="acts"><span id="wpos" class="note">${nl(W.lat, 5)}, ${nl(W.lng, 5)}</span>${!PRE && html`<button type="button" class="btn quiet small" data-act="here">Gebruik mijn locatie</button>`}</div></div>
-    <div class="acts"><button class="btn">Koppelen</button></div></form>`);
+    <div class="acts"><button class="btn">${nep ? 'Demosensor maken' : 'Koppelen'}</button></div></form>`);
   W.map = makeMap($('#wmap'), S);
   W.set = pickPoint(W.map, W, p => { Object.assign(W, p); $('#wpos').textContent = `${nl(p.lat, 5)}, ${nl(p.lng, 5)}`; });
   if (!TEL.matches) $('input', el).focus();
@@ -514,7 +516,7 @@ $('#dialog').addEventListener('close', () => { W?.map?.remove(); W = null; });
 
 /* ---------- acties ---------- */
 const act = {
-  open: e => openDevice(e.dataset.id), add: () => wizard(), prep: () => wizard(true), wtab: e => { W.tab = e.dataset.v; wizardStep(); },
+  open: e => openDevice(e.dataset.id), add: () => wizard(), adddemo: () => { wizard(); if (W && !P.none) { W.tab = 'demo'; wizardStep(); } }, prep: () => wizard(true), wtab: e => { W.tab = e.dataset.v; wizardStep(); },
   newproject: () => projectForm(), editproject: e => projectForm(S.projects.find(p => p.id === Number(e.dataset.id))), openproject: e => openProject(Number(e.dataset.id)),
   delproject: async e => { await api('DELETE', '/projects/' + e.dataset.id); $('#dialog').close(); await load(); toast('Project verwijderd'); location.hash.slice(1) === 'projecten' ? go() : location.hash = 'projecten'; },
   reload: () => { left = 30; refresh(); view?.every?.(); },
@@ -531,7 +533,7 @@ const act = {
   here: () => navigator.geolocation?.getCurrentPosition(p => { const at = { lat: p.coords.latitude, lng: p.coords.longitude }; W?.set?.(at); W?.map?.setView(at, 17); }, () => toast('Je locatie is niet beschikbaar')),
   copy: async e => { try { await navigator.clipboard.writeText(e.dataset.v); toast('Gekopieerd'); } catch { toast('Kopiëren lukte niet, selecteer de tekst'); } },
   ack: async e => { await api('POST', `/alerts/${e.dataset.id}/ack`); toast('Melding opgepakt'); refresh(); },
-  visit: async e => { await api('POST', `/devices/${e.dataset.id}/visit`); doneNow.add(+e.dataset.id); setTimeout(() => doneNow.delete(+e.dataset.id), 3600e3); toast('Genoteerd in het logboek'); refresh(); },
+  visit: async e => { await api('POST', `/devices/${e.dataset.id}/visit`); doneNow.add(+e.dataset.id); setTimeout(() => doneNow.delete(+e.dataset.id), 3600e3); toast('Genoteerd in het logboek'); refresh(); if (byId(e.dataset.id)?.demo) await demo.stuur(+e.dataset.id, 0); },
   deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); toast('Sensor verwijderd'); location.hash = 'kaart'; refresh(); },
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
@@ -548,8 +550,9 @@ const act = {
 };
 const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, openProject, projectForm, etaText, alertText });
 const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: () => tel.act.ronde() });
+const demo = demosensor({ get S() { return S; }, api, byId });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, api, can, byId, go, etaText });
-Object.assign(act, tel.act, groot.act, home.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+Object.assign(act, tel.act, groot.act, home.act, demo.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
@@ -581,8 +584,9 @@ const form = {
   device: async f => { await api('PATCH', '/devices/' + openId, { name: f.name, lat: +f.lat, lng: +f.lng, code: codeOf(f.code), config: confOf(f) }); toast('Opgeslagen'); await load(); go(); },
   add: async f => {
     const { depth_cm, full_cm, ...c } = S.org.sensor, r = ritme(c, stop);
-    const got = await api('POST', '/devices', { project: P.id, type: W.type, code: codeOf(f.code, true), name: f.name, lat: W.lat, lng: W.lng, config: { depth_cm, full_cm, ...r, offline_h: offlineAfter(r) } });
+    const got = await api('POST', '/devices', { project: P.id, type: W.type, ...(W.tab === 'demo' ? { demo: true } : { code: codeOf(f.code, true) }), name: f.name, lat: W.lat, lng: W.lng, config: { depth_cm, full_cm, ...r, offline_h: offlineAfter(r) } });
     Object.assign(W, { id: got.id, name: f.name }); wizardStep(); refresh();
+    if (W.tab === 'demo') demo.stuur(got.id, 40).catch(e => toast(e.message));
   },
   prep: async (f, el) => {
     const { save, code } = program(el);
@@ -599,6 +603,7 @@ document.addEventListener('submit', async ev => {
   const b = $('button:not([type=button])', el); b.disabled = true;
   try { await form[el.dataset.form](Object.fromEntries(new FormData(el)), el); } catch (e) { toast(e.message); } finally { b.disabled = false; }
 });
+Object.assign(form, demo.form);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { view?.resize?.(); }, 200); });
 
 /* ---------- inloggen ---------- */
@@ -624,4 +629,5 @@ async function start() {
 }
 start();
 setInterval(() => S && view?.update?.(), 60e3); // "x min geleden" bijhouden
-setInterval(() => S && view?.every?.(), 5 * 60e3);
+setInterval(() => { if (S) { view?.every?.(); demo.hartslag(); } }, 5 * 60e3);
+setTimeout(() => demo.hartslag(), 8e3);
