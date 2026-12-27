@@ -265,3 +265,19 @@ test('analyse: legingen, vulsnelheid en advies per bak', async () => {
   const c = await login('a@test.nl'), S = await state(c), l = (await c('GET', `/api/report?project=${S.projects[0].id}&range=30d`)).data;
   assert.equal(l.length, S.devices.filter(d => d.type === 'bin').length); assert.ok(l.every(r => Array.isArray(r.legingen)));
 });
+
+test('navigatie: eenrichtingsweg, bocht en rotonde', async () => {
+  const { wegennet, zoekRoute } = await import('../shared/weg.js');
+  // Klein stratenplan rond (5.2, 52.3); 0.001 graad is ongeveer 68 meter opzij en 111 meter omhoog.
+  const P = { 1: [5.2, 52.3], 2: [5.2, 52.303], 3: [5.206, 52.303], 4: [5.206, 52.3], 5: [5.2063, 52.3032], 6: [5.2063, 52.306], 7: [5.2066, 52.303], 8: [5.21, 52.303], 9: [5.2, 52.305] };
+  const w = (id, a, b, naam, extra = {}) => ({ properties: { wvk_id: id, jte_id_beg: a, jte_id_end: b, stt_naam: naam, bst_code: 'RB', frc: '6', fow: '3', wegbehsrt: 'G', rijrichtng: 'B', wegnr_hmp: '', ...extra }, geometry: { type: 'MultiLineString', coordinates: [[P[a], P[b]]] } });
+  const R = { fow: '4', rijrichtng: 'H' }, kaart = [w(1, 1, 2, 'Noordweg'), w(2, 2, 3, 'Dwarsweg'), w(3, 1, 4, 'Kortweg', { rijrichtng: 'T' }), w(4, 4, 3, 'Oostweg'), w(5, 3, 7, '', R), w(6, 7, 5, '', R), w(7, 5, 3, '', R), w(8, 5, 6, 'Bovenweg'), w(9, 7, 8, 'Zijweg'), w(11, 2, 9, 'Achterweg'), w(10, 1, 6, 'Fietspad', { bst_code: 'FP', frc: '7' })];
+  const net = () => wegennet(async () => ({ features: kaart, links: [] })), van = { lat: 52.3001, lng: 5.2 }, naar = { lat: 52.3058, lng: 5.2063 };
+  const auto = await zoekRoute(net(), van, naar, 'auto');
+  assert.deepEqual(auto.stappen.map(s => s.tekst), ['Volg Noordweg', 'Ga rechtsaf, Dwarsweg', 'Neem op de rotonde de tweede afslag, Bovenweg', 'Je bent er']);
+  assert.ok(auto.meters > 1000 && auto.meters < 1200);
+  assert.ok((await zoekRoute(net(), { lat: 52.3, lng: 5.2059 }, { lat: 52.3, lng: 5.2005 }, 'auto')).meters < 400); // met de rijrichting mee
+  assert.ok((await zoekRoute(net(), { lat: 52.3, lng: 5.2005 }, { lat: 52.3, lng: 5.2055 }, 'auto')).meters > 900); // ertegenin moet je om
+  assert.ok((await zoekRoute(net(), van, naar, 'fiets')).stappen.some(s => s.naam === 'Fietspad')); // de auto mag daar niet in
+  await assert.rejects(zoekRoute(net(), van, { lat: 50.8, lng: 5.7 }, 'auto'), /te ver weg/);
+});

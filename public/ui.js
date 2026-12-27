@@ -48,6 +48,7 @@ const F = {
   bell: '<path d="M12 2a6.500 6.500 0 0 0-6.500 6.500V14L3 17.500V19h18v-1.500L18.500 14V8.500A6.500 6.500 0 0 0 12 2zM9.500 20h5a2.500 2.500 0 0 1-5 0z"/>',
   folder: '<path d="M2.500 4.500h7l2 2.500h10v12.500h-19z"/>', folderopen: '<path d="M2.500 4.500h7l2 2.500h8v2.500H6L2.500 17zM6.800 11H23l-3 8.500H3.500z"/>',
   lock: '<path fill-rule="evenodd" d="M7 10V7.500a5 5 0 0 1 10 0V10h2v11H5V10zm2 0h6V7.500a3 3 0 0 0-6 0z"/>',
+  volume: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/>', stil: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
   nav: '<path d="M21 3 3 11l7.500 2.500L13 21z"/>', caret: '<path d="M6 9h12l-6 7z"/>',
 };
 export const icon = (n, size = 20) => new Html(F[n] ? `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${F[n]}</svg>` : `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`);

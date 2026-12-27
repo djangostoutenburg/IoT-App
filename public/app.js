@@ -8,6 +8,7 @@ import { plot } from './chart.js';
 import { pc } from './pc.js';
 import { thuis } from './thuis.js';
 import { demosensor } from './demo.js';
+import { navigatie } from './navi.js';
 import { TEL, telefoon } from './mobiel.js';
 import { makeMap, markers, fit, drawRoute, pickPoint, projectPins } from './map.js';
 
@@ -71,7 +72,7 @@ const etaText = d => d.eta && (d.type === 'bin' ? 'bijna vol ' : 'te droog ') + 
 /* ---------- schil ---------- */
 const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
 const MEER = [['apparaten', 'Meetwaarden', 'list'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['instellingen', 'Instellingen', 'gear']];
-const VIEWS = { kaart: el => home.kaart(el), overzicht, regels, meldingen, apparaten, rondes, instellingen, apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
+const VIEWS = { kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
@@ -102,8 +103,8 @@ function updateNav() {
 const present = () => Object.keys(TYPES).filter(t => S.devices.some(d => d.type === t));
 function go() {
   if (!S) return;
-  const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (name !== 'apparaat' || byId(id)) ? name : 'kaart';
-  if (v === 'apparaat' && byId(id).project !== P.id) choose(byId(id).project);
+  const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (!['apparaat', 'navigeer'].includes(name) || byId(id)) ? name : 'kaart';
+  if ((v === 'apparaat' || v === 'navigeer') && byId(id).project !== P.id) choose(byId(id).project);
   map?.stop().remove(); map = null; openId = v === 'apparaat' ? Number(id) : null; document.body.classList.remove('maxed');
   $('#view').className = 'v-' + v; $('#view').onchange = null; editing = false;
   $('#title').textContent = openId ? byId(openId).name : [...NAV, ...MEER].find(n => n[0] === v)?.[1] ?? P.name;
@@ -262,7 +263,7 @@ function rondes(el) {
       <dl class="figs"><div><dt>Stops</dt><dd>${pick.length}<small> van ${all.length}</small></dd></div><div><dt>Afstand</dt><dd>${nl(route.km, 1)}<small> km</small></dd></div><div><dt>Korter dan alles langs</dt><dd>${saved}<small>%</small></dd></div></dl>
       <p class="note">Hemelsbreed berekend vanaf het startpunt. Over de weg is het langer.</p>
       <ol class="stops">${route.stops.map((d, i) => html`<li class="${doneNow.has(d.id) && 'done'}"><span class="stop ${d.status}">${i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${fmt(t.primary, d.value)}${etaText(d) ? ', ' + etaText(d) : ''}</small></span></button>
-        <a class="btn quiet small" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}">Route</a>
+        <button class="btn quiet small" data-act="navigeer" data-id="${d.id}">Route</button>
         ${can('medewerker') && html`<button class="btn small" data-act="visit" data-id="${d.id}" ${doneNow.has(d.id) && 'disabled'}>${doneNow.has(d.id) ? 'Klaar' : t.visit}</button>`}</li>`)}</ol>`);
     const k = route.stops.map(s => s.id + s.status).join();
     if (k !== key) { layer?.remove(); layer = drawRoute(map, depot, route.stops, openDevice); key = k; }
@@ -551,8 +552,9 @@ const act = {
 const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, openProject, projectForm, etaText, alertText });
 const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: () => tel.act.ronde() });
 const demo = demosensor({ get S() { return S; }, api, byId });
+const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, can, byId, visit: e => act.visit(e) });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, api, can, byId, go, etaText });
-Object.assign(act, tel.act, groot.act, home.act, demo.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+Object.assign(act, tel.act, groot.act, home.act, demo.act, navi.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {

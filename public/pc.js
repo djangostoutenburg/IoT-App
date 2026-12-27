@@ -40,7 +40,7 @@ export function pc(x) {
   const sensor = d => { const c = d.config, r = (a, b) => b !== undefined && b !== null && b !== false && html`<div><dt>${a}</dt><dd>${b}</dd></div>`; return html`<dl class="feiten">
     ${r('Laatste meting', d.last_seen ? when(d.last_seen) : 'nog niet')}${r('Meet om de', c.every_h && (c.every_h < 1 ? c.every_h * 60 + ' min' : c.every_h + ' uur'))}${r('Bij een volle bak', c.fast && `vanaf ${c.fast_at}% om de ${c.fast_h < 1 ? c.fast_h * 60 + ' min' : c.fast_h + ' uur'}`)}${r('Nachtpauze', c.night && `${c.night_from}:00 tot ${c.night_to}:00`)}
     ${r('Afstand tot het afval', d.last.distance_cm !== undefined && nl(d.last.distance_cm, 1) + ' cm')}${d.type === 'bin' && r('Lege en volle bak', `${nl(c.depth_cm ?? 100, 1)} en ${nl(c.full_cm ?? 0, 1)} cm`)}${r('Melding zonder signaal na', (c.offline_h ?? 6) + ' uur')}
-    ${r('Plek', html`<a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}" target="_blank" rel="noopener">${nl(d.lat, 5)}, ${nl(d.lng, 5)}</a>`)}</dl>`; };
+    ${r('Plek', html`<button class="link plekknop" data-act="navigeer" data-id="${d.id}">${nl(d.lat, 5)}, ${nl(d.lng, 5)}</button>`)}</dl>`; };
   async function legingen(el, d, range) {
     const [r] = await x.api('GET', `/report?project=${d.project}&device=${d.id}&range=${range === '24h' ? '7d' : range}`).catch(() => []);
     if (!el.isConnected) return;

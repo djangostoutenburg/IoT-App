@@ -13,10 +13,9 @@ const bak = (v, status, cls = '') => {
     <path class="rand" d="M6 11h28l-2.600 31a3 3 0 0 1-3 2.700H11.600a3 3 0 0 1-3-2.700z"/><path class="deksel" d="M4 5.500h32a1.500 1.500 0 0 1 1.500 1.500v2.500h-35V7A1.500 1.500 0 0 1 4 5.500zM15 2.500h10v3H15z"/></svg>`);
 };
 const beeld = d => d.type === 'bin' ? bak(d.value, d.status) : html`<span class="rond ${d.status}">${icon(d.type, 22)}</span>`;
-const route = d => `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`;
 const ORDE = { crit: 0, warn: 1, offline: 2, ok: 3, new: 4 };
-const DIEP = { overzicht: 0, kaart: 0, meldingen: 0, meer: 0, apparaat: 2 };
-const TERUG = { rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Meetwaarden', analyse: 'Analyse', apparaat: '' };
+const DIEP = { overzicht: 0, kaart: 0, meldingen: 0, meer: 0, apparaat: 2, navigeer: 3 };
+const TERUG = { rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Meetwaarden', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
 const TITEL = { overzicht: 'Bakken', meldingen: 'Meldingen', meer: 'Meer' };
 
 /** x geeft toegang tot de toestand en functies van app.js. */
@@ -110,7 +109,7 @@ export function telefoon(x) {
   function apparaat(el, id, tabs) {
     const D = x.D, t = TYPES[x.byId(id).type], m = t.primary, pub = x.byId(id).config.public, op = x.can('medewerker') && !pub, keep = {}, view = {};
     put(el, html`${tabs}<section class="stand2" id="mstand"></section>
-      <div class="doen">${op && (t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`)}<a class="btn quiet" target="_blank" rel="noopener" href="${route(x.byId(id))}">${icon('nav')}Route</a><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && x.byId(id).demo && html`<button class="btn quiet demoknop" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}
+      <div class="doen">${op && (t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon('nav')}Route</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && x.byId(id).demo && html`<button class="btn quiet demoknop" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}
       <div id="malarm"></div>
       <section class="vlak"><header><h2>Verloop</h2><div class="seg small">${delen.map(([k, l]) => html`<button data-act="mduur" data-v="${k}" aria-pressed="${k === D.range}">${l}</button>`)}</div></header><div class="plot" id="mplot"></div></section>
       <section class="vlak"><dl id="mlijst2"></dl></section>`);

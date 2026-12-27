@@ -36,7 +36,7 @@ export function markers(map, onClick) {
     for (const [id, m] of have) if (!ids.has(id)) { m.remove(); have.delete(id); }
     for (const d of list) {
       const pct = d.value !== undefined && METRICS[TYPES[d.type].primary].unit === '%', rond = pct && d.status !== 'offline' && showValue;
-      const content = String(html`<span class="ring ${d.status}" data-pin="${d.id}" style="--v:${share(d.type, d.value) * 100}%"><span>${rond ? Math.round(d.value) : icon(d.type, 18)}</span>${showValue && !rond && d.value !== undefined && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
+      const content = String(html`<span class="ring ${d.status}" data-pin="${d.id}" style="--v:${share(d.type, d.value) * 100}%"><span>${rond ? html`${icon(d.type, 14)}${Math.round(d.value)}` : icon(d.type, 18)}</span>${showValue && !rond && d.value !== undefined && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
       let m = have.get(d.id);
       if (!m) {
         m = L.marker([d.lat, d.lng], { icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0] }) }).addTo(map).on('click', () => onClick(d.id));
