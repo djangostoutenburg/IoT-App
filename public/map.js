@@ -28,10 +28,21 @@ export function makeMap(el, state, { all } = {}) {
 }
 
 /** Het losse voorbeeld mag geen kaartserver aanroepen en heeft de kaartdelen bij zich, als vakken van 4x4. */
+const bundles = {};
 function packed(map) {
-  const have = new Set(PRE.map.tiles), Part = L.TileLayer.extend({ _isValidTile(c) { return L.TileLayer.prototype._isValidTile.call(this, c) && have.has(`${this._getZoomForUrl()}-${c.x}-${c.y}`); } });
+  const have = PRE.map.tiles, key = (l, c) => `${l._getZoomForUrl()}-${c.x}-${c.y}`;
+  const Part = L.GridLayer.extend({
+    _getZoomForUrl() { return this._tileZoom; },
+    _isValidTile(c) { return L.GridLayer.prototype._isValidTile.call(this, c) && Object.hasOwn(have, key(this, c)); },
+    createTile(c, done) {
+      const img = document.createElement('img'), k = key(this, c), name = have[k]; img.alt = '';
+      bundles[name] ??= fetch(`map/${name}.json`).then(r => r.json());
+      bundles[name].then(b => { img.onload = () => done(null, img); img.src = 'data:image/webp;base64,' + b[k]; }).catch(e => { delete bundles[name]; done(e, img); });
+      return img;
+    },
+  });
   // Buiten de sensoren is er geen detailkaart; daar blijft de laag eronder vergroot zichtbaar.
-  for (const z of [13, 15, 16, 17]) new Part('map/{z}-{x}-{y}.webp', { tileSize: 1024, zoomOffset: 0, maxNativeZoom: z, minZoom: { 13: 11, 15: 14 }[z] ?? z, maxZoom: 18, zIndex: z }).addTo(map);
+  for (const z of [13, 15, 16, 17]) new Part({ tileSize: 1024, maxNativeZoom: z, minZoom: { 13: 11, 15: 14 }[z] ?? z, maxZoom: 18, zIndex: z }).addTo(map);
   map.setMaxBounds(PRE.map.bounds).setMinZoom(11);
 }
 

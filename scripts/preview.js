@@ -25,12 +25,18 @@ for (const d of snap.state.devices) {
   }
 }
 const packs = existsSync('preview-map') ? readdirSync('preview-map') : [];
-snap.map = { bounds: [[51.845, 4.685], [52.3, 5.575]], tiles: packs.map(f => f.replace('.webp', '')) };
+snap.map = { bounds: [[51.845, 4.685], [52.3, 5.575]], tiles: {} };
+// Bundels per gebied: het overzicht in één bestand, de details per vak, zodat je alleen laadt wat je ziet.
+const bundles = {};
+for (const f of packs) {
+  const key = f.replace('.webp', ''), [z, x, y] = key.split('-').map(Number), group = z <= 12 ? 10 : z === 13 ? 12 : z <= 15 ? 13 : 14, name = z <= 12 ? 'basis' : `${group}-${x >> (z - group)}-${y >> (z - group)}`;
+  (bundles[name] ??= {})[key] = readFileSync('preview-map/' + f).toString('base64'); snap.map.tiles[key] = name;
+}
 if (!packs.length) console.warn('Nog geen kaart: draai scripts/preview-map.py en daarna dit opnieuw');
 rmSync('preview', { recursive: true, force: true });
 cpSync('public', 'preview', { recursive: true }); cpSync('shared', 'preview/shared', { recursive: true });
-if (packs.length) cpSync('preview-map', 'preview/map', { recursive: true });
-mkdirSync('preview/data', { recursive: true });
+mkdirSync('preview/data', { recursive: true }); mkdirSync('preview/map');
+for (const [name, b] of Object.entries(bundles)) writeFileSync(`preview/map/${name}.json`, JSON.stringify(b));
 writeFileSync('preview/data/snapshot.json', JSON.stringify(snap));
 writeFileSync('preview/index.html', readFileSync('public/index.html', 'utf8').replace('src="app.js"', 'src="preview.js"')
   .replace('</title>', '</title>\n<meta name="claude:search" content="Klikbaar voorbeeld in het Nederlands van een IoT-dashboard voor de buitenruimte. Een kaart toont sensoren voor temperatuur, lucht en water, met thermometer, meters, grafiek, meldingen en een kaart van het Kadaster. Wit met groen, momentopname van echte openbare metingen rond Utrecht. Ook: smart city dashboard, sensorbeheer.">'));
