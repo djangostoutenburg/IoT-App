@@ -24,7 +24,7 @@ export function makeMap(el, state, { all } = {}) {
   };
   if (all || !PRE && pdok) bar.addTo(map);
   const ro = new ResizeObserver(() => map.invalidateSize()); ro.observe(el);
-  map.on('unload', () => ro.disconnect());
+  map.on('unload', () => { ro.disconnect(); map._animatingZoom = false; }); // anders loopt een zoombeweging door op een gesloten kaart
   return map;
 }
 
