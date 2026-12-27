@@ -57,14 +57,16 @@ export function rondrit(x) {
       let tel = 0; const rij = (d, i) => { const b = u?.benen[i]; tel += b?.sec ?? 0; return html`<li class="${gedaan(d) && 'done'}"><span class="stop ${d.status}">${gedaan(d) ? icon('check', 15) : i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${fmt(t.primary, d.value)}${b ? `, na ${duur(tel)}` : x.etaText(d) ? ', ' + x.etaText(d) : ''}</small></span></button>
         <button class="btn quiet small" data-act="navigeer" data-id="${d.id}">Route</button>${x.can('medewerker') && html`<button class="btn small" data-act="visit" data-id="${d.id}" ${gedaan(d) && 'disabled'}>${gedaan(d) ? 'Klaar' : t.visit}</button>`}</li>`; };
       const start = { ik: 'Vanaf je huidige locatie', kaart: 'Vanaf de plek die je hebt gekozen', project: `Je locatie is niet beschikbaar. We rekenen vanaf het midden van ${x.P.name}` }[plek?.soort];
+      const schuif = $('.stops', $('#rb'))?.scrollTop;
       renew($('#rb'), !l.length ? html`<p class="empty">${over.length ? 'Niets te doen bij deze grens.' : x.S.devices.some(d => d.type === R.type) ? 'Er zijn nog geen metingen binnen.' : `Koppel eerst ${t.plural.toLowerCase()}.`}</p>` : html`
         ${n.fase === 'plek' || n.fase === 'reken' ? html`<div class="rbezig" role="status"><p>${n.fase === 'plek' ? 'Je locatie wordt gezocht' : n.stap ?? 'De route wordt berekend'}</p><div class="nlaad"><i></i></div></div>` : ''}
         ${n.fase === 'fout' && html`<p class="nfout" role="alert">${n.fout}</p>`}
         ${u && html`<dl class="figs"><div><dt>Stops</dt><dd>${n.stops.length}<small> van ${over.length}</small></dd></div><div><dt>Afstand</dt><dd>${nl(u.m / 1000, 1)}<small> km</small></dd></div><div><dt>Reistijd</dt><dd class="klein">${duur(u.sec)}</dd></div></dl>
           <button class="btn rstart" data-act="rrijd">${icon('nav', 20)}Start de ronde</button>`}
-        ${start && html`<p class="note">${start}${u ? `, ${{ auto: 'met de auto', fiets: 'op de fiets', lopen: 'lopend' }[vervoer()] ?? VERVOER.auto}` : ''}.</p>`}
-        <div class="acts"><button class="btn quiet small" data-act="rkies" aria-pressed="${n.kies}">${n.kies ? `${x.tel() ? 'Tik' : 'Klik'} nu op de kaart` : 'Kies ander begin'}</button>${plek && plek.soort !== 'ik' && html`<button class="btn quiet small" data-act="rplek">${icon('target', 17)}Mijn locatie</button>`}</div>
+        <div class="rvan">${start && html`<p class="note">${start}${u ? `, ${{ auto: 'met de auto', fiets: 'op de fiets', lopen: 'lopend' }[vervoer()] ?? VERVOER.auto}` : ''}.</p>`}
+        <div class="acts"><button class="btn quiet small" data-act="rkies" aria-pressed="${n.kies}">${n.kies ? `${x.tel() ? 'Tik' : 'Klik'} nu op de kaart` : 'Kies ander begin'}</button>${plek && plek.soort !== 'ik' && html`<button class="btn quiet small" data-act="rplek">${icon('target', 17)}Mijn locatie</button>`}</div></div>
         <ol class="stops">${(n.stops.length ? n.stops.filter(d => l.includes(d) || x.S.devices.some(y => y.id === d.id)) : l.filter(d => !gedaan(d))).map(d => x.S.devices.find(y => y.id === d.id) ?? d).filter(d => !gedaan(d)).map(rij)}${klaar.map(rij)}</ol>`);
+      if (schuif) $('.stops', $('#rb'))?.scrollTo(0, schuif); // blijf op dezelfde plek bij een nieuwe meting
     }
     const update = () => { toon(); plan(); };
     const begin = (p, soort) => { plek = { lat: p.lat, lng: p.lng, soort, project: x.P.id }; n.kies = false; $('#map').classList.remove('kiest'); update(); };
