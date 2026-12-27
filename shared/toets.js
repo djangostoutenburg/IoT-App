@@ -11,6 +11,11 @@ export const vulgraad = (cm, conf) => {
   return Math.round(Math.min(100, Math.max(0, (leeg - cm) / (leeg - vol) * 100)) * 10) / 10;
 };
 
+/** Wat een bericht betekent. Een bak stuurt de afstand in mm, een boom het bodemvocht in tienden van procenten. */
+export const duid = (type, conf, mm, accu) => ({ ...(mm != null && (type === 'tree' ? { soil: mm / 10 } : { fill: vulgraad(mm / 10, conf) })), ...(accu != null && { battery: accu }) });
+/** Het omgekeerde, voor de demosensor. */
+export const naarMm = (type, conf, v) => Math.round(type === 'tree' ? v * 10 : (conf.depth_cm - v / 100 * (conf.depth_cm - conf.full_cm)) * 10);
+
 /** punten: [{ t, values }] oplopend. gezien: tijd van het laatste bericht. Geeft open en gesloten meldingen, nieuwste eerst. */
 export function meldingen(device, punten, rules, gezien, now = Date.now()) {
   const mine = rulesFor(rules, device.type, device.config), open = {}, out = [];

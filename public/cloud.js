@@ -3,7 +3,7 @@ import * as F from './vendor/firebase.js';
 import { FIREBASE } from './shared/firebase.js';
 import { METRICS, PLANS, ROLES, TYPES } from './shared/types.js';
 import { BEGIN, afstanden, bericht, leesCode, maakCode, offlineAfter, ritme, ritmeRegel, vast } from './shared/bord.js';
-import { meldingen, opgepakt, rapport, vakken, verwacht, vulgraad } from './shared/toets.js';
+import { duid, meldingen, naarMm, opgepakt, rapport, vakken, verwacht } from './shared/toets.js';
 
 const app = F.initializeApp(FIREBASE), auth = F.getAuth(app), db = F.getFirestore(app);
 if (location.hostname === '127.0.0.1') { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
@@ -78,12 +78,12 @@ const regels = () => { const uit = []; for (const [type, t] of Object.entries(TY
 /** Alle metingen van een plek, ook van een sensor die er eerder hing. */
 function punten(d) {
   return d.codes.flatMap(c => (L.reeks.get(c.code)?.p ?? []).filter(([t]) => t >= c.van && t < (c.tot ?? Infinity)))
-    .sort((a, b) => a[0] - b[0]).map(([t, mm, accu]) => ({ t, cm: mm === null ? undefined : mm / 10, values: { ...(mm !== null && { fill: vulgraad(mm / 10, d.config) }), ...(accu !== null && { battery: accu }) } }));
+    .sort((a, b) => a[0] - b[0]).map(([t, mm, accu]) => ({ t, cm: mm === null || d.type !== 'bin' ? undefined : mm / 10, values: duid(d.type, d.config, mm, accu) }));
 }
 const acks = () => L.acties.filter(a => a.alert);
 function bekijk(d, rules) {
   const p = punten(d), s = L.sensoren.get(d.codes.at(-1).code), last = {};
-  if (!p.length && s?.gezien) { if (s.mm !== undefined) Object.assign(last, { fill: vulgraad(s.mm / 10, d.config), distance_cm: s.mm / 10 }); if (s.accu !== undefined) last.battery = s.accu; }
+  if (!p.length && s?.gezien) Object.assign(last, duid(d.type, d.config, s.mm, s.accu), d.type === 'bin' && s.mm !== undefined && { distance_cm: s.mm / 10 });
   for (const x of p) { Object.assign(last, x.values); if (x.cm !== undefined) last.distance_cm = x.cm; }
   const last_seen = Math.max(p.at(-1)?.t ?? 0, s?.gezien ?? 0) || null;
   return { d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, demo: !!d.demo, last, last_seen, eta: verwacht(d, p, rules) },
@@ -95,7 +95,7 @@ const alles = () => { const r = regels(); return [...L.devices].sort((a, b) => a
 const mag = rol => need(ROLES[L.me.role] >= ROLES[rol], 'Hiervoor heb je geen rechten');
 const naam = (v, wat = 'een naam') => { v = String(v ?? '').trim(); need(v, `Vul ${wat} in`); need(v.length <= 120, 'Deze naam is te lang'); return v; };
 const plek = b => { need(Number.isFinite(b.lat) && Math.abs(b.lat) <= 90 && Number.isFinite(b.lng) && Math.abs(b.lng) <= 180, 'Deze plek klopt niet'); return { lat: b.lat, lng: b.lng }; };
-const conf = c => { const r = ritme(c, need); return { ...afstanden(c, need), ...r, offline_h: offlineAfter(r, c.offline_h) }; };
+const conf = (c, type) => { const r = ritme(c, need); return { ...(type === 'bin' && afstanden(c, need)), ...r, offline_h: offlineAfter(r, c.offline_h) }; };
 const wachtwoord = v => { need(typeof v === 'string' && v.length >= 10, 'Kies een wachtwoord van minstens 10 tekens'); return v; };
 const vind = (l, id) => { const x = l.find(y => String(y.id) === String(id)); need(x, 'Niet gevonden'); return x; };
 const project = b => ({ kind: b.kind, name: naam(b.name), ...plek(b) });
@@ -136,19 +136,19 @@ const table = [
     return ['\ufeffnaam;meetwaarde;eenheid;tijd (UTC);waarde', ...rij].join('\r\n');
   }],
   ['POST', /^\/devices$/, async (_, b) => {
-    mag('medewerker'); need(b.type === 'bin', 'Alleen de vulgraadsensor kan gekoppeld worden');
+    mag('medewerker'); need(b.type === 'bin' || (b.type === 'tree' && b.demo), 'Alleen de vulgraadsensor kan gekoppeld worden');
     const max = PLANS[L.info.plan].devices; need(L.devices.length < max, `Je abonnement gaat tot ${max} sensoren`);
     need(!b.demo || L.me.demo, 'Een demosensor maken kan niet met dit account');
-    const id = nieuwId(), c = conf(b.config), batch = F.writeBatch(db);
+    const id = nieuwId(), c = conf(b.config, b.type), batch = F.writeBatch(db);
     if (b.demo) b.code = maakCode([...crypto.getRandomValues(new Uint8Array(15))].map(x => x & 31));
-    const d = { type: 'bin', project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: c, ...(b.demo && { demo: true }) };
+    const d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: c, ...(b.demo && { demo: true }) };
     batch.set(docIn('devices', id), { ...d, codes: [await koppel(batch, b.code, id, c)] });
     await wacht(batch.commit()); return { id };
   }],
   ['PATCH', /^\/devices\/(\d+)$/, async (id, b) => {
     mag('medewerker');
-    const d = vind(L.devices, id), c = conf({ ...d.config, ...b.config }), batch = F.writeBatch(db), nu = d.codes.at(-1).code;
-    let codes = d.codes;
+    const d = vind(L.devices, id), c = conf({ ...d.config, ...b.config }, d.type), batch = F.writeBatch(db), nu = d.codes.at(-1).code;
+    let codes = d.codes; need(!b.code || d.type === 'bin', 'Alleen de vulgraadsensor kan gekoppeld worden');
     if (b.code && leesCode(b.code) !== nu) { // een andere sensor op dezelfde plek
       codes = [...codes.slice(0, -1), { ...codes.at(-1), tot: Date.now() }, await koppel(batch, b.code, d.id, c)];
       batch.update(F.doc(db, 'sensoren', nu), { actief: false, ritme: '' });
@@ -161,14 +161,14 @@ const table = [
     const code = d.codes.at(-1).code, rust = n => new Promise(r => setTimeout(r, n));
     for (let keer = 0; ; keer++) {
       await rust(keer ? 21e3 : Math.min(21e3, Math.max(0, (L?.sensoren.get(code)?.gezien ?? 0) + 21e3 - Date.now())));
-      const fill = b.nieuwste?.() ?? b.fill; need(Number.isFinite(fill) && fill >= 0 && fill <= 100, 'Kies een vulgraad van 0 tot 100');
+      const stand = b.nieuwste?.() ?? b.stand; need(Number.isFinite(stand) && stand >= 0 && stand <= 100, 'Kies een stand van 0 tot 100');
       // Zonder inloggegevens en met hetzelfde bericht als het programma op de echte sensor.
-      const mm = Math.round((d.config.depth_cm - fill / 100 * (d.config.depth_cm - d.config.full_cm)) * 10);
+      const mm = naarMm(d.type, d.config, stand);
       const r = await fetch(`${auth.emulatorConfig ? 'http://127.0.0.1:8080' : 'https://firestore.googleapis.com'}/v1/projects/${FIREBASE.projectId}/databases/(default)/documents:commit`, { method: 'POST', headers: { 'content-type': 'application/json' },
         body: bericht(FIREBASE.projectId, code, String(nieuwId()).padStart(16, '0').slice(-16), `"mm":{"integerValue":"${mm}"},"accu":{"integerValue":"90"}`, '"mm","accu",') });
       if (r.ok) return ok;
       need(r.status === 403 && !keer, `De meting kwam niet aan (${r.status})`); // 403: te snel na de vorige, bijvoorbeeld als de klok van de computer afwijkt
-      b.fill = fill;
+      b.stand = stand;
     }
   }],
   ['DELETE', /^\/devices\/(\d+)$/, async id => {

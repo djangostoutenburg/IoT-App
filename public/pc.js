@@ -16,11 +16,12 @@ export function pc(x) {
   /* ---------- dashboard ---------- */
   function cijfers(l) {
     const b = bakken(l), nu = Date.now(), vol = new Set(x.S.alerts.filter(a => a.metric === 'fill').map(a => a.device)), straks = b.filter(d => d.eta && d.eta < nu + DAG && !vol.has(d.id)).length;
-    const n = f => l.filter(f).length, legen = n(d => vol.has(d.id)), stil = n(d => d.status === 'offline'), accu = n(d => d.last.battery < 20);
+    const n = f => l.filter(f).length, legen = n(d => vol.has(d.id)), droog = x.S.alerts.filter(a => a.metric === 'soil').length, stil = n(d => d.status === 'offline'), accu = n(d => d.last.battery < 20);
     return kpi([['Sensoren', l.length, `${n(d => d.status === 'ok')} in orde`, 'alle'],
       b.length && ['Nu legen', legen, legen ? 'bekijk de ronde' : 'niets te doen', 'ronde', legen && 'crit'],
       b.length && ['Vol binnen 24 uur', straks, 'verwacht', 'eta'],
       b.length && ['Gemiddeld gevuld', nl(b.reduce((s, d) => s + d.value, 0) / b.length) + '%', `van ${b.length} ${b.length === 1 ? 'bak' : 'bakken'}`, 'stand'],
+      l.some(d => d.type === 'tree') && ['Water nodig', droog, droog ? 'bekijk de ronde' : 'niets te doen', 'waterronde', droog && 'crit'],
       ['Geen signaal', stil, stil ? 'controleer de sensor' : 'alles meldt zich', 'offline', stil && 'crit'],
       ['Batterij bijna leeg', accu, 'onder 20%', 'accu', accu && 'crit']]);
   }
@@ -88,7 +89,7 @@ export function pc(x) {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeffnaam;legingen;gevuld bij legen (%);vult per dag (%);overvol (uur);advies\r\n' + A.rij.map(r => [t(r.d.name), r.legingen.length, g(r.bij), g(r.per_dag), g(r.overvol_uur), ADVIES[r.advies][0]].join(';')).join('\r\n')], { type: 'text/csv' }));
       a.download = `bor-iot-rapport-${A.range === '7d' ? 'week' : 'maand'}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
     },
-    kpi: e => { const v = e.dataset.v; if (v === 'ronde') return x.ronde(); Object.assign(x.q, { text: '', type: '', status: v === 'offline' ? v : '', sort: { stand: 'stand', eta: 'eta', accu: 'accu' }[v] ?? 'status', om: false }); location.hash = 'apparaten'; },
+    kpi: e => { const v = e.dataset.v; if (v === 'ronde' || v === 'waterronde') return x.ronde(v === 'ronde' ? 'bin' : 'tree'); Object.assign(x.q, { text: '', type: '', status: v === 'offline' ? v : '', sort: { stand: 'stand', eta: 'eta', accu: 'accu' }[v] ?? 'status', om: false }); location.hash = 'apparaten'; },
   };
   return { act, extra, vul, sensor, legingen, analyse };
 }

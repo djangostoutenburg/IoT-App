@@ -170,6 +170,14 @@ test('webhook wijst interne adressen af', () => {
   assert.ok(checkWebhook('http://x.nl')); assert.ok(checkWebhook('https://127.0.0.1/x')); assert.equal(checkWebhook('https://hooks.example.com/x'), null);
 });
 
+test('demosensor: bericht heen en terug voor bak en boom, met watermelding', async () => {
+  const { duid, naarMm, meldingen } = await import('../shared/toets.js'), { TYPES } = await import('../shared/types.js'), bak = { depth_cm: 66.5, full_cm: 13.5 };
+  for (const v of [0, 40, 91, 100]) assert.ok(Math.abs(duid('bin', bak, naarMm('bin', bak, v)).fill - v) < .2);
+  for (const v of [0, 14, 45, 100]) assert.deepEqual(duid('tree', {}, naarMm('tree', {}, v), 90), { soil: v, battery: 90 });
+  const rules = TYPES.tree.rules.map(r => ({ type: 'tree', enabled: 1, ...r })), nu = Date.now(), m = l => meldingen({ id: 1, type: 'tree', config: {} }, l.map((v, i) => ({ t: nu - 9e3 + i, values: { soil: v } })), rules, nu, nu);
+  assert.equal(m([40, 20])[0].severity, 'warn'); assert.equal(m([40, 14])[0].severity, 'crit'); assert.ok(m([14, 45])[0].closed);
+});
+
 test('ronde: kortste volgorde, ook als heen en terug verschillen', () => {
   let z = 7; const kans = () => (z = z * 16807 % 2147483647) / 2147483647, som = (t, p) => [0, ...p].reduce((s, a, i, l) => i ? s + t[l[i - 1]][a] : 0, 0);
   const alle = l => l.length < 2 ? [l] : l.flatMap((a, i) => alle([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [a, ...r]));

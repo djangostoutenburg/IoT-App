@@ -60,6 +60,8 @@ export function telefoon(x) {
     const { S } = x, bakken = S.devices.filter(d => d.type === 'bin' && d.value !== undefined), l = vol(), anders = new Set(S.alerts.filter(a => a.metric !== 'fill').map(a => a.device)).size;
     const volst = [...bakken].sort((a, b) => b.value - a.value)[0];
     if (l.length) return html`<section class="hero actie"><div><h2>${l.length === 1 ? '1 bak moet' : `${l.length} bakken moeten`} geleegd worden</h2><p>${volst.name} is het volst: ${fmt('fill', volst.value)}</p></div><button class="btn" data-act="ronde">${icon('route')}Bekijk de ronde</button></section>`;
+    const droog = S.alerts.filter(a => a.metric === 'soil').length;
+    if (droog) return html`<section class="hero actie"><div><h2>${droog === 1 ? '1 boom heeft' : `${droog} bomen hebben`} water nodig</h2><p>${volst ? 'Er hoeft nu geen bak geleegd te worden' : 'Bekijk in welke volgorde je het snelst langsgaat'}</p></div><button class="btn" data-act="ronde" data-v="tree">${icon('route')}Bekijk de ronde</button></section>`;
     if (anders) return html`<section class="hero"><div><h2>${anders === 1 ? '1 sensor vraagt' : `${anders} sensoren vragen`} aandacht</h2><p>Er hoeft nu geen bak geleegd te worden</p></div><a class="btn" href="#meldingen">${icon('bell')}Bekijk meldingen</a></section>`;
     if (S.devices.every(d => d.status === 'new')) return html`<section class="hero"><div><h2>Wacht op de eerste meting</h2><p>Zet de sensor aan of druk op RST</p></div></section>`;
     return html`<section class="hero"><div><h2>Alles in orde</h2><p>${volst ? `${volst.name} is het volst: ${fmt('fill', volst.value)}` : `${S.devices.length} sensoren meten`}</p></div></section>`;
@@ -137,7 +139,10 @@ export function telefoon(x) {
     terug,
     mkies: e => { kies = e.dataset.v; x.view.update(); },
     mduur: e => { x.D.range = e.dataset.v; e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e)); x.view.duur(); },
-    ronde: () => { const g = rulesFor(x.S.rules, 'bin', {}, 'fill').map(r => r.value); if (g.length) x.R.bin = Math.max(10, Math.min(95, Math.floor(Math.min(...g) / 5) * 5)); x.R.type = 'bin'; location.hash = 'rondes'; },
+    ronde: e => {
+      const boom = e?.dataset.v === 'tree'; x.R.type = boom ? 'tree' : 'bin';
+      if (boom) { const g = rulesFor(x.S.rules, 'tree', {}, 'soil').map(r => r.value); if (g.length) x.R.tree = Math.max(10, Math.min(50, Math.ceil(Math.max(...g) / 5) * 5)); location.hash = 'rondes'; return; }
+      const g = rulesFor(x.S.rules, 'bin', {}, 'fill').map(r => r.value); if (g.length) x.R.bin = Math.max(10, Math.min(95, Math.floor(Math.min(...g) / 5) * 5)); location.hash = 'rondes'; },
   };
   return { shell, scherm, nav, overzicht, meer, apparaat, act };
 }

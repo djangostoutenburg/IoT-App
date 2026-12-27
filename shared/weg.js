@@ -84,6 +84,8 @@ async function opstap(net, p, wat) {
   l.sort((x, y) => x.ver - y.ver);
   return l.filter(x => x.ver < l[0].ver + 60).slice(0, 10);
 }
+/** Is er een weg in de buurt van deze plek? */
+export const bijWeg = async (net, p, wat) => (await opstap(net, [p.lng, p.lat], wat)).length > 0;
 const stukWeg = (e, van, tot) => { // deel van een weg tussen twee punten uit opLijn, van klein naar groot
   return [van.plek, ...e.pts.slice(van.i + 1, tot.i + 1), tot.plek];
 };

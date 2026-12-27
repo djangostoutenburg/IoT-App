@@ -3,14 +3,14 @@ import { TYPES, fmt } from './shared/types.js';
 import { html, put, renew, $, icon, nl } from './ui.js';
 import { makeMap, drawRoute, fit } from './map.js';
 import { km, volgorde } from './shared/route.js';
-import { VERVOER, tijden, zoekRoute } from './shared/weg.js';
+import { VERVOER, bijWeg, tijden, zoekRoute } from './shared/weg.js';
 import { duur, net, vervoer } from './navi.js';
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function rondrit(x) {
   let plek = null, nu = null; // plek: waar de ronde begint, met soort 'ik', 'kaart' of 'project'
   function scherm(el) {
-    const { S, R } = x, bin = R.type === 'bin', t = TYPES[R.type], n = nu = { dood: false, beurt: 0, sleutel: '', fase: 'plek', stops: [], kies: false };
+    const { S, R } = x, bin = R.type === 'bin', t = TYPES[R.type], n = nu = { dood: false, beurt: 0, sleutel: '', fase: 'plek', stops: [], los: [], kies: false };
     if (plek && plek.project !== x.P.id) plek = null;
     put(el, html`<section class="stage panel"><div id="map"></div></section><aside class="side panel" id="side">
       <div class="seg"><button data-act="rtype" data-v="bin" aria-pressed="${bin}">${icon('bin')}Legen</button><button data-act="rtype" data-v="tree" aria-pressed="${!bin}">${icon('tree')}Water geven</button></div>
@@ -25,15 +25,17 @@ export function rondrit(x) {
       if (!plek) return;
       const l = nodig().filter(d => !gedaan(d)), sleutel = [plek.lat, plek.lng, vervoer(), ...l.map(d => d.id + ':' + d.lat + ',' + d.lng).sort()].join();
       if (sleutel === n.sleutel) return; n.sleutel = sleutel; const beurt = ++n.beurt; clearTimeout(wekker);
-      n.stops = []; n.uitslag = null; n.fase = l.length ? 'reken' : 'klaar'; toon(); teken([]);
+      n.stops = []; n.los = []; n.uitslag = null; n.fase = l.length ? 'reken' : 'klaar'; toon(); teken([]);
       if (l.length) wekker = setTimeout(() => reken(l, beurt), 350); // even wachten tot de schuif stilstaat
     }
-    async function reken(l, beurt) {
-      const oud = () => n.dood || beurt !== n.beurt, wat = vervoer(), plekken = [plek, ...l], benen = new Map();
+    async function reken(alles, beurt) {
+      const oud = () => n.dood || beurt !== n.beurt, wat = vervoer(); let l = alles, plekken = [plek, ...l]; const benen = new Map();
       const been = async (a, b) => { const k = `${a}-${b}`; if (!benen.has(k)) benen.set(k, await zoekRoute(net, plekken[a], plekken[b], wat)); return benen.get(k); };
       const rijd = async orde => { const uit = []; let van = 0; for (const [i, k] of orde.entries()) { n.stap = `Weg zoeken naar stop ${i + 1} van ${orde.length}`; toon(); uit.push(await been(van, k)); if (oud()) return null; van = k; } return uit; };
       const zet = (orde, r) => { n.stops = orde.map(k => l[k - 1]); n.uitslag = { m: r.reduce((s, y) => s + y.meters, 0), sec: r.reduce((s, y) => s + y.sec, 0), benen: r }; };
       try {
+        const wel = []; for (const d of alles) { wel.push(await bijWeg(net, d, wat)); if (oud()) return; }
+        if (wel.includes(true)) { l = alles.filter((_, i) => wel[i]); n.los = alles.filter((_, i) => !wel[i]); plekken = [plek, ...l]; } // een plek zonder weg houdt de rest niet tegen
         // Eerst een ronde op afstand. Daarmee zijn de wegen in de buurt binnen, en kan de volgorde op echte reistijd.
         let orde = volgorde(plekken.map(a => plekken.map(b => km(a, b)))), r = await rijd(orde); if (!r) return;
         if (l.length > 1 && l.length <= 40) {
@@ -61,6 +63,7 @@ export function rondrit(x) {
       renew($('#rb'), !l.length ? html`<p class="empty">${over.length ? 'Niets te doen bij deze grens.' : x.S.devices.some(d => d.type === R.type) ? 'Er zijn nog geen metingen binnen.' : `Koppel eerst ${t.plural.toLowerCase()}.`}</p>` : html`
         ${n.fase === 'plek' || n.fase === 'reken' ? html`<div class="rbezig" role="status"><p>${n.fase === 'plek' ? 'Je locatie wordt gezocht' : n.stap ?? 'De route wordt berekend'}</p><div class="nlaad"><i></i></div></div>` : ''}
         ${n.fase === 'fout' && html`<p class="nfout" role="alert">${n.fout}</p>`}
+        ${n.los.length > 0 && html`<p class="nfout">Geen weg gevonden bij ${n.los.map(d => d.name).join(', ')}. Die zit niet in de ronde. Staat de plek goed op de kaart?</p>`}
         ${u && html`<dl class="figs"><div><dt>Stops</dt><dd>${n.stops.length}<small> van ${over.length}</small></dd></div><div><dt>Afstand</dt><dd>${nl(u.m / 1000, 1)}<small> km</small></dd></div><div><dt>Reistijd</dt><dd class="klein">${duur(u.sec)}</dd></div></dl>
           <button class="btn rstart" data-act="rrijd">${icon('nav', 20)}Start de ronde</button>`}
         <div class="rvan">${start && html`<p class="note">${start}${u ? `, ${{ auto: 'met de auto', fiets: 'op de fiets', lopen: 'lopend' }[vervoer()] ?? VERVOER.auto}` : ''}.</p>`}

@@ -317,7 +317,7 @@ function apparaat(el) {
     arrange();
     map = makeMap($('#map'), S); draw = markers(map, x => x !== id && openDevice(x)); map.setView([d.lat, d.lng], 17);
     // Het waterformulier staat los, zodat een nieuwe meting het invulveld niet wist.
-    put($('#b-now'), html`<div id="dnow"></div>${op && !pub && html`<div class="acts">${t.waters && !d.dev_eui && html`<form data-form="water" class="inline"><span class="unit"><input name="liters" type="number" min="1" max="500" value="${d.config.auto?.liters ?? 40}" aria-label="Liters">liter</span><button class="btn">Geef water</button></form>`}
+    put($('#b-now'), html`<div id="dnow"></div>${op && !pub && html`<div class="acts">${t.waters && !CLOUD && !d.dev_eui && html`<form data-form="water" class="inline"><span class="unit"><input name="liters" type="number" min="1" max="500" value="${d.config.auto?.liters ?? 40}" aria-label="Liters">liter</span><button class="btn">Geef water</button></form>`}
       ${(d.type === 'bin' || t.waters) && html`<button class="btn quiet" data-act="visit" data-id="${id}">${t.waters ? 'Handmatig water gegeven' : 'Markeer als geleegd'}</button>`}${d.demo && html`<button class="btn" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}</div>`}`);
   }
   async function log() {
@@ -362,7 +362,7 @@ function apparaat(el) {
 }
 const extra = (type, c = {}, last) => type === 'bin' ? html`<div class="two"><label>Afstand bij een lege bak<span class="unit"><input name="depth_cm" type="number" step="any" min="5" max="200" value="${c.depth_cm ?? BEGIN.depth_cm}">cm</span></label><label>Afstand bij een volle bak<span class="unit"><input name="full_cm" type="number" step="any" min="0" max="195" value="${c.full_cm ?? 0}">cm</span></label></div>
   ${last !== undefined && html`<div class="acts"><button type="button" class="btn quiet small" data-act="isempty" data-v="${last}">De bak is nu leeg: gebruik ${nl(last, 1)} cm</button></div>`}`
-  : TYPES[type].waters ? html`<fieldset><legend>Automatisch water geven</legend><label class="check"><input type="checkbox" name="auto_on" ${c.auto?.on && 'checked'}><span>Aan, hooguit één keer per 6 uur</span></label>
+  : TYPES[type].waters && !CLOUD ? html`<fieldset><legend>Automatisch water geven</legend><label class="check"><input type="checkbox" name="auto_on" ${c.auto?.on && 'checked'}><span>Aan, hooguit één keer per 6 uur</span></label>
     <div class="two"><label>Bij bodemvocht tot<span class="unit"><input name="auto_below" type="number" min="0" max="100" value="${c.auto?.below ?? 20}">%</span></label><label>Hoeveelheid<span class="unit"><input name="auto_liters" type="number" min="1" max="500" value="${c.auto?.liters ?? 40}">liter</span></label></div></fieldset>` : '';
 /** De sensorcode uit een formulier, zoals de sensor hem stuurt. */
 const codeOf = (v, must) => {
@@ -446,15 +446,17 @@ function wizardStep() {
   const tabs = html`<div class="seg">${[['prep', '1. Instellen'], ['pair', '2. Koppelen'], ...(S.me.demo ? [['demo', 'Demosensor']] : [])].map(([k, l]) => html`<button type="button" data-act="wtab" data-v="${k}" aria-pressed="${k === W.tab}">${l}</button>`)}</div>`;
   if (W.id) return put(el, html`<header><h2>${W.name} is gekoppeld</h2>${x}</header>
     <p class="wait" id="wait">${PRE ? 'Dit is de proefversie. Metingen komen alleen binnen in de echte app op Firebase.' : W.tab === 'demo' ? 'De eerste meting is onderweg' : 'Wacht op de eerste meting. Zet de sensor aan of druk op RST, dan stuurt hij meteen.'}</p>
-    ${W.tab === 'demo' ? html`<p>Kies zelf hoe vol de bak is, of laat hem langzaam vollopen. De kaart, meldingen en rondes reageren zoals bij een echte sensor.</p><div class="acts"><button class="btn" data-act="demo2" data-id="${W.id}">Demosensor bedienen</button><button class="btn quiet" data-act="wclose">Klaar</button></div>` : html`<h3>Als hij in de bak hangt</h3><p>Open de sensor in BOR-IoT terwijl de bak leeg is en kies bij Instellingen <q>De bak is nu leeg</q>. Dan klopt de vulgraad voor jouw bak.</p>
+    ${W.tab === 'demo' ? html`<p>${W.type === 'tree' ? 'Kies zelf hoe vochtig de grond is, of laat hem langzaam uitdrogen.' : 'Kies zelf hoe vol de bak is, of laat hem langzaam vollopen.'} De kaart, meldingen en rondes reageren zoals bij een echte sensor.</p><div class="acts"><button class="btn" data-act="demo2" data-id="${W.id}">Demosensor bedienen</button><button class="btn quiet" data-act="wclose">Klaar</button></div>` : html`<h3>Als hij in de bak hangt</h3><p>Open de sensor in BOR-IoT terwijl de bak leeg is en kies bij Instellingen <q>De bak is nu leeg</q>. Dan klopt de vulgraad voor jouw bak.</p>
     <div class="acts"><button class="btn" data-act="wclose">Klaar</button></div>`}`);
   if (W.tab === 'prep') return prepare(el, x, tabs);
-  const nep = W.tab === 'demo';
+  const nep = W.tab === 'demo', boom = nep && W.type === 'tree'; if (!nep) W.type = 'bin';
   put(el, html`<header><h2>${nep ? 'Demosensor maken' : 'Vulgraadsensor koppelen'}</h2>${x}</header>${tabs}<form data-form="add">
-    ${nep ? html`<p>Een demosensor werkt zoals een echte, maar jij bepaalt hoe vol de bak is. In de app staat er steeds Demo bij.</p>` : html`<label>Sensorcode<input name="code" class="code" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>16 tekens, staan op het etiket van de sensor. Nog geen code? Begin bij Instellen.</small></label>`}
-    <label>Naam van de bak<input name="name" value="${nep ? 'Demosensor' : ''}" placeholder="Bijvoorbeeld Marktplein noord" required maxlength="120"></label>
+    ${nep ? html`<p>Een demosensor werkt zoals een echte, maar jij bepaalt wat hij meet. In de app staat er steeds Demo bij.</p>
+      <div><span class="lab">Wat meet hij?</span><div class="seg">${[['bin', 'Prullenbak'], ['tree', 'Jonge boom']].map(([k, l]) => html`<button type="button" data-act="wsoort" data-v="${k}" aria-pressed="${k === W.type}">${icon(k)}${l}</button>`)}</div><p class="note">${boom ? 'Bodemvocht: je ziet wanneer de boom water nodig heeft.' : 'Vulgraad: je ziet wanneer de bak geleegd moet worden.'}</p></div>` : html`<label>Sensorcode<input name="code" class="code" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>16 tekens, staan op het etiket van de sensor. Nog geen code? Begin bij Instellen.</small></label>`}
+    <label>Naam van de ${boom ? 'boom' : 'bak'}<input name="name" value="${nep ? W.naam ?? (boom ? 'Demoboom' : 'Demosensor') : ''}" placeholder="Bijvoorbeeld ${boom ? 'Linde Parklaan' : 'Marktplein noord'}" required maxlength="120"></label>
     <div><span class="lab">${TEL.matches ? 'Tik' : 'Klik'} op de plek op de kaart</span><div id="wmap"></div><div class="acts"><span id="wpos" class="note">${nl(W.lat, 5)}, ${nl(W.lng, 5)}</span>${!PRE && html`<button type="button" class="btn quiet small" data-act="here">Gebruik mijn locatie</button>`}</div></div>
     <div class="acts"><button class="btn">${nep ? 'Demosensor maken' : 'Koppelen'}</button></div></form>`);
+  if (nep) $('[name=name]', el).oninput = e => { W.naam = e.target.value; };
   W.map = makeMap($('#wmap'), S);
   W.set = pickPoint(W.map, W, p => { Object.assign(W, p); $('#wpos').textContent = `${nl(p.lat, 5)}, ${nl(p.lng, 5)}`; });
   if (!TEL.matches) $('input', el).focus();
@@ -493,7 +495,7 @@ $('#dialog').addEventListener('close', () => { W?.map?.remove(); W = null; });
 
 /* ---------- acties ---------- */
 const act = {
-  open: e => openDevice(e.dataset.id), add: () => wizard(), adddemo: () => { wizard(); if (W && !P.none) { W.tab = 'demo'; wizardStep(); } }, prep: () => wizard(true), wtab: e => { W.tab = e.dataset.v; wizardStep(); },
+  open: e => openDevice(e.dataset.id), add: () => wizard(), adddemo: () => { wizard(); if (W && !P.none) { W.tab = 'demo'; wizardStep(); } }, prep: () => wizard(true), wtab: e => { W.tab = e.dataset.v; wizardStep(); }, wsoort: e => { W.type = e.dataset.v; wizardStep(); },
   newproject: () => projectForm(), editproject: e => projectForm(S.projects.find(p => p.id === Number(e.dataset.id))), openproject: e => openProject(Number(e.dataset.id)),
   delproject: async e => { await api('DELETE', '/projects/' + e.dataset.id); $('#dialog').close(); await load(); toast('Project verwijderd'); location.hash.slice(1) === 'projecten' ? go() : location.hash = 'projecten'; },
   reload: () => { left = 30; refresh(); view?.every?.(); },
@@ -510,7 +512,7 @@ const act = {
   here: () => navigator.geolocation?.getCurrentPosition(p => { const at = { lat: p.coords.latitude, lng: p.coords.longitude }; W?.set?.(at); W?.map?.setView(at, 17); }, () => toast('Je locatie is niet beschikbaar')),
   copy: async e => { try { await navigator.clipboard.writeText(e.dataset.v); toast('Gekopieerd'); } catch { toast('Kopiëren lukte niet, selecteer de tekst'); } },
   ack: async e => { await api('POST', `/alerts/${e.dataset.id}/ack`); toast('Melding opgepakt'); refresh(); },
-  visit: async e => { await api('POST', `/devices/${e.dataset.id}/visit`); doneNow.add(+e.dataset.id); setTimeout(() => doneNow.delete(+e.dataset.id), 3600e3); toast('Genoteerd in het logboek'); refresh(); if (byId(e.dataset.id)?.demo) await demo.stuur(+e.dataset.id, 0); },
+  visit: async e => { await api('POST', `/devices/${e.dataset.id}/visit`); doneNow.add(+e.dataset.id); setTimeout(() => doneNow.delete(+e.dataset.id), 3600e3); toast('Genoteerd in het logboek'); refresh(); if (byId(e.dataset.id)?.demo) await demo.stuur(+e.dataset.id, byId(e.dataset.id).type === 'tree' ? 45 : 0); },
   deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); toast('Sensor verwijderd'); location.hash = 'kaart'; refresh(); },
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
@@ -526,7 +528,7 @@ const act = {
   mode: e => login(e.dataset.v),
 };
 const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, openProject, projectForm, etaText, alertText });
-const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: () => tel.act.ronde() });
+const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: v => tel.act.ronde({ dataset: { v } }) });
 const demo = demosensor({ get S() { return S; }, api, byId });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, can, byId, visit: e => act.visit(e) });
 const ronde = rondrit({ get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, open: openDevice, rijd: ids => navi.ronde(ids) });
@@ -563,7 +565,7 @@ const form = {
   device: async f => { await api('PATCH', '/devices/' + openId, { name: f.name, lat: +f.lat, lng: +f.lng, code: codeOf(f.code), config: confOf(f) }); toast('Opgeslagen'); await load(); go(); },
   add: async f => {
     const { depth_cm, full_cm, ...c } = S.org.sensor, r = ritme(c, stop);
-    const got = await api('POST', '/devices', { project: P.id, type: W.type, ...(W.tab === 'demo' ? { demo: true } : { code: codeOf(f.code, true) }), name: f.name, lat: W.lat, lng: W.lng, config: { depth_cm, full_cm, ...r, offline_h: offlineAfter(r) } });
+    const got = await api('POST', '/devices', { project: P.id, type: W.type, ...(W.tab === 'demo' ? { demo: true } : { code: codeOf(f.code, true) }), name: f.name, lat: W.lat, lng: W.lng, config: { ...(W.type === 'bin' && { depth_cm, full_cm }), ...r, offline_h: offlineAfter(r) } });
     Object.assign(W, { id: got.id, name: f.name }); wizardStep(); refresh();
     if (W.tab === 'demo') demo.stuur(got.id, 40).catch(e => toast(e.message));
   },
