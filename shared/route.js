@@ -6,24 +6,21 @@ export function km(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-// Rondrit vanaf het depot: dichtstbijzijnde buur, daarna 2-opt. Afstanden zijn hemelsbreed.
-export function planRoute(depot, stops) {
-  const left = [...stops], path = [depot];
-  while (left.length) {
-    const at = path.at(-1);
-    let best = 0;
-    for (let i = 1; i < left.length; i++) if (km(at, left[i]) < km(at, left[best])) best = i;
-    path.push(left.splice(best, 1)[0]);
-  }
-  path.push(depot);
-  for (let better = true, round = 0; better && round < 30; round++) {
-    better = false;
-    for (let i = 1; i < path.length - 2; i++) for (let j = i + 1; j < path.length - 1; j++) {
-      const gain = km(path[i - 1], path[i]) + km(path[j], path[j + 1]) - km(path[i - 1], path[j]) - km(path[i], path[j + 1]);
-      if (gain > 1e-9) { path.splice(i, j - i + 1, ...path.slice(i, j + 1).reverse()); better = true; }
+/** Beste volgorde langs alle plekken, beginnend bij plek 0 en zonder terug te keren. t[i][j]: tijd van i naar j, heen en terug mag verschillen. */
+export function volgorde(t) {
+  const n = t.length, som = p => { let s = 0; for (let i = 1; i < p.length; i++) s += t[p[i - 1]][p[i]]; return s; }, eind = Date.now() + 1500;
+  const vanaf = eerste => { // begin met deze stop, dan steeds de dichtstbijzijnde, en daarna schaven
+    let best = [0, eerste], kost, beter = true; const over = new Set([...Array(n).keys()].slice(1)); over.delete(eerste);
+    while (over.size) { const a = best.at(-1); let k = null; for (const j of over) if (k === null || t[a][j] < t[a][k]) k = j; best.push(k); over.delete(k); }
+    kost = som(best); const probeer = p => { const s = som(p); if (s < kost - 1e-6) { best = p; kost = s; beter = true; } };
+    while (beter && Date.now() < eind) {
+      beter = false;
+      for (let i = 1; i < n; i++) for (let j = i + 1; j < n; j++) probeer([...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)]); // een stuk omkeren
+      for (let i = 1; i < n; i++) for (let l = 1; l <= 3 && i + l <= n; l++) for (let j = 1; j <= n - l; j++) { const rest = [...best], stuk = rest.splice(i, l); rest.splice(j, 0, ...stuk); probeer(rest); } // een stuk verplaatsen
     }
-  }
-  let total = 0;
-  for (let i = 1; i < path.length; i++) total += km(path[i - 1], path[i]);
-  return { stops: path.slice(1, -1), km: stops.length ? total : 0 };
+    return { best, kost };
+  };
+  let top = { best: [0], kost: Infinity };
+  for (const k of [...Array(n).keys()].slice(1).sort((a, b) => t[0][a] - t[0][b])) { if (top.kost < Infinity && Date.now() > eind) break; const r = vanaf(k); if (r.kost < top.kost - 1e-6) top = r; }
+  return top.best.slice(1);
 }

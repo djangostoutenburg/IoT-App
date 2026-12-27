@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 process.env.DB_PATH = ':memory:'; process.env.PORT = '0';
 const { server } = await import('../server/index.js');
-const { planRoute, km } = await import('../shared/route.js');
+const { volgorde, km } = await import('../shared/route.js');
 const { BEGIN, sketch, leesCode, maakCode, slaapMinuten, offlineAfter } = await import('../shared/bord.js');
 const { forecast } = await import('../shared/forecast.js');
 const { isPublic, checkWebhook } = await import('../server/notify.js');
@@ -170,11 +170,15 @@ test('webhook wijst interne adressen af', () => {
   assert.ok(checkWebhook('http://x.nl')); assert.ok(checkWebhook('https://127.0.0.1/x')); assert.equal(checkWebhook('https://hooks.example.com/x'), null);
 });
 
-test('route bezoekt elke stop één keer en is niet langer dan de invoervolgorde', () => {
-  const depot = { lat: 52, lng: 5 }, stops = Array.from({ length: 14 }, (_, i) => ({ id: i, lat: 52 + (i * 37 % 14) / 100, lng: 5 + (i * 23 % 14) / 100 }));
-  const r = planRoute(depot, stops), naive = [depot, ...stops, depot].reduce((s, p, i, a) => i ? s + km(a[i - 1], p) : 0, 0);
-  assert.equal(new Set(r.stops.map(s => s.id)).size, 14); assert.ok(r.km < naive);
-  assert.equal(planRoute(depot, []).km, 0);
+test('ronde: kortste volgorde, ook als heen en terug verschillen', () => {
+  let z = 7; const kans = () => (z = z * 16807 % 2147483647) / 2147483647, som = (t, p) => [0, ...p].reduce((s, a, i, l) => i ? s + t[l[i - 1]][a] : 0, 0);
+  const alle = l => l.length < 2 ? [l] : l.flatMap((a, i) => alle([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [a, ...r]));
+  for (let keer = 0; keer < 15; keer++) {
+    const p = Array.from({ length: 7 }, () => ({ lat: 52 + kans() / 20, lng: 5 + kans() / 20 })), t = p.map(a => p.map(b => km(a, b) * (1 + kans() / 4)));
+    const best = Math.min(...alle([1, 2, 3, 4, 5, 6]).map(r => som(t, r))), r = volgorde(t);
+    assert.deepEqual([...r].sort(), [1, 2, 3, 4, 5, 6]); assert.ok(som(t, r) <= best * 1.03);
+  }
+  assert.deepEqual(volgorde([[0]]), []); assert.deepEqual(volgorde([[0, 5, 1], [5, 0, 4], [1, 4, 0]]), [2, 1]); // eerst de dichtstbijzijnde
 });
 
 test('voorspelling rekent vanaf de laatste leging', () => {
@@ -279,5 +283,7 @@ test('navigatie: eenrichtingsweg, bocht en rotonde', async () => {
   assert.ok((await zoekRoute(net(), { lat: 52.3, lng: 5.2059 }, { lat: 52.3, lng: 5.2005 }, 'auto')).meters < 400); // met de rijrichting mee
   assert.ok((await zoekRoute(net(), { lat: 52.3, lng: 5.2005 }, { lat: 52.3, lng: 5.2055 }, 'auto')).meters > 900); // ertegenin moet je om
   assert.ok((await zoekRoute(net(), van, naar, 'fiets')).stappen.some(s => s.naam === 'Fietspad')); // de auto mag daar niet in
+  const n = net(), { tijden } = await import('../shared/weg.js'), t = await tijden(n, [van, naar], 'auto'); // zelfde uitkomst als de losse route
+  assert.ok(Math.abs(t[0][1] - auto.sec) < 8 && t[1][0] > 0 && t[0][0] === 0);
   await assert.rejects(zoekRoute(net(), van, { lat: 50.8, lng: 5.7 }, 'auto'), /te ver weg/);
 });

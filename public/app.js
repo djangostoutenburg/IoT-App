@@ -1,5 +1,4 @@
 import { KINDS, TYPES, METRICS, PLANS, ROLES, fmt, rulesFor } from './shared/types.js';
-import { planRoute } from './shared/route.js';
 import { FIREBASE } from './shared/firebase.js';
 import { BEGIN, NETTEN, OPNIEUW, RITME, afstanden, leesCode, offlineAfter, ritme, sketch, vast } from './shared/bord.js';
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, STATUS } from './ui.js';
@@ -9,8 +8,9 @@ import { pc } from './pc.js';
 import { thuis } from './thuis.js';
 import { demosensor } from './demo.js';
 import { navigatie } from './navi.js';
+import { rondrit } from './ronde.js';
 import { TEL, telefoon } from './mobiel.js';
-import { makeMap, markers, fit, drawRoute, pickPoint, projectPins } from './map.js';
+import { makeMap, markers, fit, pickPoint, projectPins } from './map.js';
 
 async function http(method, path, body) {
   const r = await fetch('api' + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) });
@@ -247,31 +247,7 @@ function apparaten(el) {
 /* ---------- rondes ---------- */
 const R = { type: 'bin', bin: 60, tree: 25 };
 const doneNow = new Set();
-function rondes(el) {
-  put(el, html`<section class="stage panel"><div id="map"></div></section><aside class="side panel" id="side">
-    <div class="seg"><button data-act="rtype" data-v="bin" aria-pressed="${R.type === 'bin'}">${icon('bin')}Legen</button><button data-act="rtype" data-v="tree" aria-pressed="${R.type === 'tree'}">${icon('tree')}Water geven</button></div>
-    <label class="slider"><span id="rl"></span><input id="rs" type="range" min="10" max="${R.type === 'bin' ? 95 : 50}" step="5" value="${R[R.type]}"></label><div id="rb"></div></aside>`);
-  map = makeMap($('#map'), S);
-  let layer, key = '';
-  const depot = S.at;
-  const update = () => {
-    const bin = R.type === 'bin', lim = R[R.type], t = TYPES[R.type], all = S.devices.filter(d => d.type === R.type && d.value !== undefined);
-    const pick = all.filter(d => bin ? d.value >= lim : d.value <= lim), route = planRoute(depot, pick), full = planRoute(depot, all);
-    $('#rl').textContent = bin ? `Bakken vanaf ${lim}% vol` : `Bomen met bodemvocht tot ${lim}%`;
-    const saved = full.km ? Math.round((1 - route.km / full.km) * 100) : 0;
-    put($('#rb'), !pick.length ? html`<p class="empty">${all.length ? 'Niets te doen bij deze grens.' : `Koppel eerst ${t.plural.toLowerCase()}.`}</p>` : html`
-      <dl class="figs"><div><dt>Stops</dt><dd>${pick.length}<small> van ${all.length}</small></dd></div><div><dt>Afstand</dt><dd>${nl(route.km, 1)}<small> km</small></dd></div><div><dt>Korter dan alles langs</dt><dd>${saved}<small>%</small></dd></div></dl>
-      <p class="note">Hemelsbreed berekend vanaf het startpunt. Over de weg is het langer.</p>
-      <ol class="stops">${route.stops.map((d, i) => html`<li class="${doneNow.has(d.id) && 'done'}"><span class="stop ${d.status}">${i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${fmt(t.primary, d.value)}${etaText(d) ? ', ' + etaText(d) : ''}</small></span></button>
-        <button class="btn quiet small" data-act="navigeer" data-id="${d.id}">Route</button>
-        ${can('medewerker') && html`<button class="btn small" data-act="visit" data-id="${d.id}" ${doneNow.has(d.id) && 'disabled'}>${doneNow.has(d.id) ? 'Klaar' : t.visit}</button>`}</li>`)}</ol>`);
-    const k = route.stops.map(s => s.id + s.status).join();
-    if (k !== key) { layer?.remove(); layer = drawRoute(map, depot, route.stops, openDevice); key = k; }
-  };
-  $('#rs').oninput = e => { R[R.type] = +e.target.value; update(); };
-  update(); fit(map, [depot, ...S.devices.filter(d => d.type === R.type)]);
-  return { update };
-}
+function rondes(el) { return ronde.scherm(el); }
 
 /* ---------- meldingen ---------- */
 function meldingen(el) {
@@ -553,8 +529,9 @@ const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() 
 const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: () => tel.act.ronde() });
 const demo = demosensor({ get S() { return S; }, api, byId });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, can, byId, visit: e => act.visit(e) });
+const ronde = rondrit({ get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, open: openDevice, rijd: ids => navi.ronde(ids) });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, api, can, byId, go, etaText });
-Object.assign(act, tel.act, groot.act, home.act, demo.act, navi.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+Object.assign(act, tel.act, groot.act, home.act, demo.act, navi.act, ronde.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {

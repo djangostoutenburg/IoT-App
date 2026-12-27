@@ -60,12 +60,12 @@ export function fit(map, pts, pad = 26, maxZoom = 15) {
 export function projectPins(map, list, onClick) {
   for (const p of list) L.marker([p.lat, p.lng], { title: p.name, icon: L.divIcon({ className: 'pinwrap', html: String(html`<span class="tag${p.now ? ' now' : ''}">${p.name}</span>`), iconSize: [0, 0] }) }).addTo(map).on('click', () => onClick(p.id));
 }
-export function drawRoute(map, depot, stops, onClick) {
-  const g = L.layerGroup().addTo(map), line = [depot, ...stops, depot].map(p => [p.lat, p.lng]);
-  L.polyline(line, { className: 'm-route', interactive: false }).addTo(g);
-  L.marker([depot.lat, depot.lng], { icon: L.divIcon({ className: 'pinwrap', html: '<span class="depot">Start</span>', iconSize: [0, 0] }) }).addTo(g);
-  stops.forEach((s, i) => L.marker([s.lat, s.lng], { title: s.name, icon: L.divIcon({ className: 'pinwrap', html: `<span class="stop ${s.status}">${i + 1}</span>`, iconSize: [0, 0] }) })
-    .on('click', () => onClick(s.id)).addTo(g));
+/** Een ronde: de lijn over de weg, het begin en de genummerde stops. ik: het begin is je eigen plek. */
+export function drawRoute(map, start, lijn, stops, ik, onClick) {
+  const g = L.layerGroup().addTo(map), merk = (p, h, o) => L.marker([p.lat, p.lng], { ...o, icon: L.divIcon({ className: 'pinwrap', html: h, iconSize: [0, 0] }) }).addTo(g);
+  if (lijn.length) for (const className of ['m-rand', 'm-ronde']) L.polyline(lijn, { className, interactive: false }).addTo(g);
+  merk(start, ik ? '<span class="nik"></span>' : '<span class="depot">Start</span>', { interactive: false, zIndexOffset: 500 });
+  stops.forEach((s, i) => merk(s, `<span class="stop ${s.status}">${i + 1}</span>`, { title: s.name, zIndexOffset: 400 - i }).on('click', () => onClick(s.id)));
   return g;
 }
 export function pickPoint(map, at, cb) {

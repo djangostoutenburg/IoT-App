@@ -153,6 +153,30 @@ async function zoek(net, van, naar, wat, straal, ver) {
   for (const d of delen) { d.op = m; for (const p of d.pts.slice(1)) punten.push(p); m += d.len = lengte(d.pts); }
   return { punten, meters: m, sec: best.t - loop(start.ver) - loop(slot.ver) + (slot.ver > 25 ? loop(slot.ver) : 0), voet: slot.ver, stappen: aanwijzingen(net, delen, wat, m), wat };
 }
+/** Reistijden in seconden tussen alle plekken, over de wegen die al zijn opgehaald. Niet bereikbaar: null. */
+export async function tijden(net, plekken, wat = 'auto') {
+  const op = [], uit = [], loop = m => m / 1.2, tempo = e => snelheid(e, wat) / 3.6;
+  for (const p of plekken) op.push(await opstap(net, [p.lng, p.lat], wat));
+  const doel = new Map(), bij = (k, x) => (doel.get(k) ?? doel.set(k, []).get(k)).push(x);
+  op.forEach((l, j) => l.forEach(d => { if (mag(d.e, wat, true)) bij(d.e.a, { j, t: d.langs / tempo(d.e) + loop(d.ver) }); if (mag(d.e, wat, false)) bij(d.e.b, { j, t: (d.e.len - d.langs) / tempo(d.e) + loop(d.ver) }); }));
+  for (const [i, begin] of op.entries()) {
+    const best = plekken.map((_, j) => i === j ? 0 : Infinity), kost = new Map(), klaar = new Set(), rij = hoop();
+    const zet = (k, t) => { if (t < (kost.get(k) ?? Infinity)) { kost.set(k, t); rij.in(t, k); } };
+    for (const s of begin) {
+      if (mag(s.e, wat, true)) zet(s.e.b, (s.e.len - s.langs) / tempo(s.e) + loop(s.ver)); if (mag(s.e, wat, false)) zet(s.e.a, s.langs / tempo(s.e) + loop(s.ver));
+      op.forEach((l, j) => l.forEach(d => { if (d.e === s.e && mag(s.e, wat, d.langs >= s.langs)) best[j] = Math.min(best[j], Math.abs(d.langs - s.langs) / tempo(s.e) + loop(d.ver) + loop(s.ver)); }));
+    }
+    for (let x, ver = Math.max(...best); (x = rij.uit()) && x.p < ver;) {
+      if (klaar.has(x.k)) continue; klaar.add(x.k);
+      if (doel.has(x.k)) { for (const d of doel.get(x.k)) best[d.j] = Math.min(best[d.j], x.p + d.t); ver = Math.max(...best); }
+      const kn = net.knopen.get(x.k), druk = wat === 'auto' && kn.w.length > 2 ? 3 : 0;
+      for (const e of kn.w) { const heen = e.a === x.k, v = mag(e, wat, heen) && tempo(e); if (v) zet(heen ? e.b : e.a, x.p + e.len / v + druk); }
+    }
+    uit.push(best.map(t => t === Infinity ? null : t));
+    await new Promise(r => setTimeout(r)); // het scherm blijft bruikbaar
+  }
+  return uit;
+}
 function hoop() {
   const h = [];
   return {
