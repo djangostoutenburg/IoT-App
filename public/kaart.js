@@ -126,6 +126,7 @@ export const Names = L.Renderer.extend({
   _destroyContainer() { this.run = 0; this._container.remove(); delete this._container; },
   _update() {
     if (this._map._animatingZoom && this._bounds) return;
+    this.options.padding = this._map.draai === undefined ? .25 : .05; // een gedraaide kaart is al groter dan het scherm
     L.Renderer.prototype._update.call(this); // bepaalt het gebied
     const map = this._map, z = map.getZoom(), run = this.run = (this.run || 0) + 1, b = this._bounds, size = b.getSize(), o = map.getPixelOrigin().add(b.min), x1 = o.x + size.x, y1 = o.y + size.y;
     if (this.z !== z) { this.z = z; this._container.width = 0; } // namen van het vorige niveau staan verkeerd
@@ -133,18 +134,19 @@ export const Names = L.Renderer.extend({
     const pick = (l, layers, fb) => area(this.get, z, l, o.x, o.y, x1, y1, fb).then(ts => ts.flatMap(q => q.t.labels.filter(a => layers.includes(a.layer)).map(a => ({ ...a, q }))));
     Promise.all([pick(lv, ['annotaties'], true), z >= 14 ? pick(nl, ['straatnamen', 'straten'], false) : [], z >= 8 ? pick(water, ['waterlabellijn'], false) : []]).then(all => {
       if (run !== this.run || !this._container) return;
-      const el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+      const el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1), Math.sqrt(14e6 / (size.x * size.y))); // iPhones weigeren een groter doek
       el.width = size.x * dpr; el.height = size.y * dpr; el.style.width = size.x + 'px'; el.style.height = size.y + 'px';
       L.DomUtil.setPosition(el, b.min);
       const ctx = el.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      names(ctx, all.flat(), z, o, size);
+      names(ctx, all.flat(), z, o, size, map.draai ?? 0);
     }).catch(() => {});
   },
   _updatePaths() {},
 });
 
 const FONT = "'Public Sans', system-ui, sans-serif";
-function names(ctx, list, z, o, size) {
+/** draai: hoek waarmee de hele kaart gedraaid op het scherm staat; namen blijven rechtop. */
+function names(ctx, list, z, o, size, draai) {
   const cells = new Map(), used = new Map();
   const free = (boxes, claim) => { // botst een van deze vierkantjes met iets wat er al staat?
     for (const [x, y, r] of boxes) for (let i = Math.floor((x - r) / 40); i <= Math.floor((x + r) / 40); i++) for (let j = Math.floor((y - r) / 40); j <= Math.floor((y + r) / 40); j++) {
@@ -166,15 +168,15 @@ function names(ctx, list, z, o, size) {
   const points = list.filter(a => a.layer === 'annotaties' && a.lines.length && inside(a)), road = /^[AN]-wegnummers/;
   for (const a of points.filter(a => a.kind === 'plaatsnamen').sort((a, b) => (b.size || 0) - (a.size || 0))) for (const [x, y] of a.lines) {
     const px = Math.min(22, (a.size || 9) * 1.35 + Math.max(0, z - 11) * .8); ctx.font = `600 ${px}px ${FONT}`;
-    put(a, X(a, x), Y(a, y), 0, ctx.measureText(a.text).width + 6, px + 4, () => write(a.text, '#1d2a22'), 60);
+    put(a, X(a, x), Y(a, y), -draai, ctx.measureText(a.text).width + 6, px + 4, () => write(a.text, '#1d2a22'), 60);
   }
   for (const a of points.filter(a => road.test(a.kind))) for (const [x, y] of a.lines) {
     ctx.font = `600 11px ${FONT}`; const w = ctx.measureText(a.text).width + 9, A = a.kind[0] === 'A';
-    put(a, X(a, x), Y(a, y), 0, w + 4, 18, () => { ctx.fillStyle = A ? '#c62b1f' : '#f4cf3a'; ctx.beginPath(); ctx.roundRect(-w / 2, -8, w, 16, 3); ctx.fill(); ctx.fillStyle = A ? '#fff' : '#2b2500'; ctx.fillText(a.text, 0, .5); }, 180);
+    put(a, X(a, x), Y(a, y), -draai, w + 4, 18, () => { ctx.fillStyle = A ? '#c62b1f' : '#f4cf3a'; ctx.beginPath(); ctx.roundRect(-w / 2, -8, w, 16, 3); ctx.fill(); ctx.fillStyle = A ? '#fff' : '#2b2500'; ctx.fillText(a.text, 0, .5); }, 180);
   }
   if (z < 18) for (const a of points.filter(a => /^(wijk|buurt|sluis)namen/.test(a.kind) || a.kind === 'deltawerken')) for (const [x, y] of a.lines) {
     const px = Math.min(16, 12 + Math.max(0, z - 14)); ctx.font = `500 ${px}px ${FONT}`;
-    put(a, X(a, x), Y(a, y), 0, ctx.measureText(a.text).width + 6, px + 4, () => write(a.text, '#5b5563'), 120);
+    put(a, X(a, x), Y(a, y), -draai, ctx.measureText(a.text).width + 6, px + 4, () => write(a.text, '#5b5563'), 120);
   }
   const along = (items, font, color, h, gap) => {
     ctx.font = font; const widths = {};
@@ -188,7 +190,7 @@ function names(ctx, list, z, o, size) {
         const [x, y] = at(s); if (x < 0 || y < 0 || x > size.x || y > size.y) continue;
         const e = at(Math.max(0, s - w / 2)), f = at(Math.min(len, s + w / 2)), dx = f[0] - e[0], dy = f[1] - e[1];
         const mx = (e[0] + f[0]) / 2, my = (e[1] + f[1]) / 2; if (Math.hypot(dx, dy) < w * .88 || Math.hypot(mx - x, my - y) > h * .45) continue; // te bochtig
-        let r = Math.atan2(dy, dx); if (r > Math.PI / 2) r -= Math.PI; else if (r < -Math.PI / 2) r += Math.PI;
+        let r = Math.atan2(dy, dx); if (Math.cos(r + draai) < 0) r += Math.PI; // nooit op de kop
         put(a, (x + mx) / 2, (y + my) / 2, r, w, h, () => write(a.text, color, undefined, 3), gap);
       }
     }
@@ -201,5 +203,6 @@ function names(ctx, list, z, o, size) {
 export function vectorMap(map, source) {
   const get = store(source), g = L.layerGroup([new Ground(get), new Names(get, source.names)]);
   document.fonts?.load(`500 12px ${FONT}`).then(() => g.eachLayer(l => l instanceof Names && l._map && l._update()));
+  map.on('draai', () => g.eachLayer(l => l instanceof Names && l._map && l._update()));
   return g.addTo(map);
 }

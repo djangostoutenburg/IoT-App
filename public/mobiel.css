@@ -78,3 +78,4 @@ dialog .acts .btn:not(.small){flex:1 1 auto}#wmap{border-radius:16px;overflow:hi
 #view.erin{animation:erin .26s cubic-bezier(.2,.8,.2,1)}#view.eruit{animation:eruit .24s cubic-bezier(.2,.8,.2,1)}#view.wisselt{animation:licht .16s}#app{overflow:hidden}
 @media(prefers-reduced-motion:reduce){*,::backdrop{animation:none!important}}
 [data-scherm=navigeer] .balk,[data-scherm=navigeer] .kop{display:none}main.v-navigeer{background:none;padding-bottom:0!important}.nboven{left:12px;right:12px;top:calc(12px + var(--boven))}.nonder{left:0;right:0;bottom:0;border-radius:26px 26px 0 0;padding-bottom:calc(18px + var(--onder));max-height:56%}.v-navigeer .leaflet-top{top:calc(2px + var(--boven))}.v-navigeer[data-fase=rijden] .leaflet-top{top:calc(150px + var(--boven))}.v-navigeer .leaflet-bottom{bottom:var(--laag,200px)}.nmidden{left:50%;transform:translateX(-50%)!important;bottom:calc(var(--laag,200px) + 26px)}
+.nkompas{right:10px;top:calc(230px + var(--boven))}
