@@ -5,6 +5,7 @@ import { BEGIN, NETTEN, OPNIEUW, RITME, afstanden, leesCode, offlineAfter, ritme
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, STATUS } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
+import { pc } from './pc.js';
 import { TEL, telefoon } from './mobiel.js';
 import { makeMap, markers, fit, drawRoute, pickPoint, projectPins } from './map.js';
 
@@ -66,10 +67,10 @@ const alertText = a => a.metric === 'offline' ? 'Geen signaal meer' : `${METRICS
 const etaText = d => d.eta && (d.type === 'bin' ? 'bijna vol ' : 'te droog ') + until(d.eta);
 
 /* ---------- schil ---------- */
-const NAV = [['projecten', 'Projecten', 'layers'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route'], ['apparaten', 'Meetwaarden', 'list'], ['instellingen', 'Instellingen', 'gear']];
-const VIEWS = { overzicht, regels, meldingen, apparaten, kaart, rondes, instellingen, apparaat, projecten, meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
+const NAV = [['projecten', 'Projecten', 'layers'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route'], ['apparaten', 'Meetwaarden', 'list'], ['analyse', 'Analyse', 'chart'], ['instellingen', 'Instellingen', 'gear']];
+const VIEWS = { overzicht, regels, meldingen, apparaten, kaart, rondes, instellingen, apparaat, projecten, analyse: el => groot.analyse(el, tabbar('analyse')), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 // Tabbladen van de organisatie; een sensor heeft zijn eigen tabbladen.
-const TABS = [['overzicht', 'Dashboard', 'grid'], ['regels', 'Slimme regels', 'gear'], ['meldingen', 'Meldingen', 'bell'], ['apparaten', 'Meetwaarden', 'list'], ['kaart', 'Locatie', 'nav']];
+const TABS = [['overzicht', 'Dashboard', 'grid'], ['regels', 'Slimme regels', 'gear'], ['meldingen', 'Meldingen', 'bell'], ['apparaten', 'Meetwaarden', 'list'], ['analyse', 'Analyse', 'chart'], ['kaart', 'Locatie', 'nav']];
 const tabbar = now => html`<nav class="tabs" aria-label="Onderdelen">${TABS.map(([id, l, ic]) => html`<a href="#${id}" ${id === now && 'aria-current=page'}>${icon(ic, 18)}${l}</a>`)}
   ${can('medewerker') && html`<button class="btn line" data-act="add">${icon('plus', 18)}Sensor koppelen</button>`}</nav>`;
 const opened = new Set(), shown = {};
@@ -192,11 +193,11 @@ function overzicht(el) {
   const main = filter ?? (types.includes('climate') ? 'climate' : types[0]), other = !filter && types.find(t => t !== main), extra = second(main, S.devices);
   const meters = [[main, TYPES[main].primary, title(main)], other ? [other, TYPES[other].primary, title(other)] : extra && [main, extra, METRICS[extra].label]].filter(Boolean);
   const lines = [TYPES[main].primary, extra].filter(Boolean), keep = {};
-  put(el, html`${tabbar('overzicht')}${toolbar(B.range, typePick())}<div class="board">
+  put(el, html`${tabbar('overzicht')}${toolbar(B.range, typePick())}<div id="kpis"></div><div class="board">
     ${meters.map(([, , name], i) => widget('m-' + i, name, '', 'c3 gaugew'))}
     ${widget('chart', lines.map(m => METRICS[m].label).join(' / '), html`<div class="plot"></div>`, meters.length === 2 ? 'c6' : 'c9')}
     ${widget('alarm', 'Meldingen', html`${alarmBar()}<div id="alarms"></div>`, 'c5 flush')}
-    ${widget('map', 'Kaart', html`<div id="map"></div>`, 'c7 flush')}</div>`);
+    ${widget('map', 'Kaart', html`<div id="map"></div>`, 'c7 flush')}${groot.extra(list())}</div>`);
   arrange();
   map = makeMap($('#map'), S, { all: list });
   const draw = markers(map, openDevice), n = types.length;
@@ -207,7 +208,7 @@ function overzicht(el) {
     meters.forEach(([t, m], i) => { const { v, d, n, ts } = reading(t, m);
       renew($('#b-m-' + i), html`${meter(t, m, v, rulesFor(S.rules, t, d?.config, m), ts)}<p class="under">${d ? html`<button class="link" data-act="open" data-id="${d.id}">${d.name}</button>` : n ? `gemiddelde van ${n} plekken` : 'nog geen meting'}</p>`); });
     renew($('#alarms'), timeline(S.alerts.filter(a => l.some(d => d.id === a.device))));
-    draw(l, !!filter);
+    draw(l, !!filter); groot.vul(l);
     if ($('#b-chart .empty')) chart(); // de historie komt soms later binnen
   }
   async function chart() {
@@ -227,12 +228,18 @@ function overzicht(el) {
 /* ---------- locatie ---------- */
 function kaart(el) {
   if (TEL.matches) return tel.kaart(el);
-  put(el, html`${tabbar('kaart')}<div class="tools">${typePick()}<p class="note">Klik op een plek voor de metingen</p></div><div class="bigmap"><div id="map"></div></div>`);
+  put(el, html`${tabbar('kaart')}<div class="tools">${typePick()}<p class="note">Klik links op een sensor om erheen te gaan, of op een plek op de kaart voor de metingen</p></div><div class="mapview"><aside class="panel"><input id="mq" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam"><ul id="mlist"></ul></aside><div class="bigmap"><div id="map"></div></div></div>`);
   const list = () => S.devices.filter(d => !filter || d.type === filter);
   map = makeMap($('#map'), S, { all: list });
-  const draw = markers(map, openDevice), update = () => draw(list(), true);
+  const draw = markers(map, openDevice), hot = id => document.querySelectorAll('[data-pin]').forEach(p => p.classList.toggle('hot', p.dataset.pin === id));
+  const update = () => {
+    draw(list(), true);
+    const l = list().filter(d => d.name.toLowerCase().includes($('#mq').value.toLowerCase())).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (b.value ?? -1) - (a.value ?? -1));
+    renew($('#mlist'), l.length ? l.map(d => html`<li data-id="${d.id}"><button data-act="fly" data-id="${d.id}">${mini(d)}<span><b>${d.name}</b><small>${STATUS[d.status]}, ${ago(d.last_seen)}</small></span><strong>${d.value === undefined ? '' : fmt(TYPES[d.type].primary, d.value)}</strong></button><button class="iconbtn" data-act="open" data-id="${d.id}" aria-label="Open ${d.name}">${icon('next', 18)}</button></li>`) : html`<li class="empty">Geen sensoren gevonden.</li>`);
+  };
+  $('#mq').oninput = update; $('#mlist').onmouseover = e => hot(e.target.closest('li')?.dataset.id); $('#mlist').onmouseleave = () => hot();
   $('#ftype').onchange = e => { filter = e.target.value || null; go(); };
-  update(); if (filter) fit(map, list());
+  update(); fit(map, list(), 60, 16);
   return { update };
 }
 
@@ -251,16 +258,18 @@ function regels(el) {
 }
 
 /* ---------- apparaten ---------- */
-const q = { text: '', type: '', status: '' };
+const q = { text: '', type: '', status: '', sort: 'status', om: false };
+const SORT = { status: (a, b) => ORDER[a.status] - ORDER[b.status], naam: (a, b) => a.name.localeCompare(b.name, 'nl'), type: (a, b) => a.type.localeCompare(b.type), stand: (a, b) => (b.value ?? -1e9) - (a.value ?? -1e9), eta: (a, b) => (a.eta ?? 9e15) - (b.eta ?? 9e15), accu: (a, b) => (a.last.battery ?? 999) - (b.last.battery ?? 999), gemeten: (a, b) => (b.last_seen ?? 0) - (a.last_seen ?? 0) };
 function apparaten(el) {
   put(el, html`${tabbar('apparaten')}<div class="tools"><p class="note" id="count"></p><input id="q" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${q.text}">
       <select id="qt" aria-label="Type"><option value="">Alle types</option>${Object.entries(TYPES).map(([k, t]) => html`<option value="${k}" ${q.type === k && 'selected'}>${t.plural}</option>`)}</select>
       <select id="qs" aria-label="Status"><option value="">Elke status</option>${Object.entries(STATUS).map(([k, t]) => html`<option value="${k}" ${q.status === k && 'selected'}>${t}</option>`)}</select><button class="btn quiet" data-act="export">Exporteer CSV</button></div>
-    <div class="panel"><table class="devices"><thead><tr><th>Naam</th><th class="wide">Type</th><th>Stand</th><th>Status</th><th class="xwide">Verwachting</th><th class="wide num">Batterij</th><th class="wide">Laatste meting</th></tr></thead><tbody id="tb"></tbody></table></div>`);
+    <div class="panel"><table class="devices"><thead><tr>${[['naam', 'Naam', ''], ['type', 'Type', 'wide'], ['stand', 'Stand', ''], ['status', 'Status', ''], ['eta', 'Verwachting', 'xwide'], ['accu', 'Batterij', 'wide num'], ['gemeten', 'Laatste meting', 'wide']].map(([k, l, c]) => html`<th class="${c}" data-sort="${k}"><button data-act="sorteer" data-v="${k}">${l}${icon('caret', 13)}</button></th>`)}</tr></thead><tbody id="tb"></tbody></table></div>`);
   const update = () => {
     $('#count').textContent = `${S.devices.length} sensoren`;
     const list = S.devices.filter(d => (!q.type || d.type === q.type) && (!q.status || d.status === q.status) && d.name.toLowerCase().includes(q.text.toLowerCase()))
-      .sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name, 'nl'));
+      .sort((a, b) => (q.om ? -1 : 1) * SORT[q.sort](a, b) || SORT.naam(a, b));
+    el.querySelectorAll('[data-sort]').forEach(h => h.setAttribute('aria-sort', h.dataset.sort === q.sort ? q.om ? 'descending' : 'ascending' : 'none'));
     put($('#tb'), list.length ? list.map(d => html`<tr><td><button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span>${d.name}</span></button></td><td class="wide">${TYPES[d.type].label}</td>
       <td><span class="stand">${mini(d)}${fmt(TYPES[d.type].primary, d.value)}</span></td><td>${badge(d.status)}</td><td class="xwide">${d.status !== 'crit' && etaText(d) || '–'}</td><td class="wide num">${fmt('battery', d.last.battery)}</td><td class="wide">${ago(d.last_seen)}</td></tr>`)
       : html`<tr><td colspan="7" class="empty">${S.devices.length ? 'Geen apparaten met deze filters.' : 'Nog geen apparaten gekoppeld.'}</td></tr>`);
@@ -352,7 +361,8 @@ function apparaat(el) {
     ${D.tab === 'dashboard' ? toolbar(D.range) : html`<div class="tools">${D.tab === 'gegevens' && period(D.range)}${liveBadge()}<p id="lead"></p></div>`}
     ${D.tab === 'dashboard' ? html`<div class="board">${meters.map((m, i) => widget('m-' + i, METRICS[m].label, '', 'c3 gaugew'))}
       ${widget('chart', meters.map(m => METRICS[m].label).join(' / '), html`<div class="plot"></div>`, meters.length === 1 ? 'c9' : 'c6')}
-      ${widget('now', 'Status', '', 'c5')}${widget('map', 'Kaart', html`<div id="map"></div>`, 'c7 flush')}</div>`
+      ${widget('now', 'Status', '', 'c5')}${widget('map', 'Kaart', html`<div id="map"></div>`, 'c7 flush')}
+      ${!pub && widget('info', 'Gegevens van de sensor', '', 'c5')}${d.type === 'bin' && widget('leeg', 'Legingen', '', 'c7')}${d.last.battery !== undefined && widget('accu', 'Batterij', html`<div class="plot"></div>`, 'c12')}</div>`
     : D.tab === 'gegevens' ? widget('table', 'Meetwaarden', '', '', pick)
     : D.tab === 'logboek' ? widget('log', 'Logboek', html`<ul class="log" id="dlog"></ul>`)
     : pub ? html`<section class="widget start"><h2>Openbare sensor</h2><p>Deze sensor is van ${pub.source}. Naam, plek en metingen komen daar vandaan. De plek is bij Sensor.Community bij benadering.</p><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder uit BOR-IoT</button></section>`
@@ -363,7 +373,7 @@ function apparaat(el) {
       <label>Andere sensor op deze plek<input name="code" placeholder="Nieuwe sensorcode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>Alleen invullen als je de sensor hebt vervangen. De metingen van deze plek blijven bewaard.</small></label>`}<button class="btn">Opslaan</button></form>
       ${can('beheerder') && html`<div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder sensor</button></div>`}</section>
       ${d.type === 'bin' && html`<section class="widget start"><h2>Programma voor Arduino</h2><p>Simkaart, netwerk en nauwkeurigheid staan vast in het programma. Wil je die wijzigen, zet dan een nieuw programma op de sensor. De sensorcode blijft gelijk.</p><div class="acts"><button class="btn quiet" data-act="prep">Instellen en programma maken</button></div></section>`}`}`);
-  let draw; const keep = {};
+  let draw, redraw2; const keep = {}, keep2 = {};
   if (D.tab === 'dashboard') {
     arrange();
     map = makeMap($('#map'), S); draw = markers(map, x => x !== id && openDevice(x)); map.setView([d.lat, d.lng], 17);
@@ -387,6 +397,8 @@ function apparaat(el) {
       if (m === D.metric && range === D.range && box.isConnected) put(box, pts.length ? html`<table><thead><tr><th>Tijd</th><th class="num">${METRICS[m].label}</th></tr></thead><tbody>${[...pts].reverse().map(p => html`<tr><td>${when(p.ts)}</td><td class="num">${fmt(m, p.value)}</td></tr>`)}</tbody></table>` : html`<p class="empty">Geen metingen in deze periode.</p>`);
       return;
     }
+    if ($('#b-leeg')) groot.legingen($('#b-leeg'), byId(id), range);
+    if ($('#b-accu')) get('battery').then(pts => { const b = $('#b-accu .plot'); if (b && range === D.range) redraw2 = plot(b, [{ metric: 'battery', name: byId(id)?.name ?? '', pts }], { keep: keep2, limits: rules('battery').map(r => ({ value: r.value, label: 'Bijna leeg ' + fmt('battery', r.value) })) }); });
     const got = await Promise.all(meters.map(get));
     if (range !== D.range || !box.isConnected) return;
     view.redraw = plot(box, meters.map((m, i) => ({ metric: m, name: byId(id)?.name ?? '', pts: got[i] })), { keep, limits: rules(meters[0]).map(r => ({ value: r.value, label: `${STATUS[r.severity]} ${fmt(meters[0], r.value)}` })) });
@@ -401,12 +413,13 @@ function apparaat(el) {
     renew($('#dnow'), html`${badge(d.status)}${etaText(d) && d.status !== 'crit' && html`<p class="eta">Verwacht ${etaText(d)}</p>`}
       <dl>${metrics.map(m => html`<div><dt>${METRICS[m].label}</dt><dd>${fmt(m, d.last[m])}</dd></div>`)}</dl>
       ${S.alerts.filter(a => a.device === id).map(a => html`<p class="alarmline">${badge(a.metric === 'offline' ? 'offline' : a.severity)}<span>${alertText(a)}${a.ack_by && ', opgepakt door ' + a.ack_by}</span>${!a.ack_by && op && html`<button class="btn small" data-act="ack" data-id="${a.id}">Oppakken</button>`}</p>`)}`);
+    if ($('#b-info')) renew($('#b-info'), groot.sensor(d));
     draw(S.devices.filter(x => x.id === id || x.type === d.type), true);
   }
-  if ($('#period')) $('#period').onchange = e => { D.range = e.target.value; keep.win = [0, 1]; renew($('#ptext'), periodText(D.range)); chart(); };
+  if ($('#period')) $('#period').onchange = e => { D.range = e.target.value; keep.win = [0, 1]; keep2.win = [0, 1]; renew($('#ptext'), periodText(D.range)); chart(); };
   if ($('#dm')) $('#dm').onchange = e => { D.metric = e.target.value; chart(); };
   update(); chart();
-  return { update, resize: () => view.redraw?.(), every: chart };
+  return { update, resize: () => { view.redraw?.(); redraw2?.(); }, every: chart };
 }
 const extra = (type, c = {}, last) => type === 'bin' ? html`<div class="two"><label>Afstand bij een lege bak<span class="unit"><input name="depth_cm" type="number" step="any" min="5" max="200" value="${c.depth_cm ?? BEGIN.depth_cm}">cm</span></label><label>Afstand bij een volle bak<span class="unit"><input name="full_cm" type="number" step="any" min="0" max="195" value="${c.full_cm ?? 0}">cm</span></label></div>
   ${last !== undefined && html`<div class="acts"><button type="button" class="btn quiet small" data-act="isempty" data-v="${last}">De bak is nu leeg: gebruik ${nl(last, 1)} cm</button></div>`}`
@@ -552,6 +565,8 @@ const act = {
   group: e => { const t = e.dataset.v; opened.has(t) ? opened.delete(t) : opened.add(t); updateNav(); },
   fold: () => { document.body.classList.toggle('folded'); setTimeout(() => dispatchEvent(new Event('resize')), 50); },
   max: e => { const w = e.closest('.widget'), on = w.classList.toggle('max'); document.body.classList.toggle('maxed', on); view.resize?.(); },
+  fly: e => { const d = byId(e.dataset.id); map.flyTo([d.lat, d.lng], 18, { duration: .8 }); },
+  sorteer: e => { const k = e.dataset.v; q.om = q.sort === k && !q.om; q.sort = k; view.update(); },
   dtab: e => { D.tab = e.dataset.v; go(); },
   rtype: e => { R.type = e.dataset.v; go(); },
   isempty: e => { $('#view [name=depth_cm]').value = e.dataset.v; toast('Klik op Opslaan om dit te bewaren'); },
@@ -575,7 +590,8 @@ const act = {
   mode: e => login(e.dataset.v),
 };
 const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, openProject, projectForm, etaText, alertText });
-Object.assign(act, tel.act);
+const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: () => tel.act.ronde() });
+Object.assign(act, tel.act, groot.act);
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {

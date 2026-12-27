@@ -1,5 +1,6 @@
 import { all, get, run, tx } from './db.js';
 import { KINDS, METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
+import { rapport } from '../shared/toets.js';
 import { BEGIN, afstanden, leesCode, offlineAfter, ritme, vast } from '../shared/bord.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
 import { ingest, changed, reevaluate } from './ingest.js';
@@ -126,6 +127,12 @@ export const routes = [
       step, step, p.id, type, metric, Date.now() - span, Math.floor(Date.now() / step) * step);
   }],
 
+  ['GET', '/api/report', 'kijker', ({ user, query }) => {
+    const p = project(user.org, query.get('project')), [span] = range(query), van = Date.now() - span, een = query.get('device') && device(user.org, query.get('device')).id;
+    const grens = get("SELECT value FROM rules WHERE org = ? AND type = 'bin' AND metric = 'fill' AND severity = 'crit'", user.org)?.value;
+    return all("SELECT id FROM devices WHERE project = ? AND type = 'bin'", p.id).filter(d => !een || d.id === een)
+      .map(d => ({ id: d.id, ...rapport(all("SELECT ts, value FROM readings WHERE device = ? AND metric = 'fill' AND ts > ? ORDER BY ts", d.id, van), grens) }));
+  }],
   ['POST', '/api/projects', 'beheerder', ({ user, body }) => {
     const p = projectOf(body), max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].projects;
     need(!body.public || !limited('pub:' + user.org, 12, 600e3), 'Wacht even voor je weer openbare sensoren ophaalt', 429);

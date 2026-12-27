@@ -7,7 +7,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: 
 const dev = id => S.devices.find(d => d.id === +id), ok = { ok: true };
 const table = [
   ['GET', /^\/state$/, () => ({ ...structuredClone(S), now: Date.now() })],
-  ['GET', /^\/trend\?/, () => []], ['GET', /^\/alerts$/, () => []], ['GET', /^\/users$/, () => [S.me]],
+  ['GET', /^\/trend\?/, () => []], ['GET', /^\/report\?/, () => []], ['GET', /^\/alerts$/, () => []], ['GET', /^\/users$/, () => [S.me]],
   ['GET', /^\/devices\/\d+\/series\?/, () => []],
   ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: [], commands: [], visits: structuredClone(visits[id] ?? []) })],
   ['POST', /^\/devices\/(\d+)\/visit$/, id => { (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now() }); return ok; }],

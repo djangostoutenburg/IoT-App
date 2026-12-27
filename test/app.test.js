@@ -26,6 +26,7 @@ const signup = async (mail, org = 'Test BV') => {
   assert.equal((await c('POST', '/api/register', { org, name: 'Sam', email: mail, password: 'lang-genoeg-1' })).status, 200);
   return c;
 };
+const login = async mail => { const c = client(); await c('POST', '/api/login', { email: mail, password: 'lang-genoeg-1' }); return c; };
 const place = { lat: 52.09, lng: 5.12 };
 const send = (key, body) => client()('POST', '/api/v1/measurements', body, { 'x-device-key': key });
 const state = async c => (await c('GET', '/api/state')).data;
@@ -252,4 +253,15 @@ test('Firebase: meldingen en vulgraad worden in de browser uitgerekend', async (
   assert.equal(ack(t0 + 1.5 * U), null, 'daarna werd het erger'); assert.equal(ack(t0 + 3 * U), 'Sam'); assert.equal(ack(t0 + 5 * U), null);
   assert.equal(meldingen(d, p, rules, t0 + 5 * U, t0 + 15 * U)[0].metric, 'offline');
   assert.deepEqual(vakken(p, 'fill', 0, 2 * U).map(x => x.value).length, 3 + (t0 % (2 * U) ? 1 : 0));
+});
+
+test('analyse: legingen, vulsnelheid en advies per bak', async () => {
+  const { rapport } = await import('../shared/toets.js'), U = 3600e3, t0 = Date.parse('2026-01-05T06:00:00Z'); // maandag 7 uur
+  const loop = (stap, leeg, n = 60) => { let v = 0; return Array.from({ length: n }, (_, i) => { const p = { ts: t0 + i * 4 * U, value: v }; v = v >= leeg ? 5 : Math.min(100, v + stap); return p; }); };
+  const snel = rapport(loop(5, 100)), vroeg = rapport(loop(5, 40)), goed = rapport(loop(5, 80));
+  assert.deepEqual([snel.advies, vroeg.advies, goed.advies, rapport([]).advies, rapport(loop(5, 100, 5)).advies], ['vaker', 'minder', 'goed', 'wacht', 'wacht']);
+  assert.equal(Math.round(goed.per_dag), 30); assert.equal(goed.bij, 80); assert.equal(goed.overvol_uur, 0); assert.ok(snel.overvol_uur > 12);
+  assert.deepEqual(rapport([{ ts: t0, value: 10 }, { ts: t0 + 2 * U, value: 30 }]).druk[0], [0, 0, 20, 0, 0, 0], 'maandag tussen 8 en 12 uur Nederlandse tijd');
+  const c = await login('a@test.nl'), S = await state(c), l = (await c('GET', `/api/report?project=${S.projects[0].id}&range=30d`)).data;
+  assert.equal(l.length, S.devices.filter(d => d.type === 'bin').length); assert.ok(l.every(r => Array.isArray(r.legingen)));
 });

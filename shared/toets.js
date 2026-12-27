@@ -46,3 +46,24 @@ export function vakken(punten, metric, van, stap, tot = Infinity) {
   }
   return [...b].sort((a, b) => a[0] - b[0]).map(([ts, [s, n]]) => ({ ts, value: s / n }));
 }
+
+const NLTIJD = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', weekday: 'short', hour: 'numeric', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' });
+const DAGEN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** Dag van de week (0 = maandag), uur en datum in Nederlandse tijd. */
+export const nlTijd = t => { const p = Object.fromEntries(NLTIJD.formatToParts(t).map(x => [x.type, x.value])); return { dag: DAGEN.indexOf(p.weekday), uur: +p.hour, datum: `${p.year}-${p.month}-${p.day}` }; };
+/** Wat er met één bak gebeurde. Advies 'vaker' als de bak meer dan 5% van de tijd overvol was. punten: [{ ts, value }] van de vulgraad, oplopend. grens: vanaf hier is de bak overvol. */
+export function rapport(punten, grens = 85) {
+  const legingen = [], druk = Array.from({ length: 7 }, () => Array(6).fill(0)); // per weekdag, blokken van vier uur
+  let gestegen = 0, tijd = 0, overvol = 0, begin = 0;
+  const stuk = eind => { if (eind > begin) { gestegen += Math.max(0, punten[eind].value - punten[begin].value); tijd += punten[eind].ts - punten[begin].ts; } };
+  for (let i = 1; i < punten.length; i++) {
+    const a = punten[i - 1], b = punten[i], duur = b.ts - a.ts;
+    if (a.value >= grens) overvol += Math.min(duur, 864e5);
+    // Een flinke daling is een leging; kleinere dalingen zijn inzakkend afval.
+    if (a.value - b.value >= 20) { legingen.push({ ts: b.ts, van: a.value, naar: b.value }); stuk(i - 1); begin = i; } else if (b.value - a.value >= 1 && duur <= 6 * 3600e3) { const t = nlTijd(a.ts + duur / 2); druk[t.dag][Math.floor(t.uur / 4)] += b.value - a.value; }
+  }
+  if (punten.length) stuk(punten.length - 1);
+  const dagen = tijd / 864e5, deel = punten.length > 1 ? overvol / (punten.at(-1).ts - punten[0].ts) : 0, bij = legingen.length ? legingen.reduce((s, l) => s + l.van, 0) / legingen.length : null;
+  return { metingen: punten.length, legingen, bij, per_dag: dagen >= 1 ? gestegen / dagen : null, overvol_uur: overvol / 3600e3, druk,
+    advies: punten.length < 6 || dagen < 3 ? 'wacht' : deel > .05 ? 'vaker' : legingen.length > 1 && bij < 50 ? 'minder' : 'goed' };
+}

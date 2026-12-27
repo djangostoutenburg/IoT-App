@@ -3,7 +3,7 @@ import * as F from './vendor/firebase.js';
 import { FIREBASE } from './shared/firebase.js';
 import { METRICS, PLANS, ROLES, TYPES } from './shared/types.js';
 import { BEGIN, afstanden, leesCode, offlineAfter, ritme, ritmeRegel, vast } from './shared/bord.js';
-import { meldingen, opgepakt, vakken, verwacht, vulgraad } from './shared/toets.js';
+import { meldingen, opgepakt, rapport, vakken, verwacht, vulgraad } from './shared/toets.js';
 
 const app = F.initializeApp(FIREBASE), auth = F.getAuth(app), db = F.getFirestore(app);
 if (location.hostname === '127.0.0.1') { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
@@ -121,6 +121,11 @@ const table = [
   ['GET', /^\/devices\/(\d+)\/series$/, (id, b, q) => { const [span, stap] = bereik(q); return vakken(punten(vind(L.devices, id)), q.get('metric'), Date.now() - span, stap); }],
   ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(vind(L.devices, id), regels()).alerts.slice(0, 20), commands: [],
     visits: L.acties.filter(a => a.visit && String(a.visit) === id).sort((a, b) => b.ts - a.ts).slice(0, 20) })],
+  ['GET', /^\/report$/, (_, b, q) => {
+    const van = Date.now() - bereik(q)[0], grens = regels().find(r => r.type === 'bin' && r.metric === 'fill' && r.severity === 'crit').value;
+    return L.devices.filter(d => String(d.project) === q.get('project') && (!q.get('device') || String(d.id) === q.get('device')))
+      .map(d => ({ id: d.id, ...rapport(punten(d).filter(p => p.t > van && p.values.fill !== undefined).map(p => ({ ts: p.t, value: p.values.fill })), grens) }));
+  }],
   ['GET', /^\/export$/, (_, b, q) => {
     const rij = L.devices.filter(d => String(d.project) === q.get('project') && d.type === q.get('type')).flatMap(d => punten(d).flatMap(x => Object.entries(x.values).map(([m, v]) =>
       [d.name, METRICS[m].label, METRICS[m].unit, new Date(x.t).toISOString(), String(v).replace('.', ',')].map(csv).join(';'))));

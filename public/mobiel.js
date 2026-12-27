@@ -17,7 +17,7 @@ const beeld = d => d.type === 'bin' ? bak(d.value, d.status) : html`<span class=
 const route = d => `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`;
 const ORDE = { crit: 0, warn: 1, offline: 2, ok: 3, new: 4 };
 const DIEP = { overzicht: 0, kaart: 0, meldingen: 0, meer: 0, apparaat: 2 };
-const TERUG = { rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Meetwaarden', apparaat: '' };
+const TERUG = { rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Meetwaarden', analyse: 'Analyse', apparaat: '' };
 const TITEL = { kaart: 'Kaart', meldingen: 'Meldingen', meer: 'Meer' };
 
 /** x geeft toegang tot de toestand en functies van app.js. */
@@ -116,7 +116,7 @@ export function telefoon(x) {
     const { S, P } = x, los = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iPhone|iPad/.test(navigator.userAgent);
     const link = (href, ic, naam, uitleg) => html`<li><a href="#${href}"><i>${icon(ic, 22)}</i><span><b>${naam}</b>${uitleg && html`<small>${uitleg}</small>`}</span>${icon('next', 20)}</a></li>`;
     put(el, html`<section class="wie"><span class="avatar">${S.me.name[0].toUpperCase()}</span><div><b>${S.me.name}</b><small>${S.org.name}</small></div></section>
-      <h2 class="kopje">Werk</h2><ul class="menu">${link('rondes', 'route', 'Rondes', 'De kortste weg langs volle bakken')}${link('apparaten', 'list', 'Meetwaarden', 'Alle sensoren in een tabel')}${link('regels', 'bell', 'Slimme regels', 'Wanneer je een melding krijgt')}</ul>
+      <h2 class="kopje">Werk</h2><ul class="menu">${link('rondes', 'route', 'Rondes', 'De kortste weg langs volle bakken')}${link('apparaten', 'list', 'Meetwaarden', 'Alle sensoren in een tabel')}${link('analyse', 'chart', 'Analyse', 'Welke bakken vaker of minder vaak legen')}${link('regels', 'bell', 'Slimme regels', 'Wanneer je een melding krijgt')}</ul>
       <h2 class="kopje">Beheer</h2><ul class="menu">${link('projecten', 'layers', 'Projecten en gemeentes', P.none ? 'Nog geen project' : `Nu: ${P.name} (${KINDS[P.kind].toLowerCase()})`)}${link('instellingen', 'gear', 'Instellingen', 'Organisatie, wachtwoord en team')}</ul>
       ${!los && !x.PRE && html`<details class="install"><summary><i>${icon('phone', 22)}</i><span><b>Zet BOR-IoT op je beginscherm</b><small>Dan opent hij als een gewone app</small></span></summary><ol class="steps">${ios
         ? html`<li>Open deze pagina in Safari en tik op het deelknopje (vierkant met pijl omhoog).</li><li>Kies <q>Zet op beginscherm</q>.</li><li>Tik op <q>Voeg toe</q>.</li>`
