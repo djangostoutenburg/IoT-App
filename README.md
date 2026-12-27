@@ -12,7 +12,7 @@ npm run demo:sim  # gesimuleerde stad met prullenbakken en bomen
 npm start         # leeg, maak zelf een account
 npm test
 npm run preview:map # vectorkaart van heel Nederland voor het voorbeeld (downloadt ongeveer 1,4 GB)
-npm run preview   # klikbaar voorbeeld zonder server, met een momentopname van echte metingen
+npm run preview   # de app zonder server: begint leeg, bewaart in de browser
 ```
 
 ## Sensor koppelen

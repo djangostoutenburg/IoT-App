@@ -35,8 +35,9 @@ async function load() {
   S = s; choose(P?.id ?? store.get('project').id);
 }
 /** Kiest het project waar alle schermen over gaan. */
+const NONE = { id: 0, name: 'BOR-IoT', lat: 52.16, lng: 5.39, none: true }; // er is nog geen project
 function choose(id) {
-  P = S.projects.find(p => p.id === id) ?? S.projects.reduce((a, b) => b.id < a.id ? b : a);
+  P = S.projects.find(p => p.id === id) ?? S.projects.reduce((a, b) => !a || b.id < a.id ? b : a, null) ?? NONE;
   S.at = { lat: P.lat, lng: P.lng };
   S.devices = S.all.filter(d => d.project === P.id);
   S.alerts = S.allAlerts.filter(a => S.devices.some(d => d.id === a.device));
@@ -95,7 +96,7 @@ function updateNav() {
     a.toggleAttribute('aria-current', a.dataset.nav === now);
     if (a.dataset.nav === 'meldingen') $('em', a).textContent = open || '';
   });
-  renew($('#pname'), html`<b>${P.name}</b><small>${KINDS[P.kind]}</small>`);
+  renew($('#pname'), html`<b>${P.none ? 'Nog geen project' : P.name}</b><small>${P.none ? 'Maak er een aan' : KINDS[P.kind]}</small>`);
   renew($('#pick'), html`${Object.entries(KINDS).map(([k, l]) => { const g = S.projects.filter(p => p.kind === k); return g.length > 0 && html`<optgroup label="${l}">${g.map(p => html`<option value="${p.id}">${p.name}</option>`)}</optgroup>`; })}${can('beheerder') && html`<option value="new">+ Nieuw project of gemeente</option>`}`);
   $('#pick').value = P.id;
   renew($('#names'), S.devices.map(d => html`<option value="${d.name}">${TYPES[d.type].label}</option>`));
@@ -125,10 +126,10 @@ const B = { range: '7d' };
 let filter = null, editing = false;
 const day = ts => new Date(ts).toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const clock = ts => new Date(ts).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-const nowTs = () => PRE ? PRE.taken : Date.now();
+const nowTs = () => Date.now();
 const periodText = v => { const [, l, n] = RANGES.find(r => r[0] === v); return html`<b>${l}</b><small>${day(nowTs() - n * 864e5)} – ${day(nowTs())}</small>`; };
 const period = v => html`<label class="picker">${icon('calendar', 18)}<span id="ptext">${periodText(v)}</span>${icon('caret', 16)}<select id="period" aria-label="Periode">${RANGES.map(([k, l]) => html`<option value="${k}" ${k === v && 'selected'}>${l}</option>`)}</select></label>`;
-const liveBadge = () => PRE ? html`<span class="live still">${icon('clock', 15)}Momentopname</span>` : html`<span class="live">${icon('clock', 15)}Live</span>`;
+const liveBadge = () => PRE ? html`<span class="live still">${icon('clock', 15)}Zonder server</span>` : html`<span class="live">${icon('clock', 15)}Live</span>`;
 const typePick = () => html`<label class="picker plain"><span id="ftext">${filter ? TYPES[filter].plural : 'Alle sensoren'}</span>${icon('caret', 16)}<select id="ftype" aria-label="Soort sensor"><option value="">Alle sensoren</option>${present().map(t => html`<option value="${t}" ${t === filter && 'selected'}>${TYPES[t].plural}</option>`)}</select></label>`;
 /** Balk onder de tabbladen. */
 const toolbar = (range, extra = '') => html`<div class="tools"><button class="flat" data-act="edit">${icon('copy', 18)}<span id="elabel">Widgets bewerken</span></button>${period(range)}${liveBadge()}<p id="lead"></p>${extra}
@@ -149,7 +150,7 @@ const timeline = l => l.length ? html`<ul class="timeline">${[...l].sort(byAlarm
   const d = byId(a.device), s = a.closed ? 'ok' : a.metric === 'offline' ? 'offline' : a.severity;
   return d && html`<li><time><b>${new Date(a.opened).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' })}</b>${clock(a.opened)}</time><i></i><button data-act="open" data-id="${d.id}"><span class="bell ${s}">${icon('bell', 26)}<em>!</em></span><span><b>${alertText(a)}</b><small>${icon(d.type, 15)}${d.name}</small>${a.ack_by && html`<small>Opgepakt door ${a.ack_by}</small>`}</span></button></li>`; })}</ul>`
   : html`<p class="empty">Geen open meldingen.</p>`;
-const alarmBar = () => html`<div class="subbar">${PRE ? html`<span>Stand van ${when(PRE.taken)}</span>` : html`<span>Automatisch verversen</span><b id="ticker">30</b><button class="iconbtn" data-act="reload" aria-label="Nu verversen">${icon('refresh', 18)}</button>`}</div>`;
+const alarmBar = () => html`<div class="subbar">${PRE ? html`<span>Meldingen van je eigen sensoren</span>` : html`<span>Automatisch verversen</span><b id="ticker">30</b><button class="iconbtn" data-act="reload" aria-label="Nu verversen">${icon('refresh', 18)}</button>`}</div>`;
 let left = 30;
 setInterval(() => { const c = $('#ticker'); if (!c || document.hidden) return; if (--left <= 0) { left = 30; refresh(); } c.textContent = left; }, 1000);
 
@@ -167,6 +168,12 @@ const second = (t, l) => TYPES[t].metrics.find(m => m !== TYPES[t].primary && m 
 function overzicht(el) {
   const types = present();
   if (filter && !types.includes(filter)) filter = null;
+  if (P.none) {
+    put(el, html`<section class="widget start"><h2>Maak je eerste project of gemeente</h2><p>Daarna koppel je er je eigen sensoren aan.</p>
+      <div class="acts">${can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus')}Nieuw project of gemeente</button>`}</div></section><div class="bigmap"><div id="map"></div></div>`);
+    map = makeMap($('#map'), S); map.setZoom(8, { animate: false });
+    return { update: () => P.none || go() };
+  }
   if (!S.devices.length) {
     put(el, html`${tabbar('overzicht')}<section class="widget start"><h2>${P.public && !PRE ? 'Sensoren worden opgehaald' : `Koppel het eerste apparaat in ${P.name}`}</h2><p>${P.public && !PRE ? 'De openbare sensoren in de buurt verschijnen hier vanzelf, meestal binnen een minuut.' : 'Kies wat je wilt meten, prik de plek op de kaart en je krijgt een sleutel voor de sensor.'}</p>
       <div class="acts">${can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Apparaat koppelen</button>`}${can('beheerder') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div></section><div class="bigmap"><div id="map"></div></div>`);
@@ -188,7 +195,7 @@ function overzicht(el) {
   function update() {
     if (present().length !== n) return go();
     const l = list(), bad = l.filter(d => d.status !== 'ok' && d.status !== 'new').length;
-    renew($('#lead'), `${bad ? `${bad} van ${l.length} sensoren vragen aandacht`.replace('1 van', '1 van').replace(/^1 van (\d+) sensoren vragen/, '1 van $1 sensoren vraagt') : `Alle ${l.length} sensoren in orde`}${S.org.demo ? ' (simulatie)' : ''}`);
+    renew($('#lead'), l.every(d => d.status === 'new') ? 'Nog geen metingen binnen' : `${bad ? `${bad} van ${l.length} sensoren vragen aandacht`.replace('1 van', '1 van').replace(/^1 van (\d+) sensoren vragen/, '1 van $1 sensoren vraagt') : `Alle ${l.length} sensoren in orde`}${S.org.demo ? ' (simulatie)' : ''}`);
     meters.forEach(([t, m], i) => { const { v, d, n, ts } = reading(t, m);
       renew($('#b-m-' + i), html`${meter(t, m, v, rulesFor(S.rules, t, d?.config, m), ts)}<p class="under">${d ? html`<button class="link" data-act="open" data-id="${d.id}">${d.name}</button>` : n ? `gemiddelde van ${n} plekken` : 'nog geen meting'}</p>`); });
     renew($('#alarms'), timeline(S.alerts.filter(a => l.some(d => d.id === a.device))));
@@ -400,12 +407,12 @@ const confOf = f => ({ ...(f.offline_h && { offline_h: +f.offline_h }), ...(f.de
 function projecten(el) {
   put(el, html`<div class="tools"><p class="note" id="count"></p>${can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus', 18)}Nieuw project of gemeente</button>`}</div>
     <div class="projects"><ul id="plist"></ul><div class="bigmap"><div id="map"></div></div></div>`);
-  map = makeMap($('#map'), S, { all: () => S.projects });
+  map = makeMap($('#map'), S, { all: () => S.projects }); if (P.none) map.setZoom(8, { animate: false });
   projectPins(map, S.projects.map(p => ({ ...p, now: p.id === P.id })), openProject); fit(map, S.projects, 60, 11);
   const key = () => JSON.stringify(S.projects), was = key();
   const update = () => {
     if (key() !== was) return go();
-    $('#count').textContent = `${S.projects.length} ${S.projects.length === 1 ? 'project' : 'projecten'}, ${S.all.length} sensoren`;
+    $('#count').textContent = S.projects.length ? `${S.projects.length} ${S.projects.length === 1 ? 'project' : 'projecten'}, ${S.all.length} ${S.all.length === 1 ? 'sensor' : 'sensoren'}` : 'Nog geen projecten';
     renew($('#plist'), S.projects.map(p => {
       const l = S.all.filter(d => d.project === p.id), n = l.filter(d => d.status !== 'ok' && d.status !== 'new').length;
       return html`<li class="${p.id === P.id && 'now'}"><button class="open" data-act="openproject" data-id="${p.id}"><small>${KINDS[p.kind]}</small><b>${p.name}</b>
@@ -425,8 +432,8 @@ async function projectForm(p) {
       <label id="townrow">Gemeente<input id="town" list="towns" placeholder="Typ de naam, bijvoorbeeld Amersfoort" autocomplete="off" value="${p?.kind === 'gemeente' ? p.name : ''}"><datalist id="towns">${towns.map(t => html`<option value="${t[0]}"></option>`)}</datalist></label>
       <label id="namerow">Naam<input name="name" maxlength="120" value="${p?.name ?? ''}" placeholder="Bijvoorbeeld Nieuwe aanplant Stationsplein"></label>
       <div><span class="lab">Middelpunt, klik op de kaart om te verplaatsen</span><div id="wmap"></div></div>
-      ${PRE ? html`<p class="note">In dit voorbeeld blijft een nieuw project staan tot je de pagina ververst, en komen er geen openbare metingen bij.</p>` : html`<label class="check"><input type="checkbox" name="public" ${(p ? p.public : true) && 'checked'}><span>Openbare sensoren in de buurt tonen<br><small>Echte metingen van Sensor.Community, Luchtmeetnet en Rijkswaterstaat. Ze tellen niet mee voor je abonnement.</small></span></label>`}
-      <div class="acts"><button class="btn">${p ? 'Opslaan' : 'Aanmaken'}</button>${p && S.projects.length > 1 && (own ? html`<small>Verwijderen kan als er geen eigen apparaten meer in zitten.</small>` : html`<button type="button" class="btn danger" data-act="delproject" data-sure data-id="${p.id}">Verwijder project${n ? ` met ${n} sensoren` : ''}</button>`)}</div></form>`);
+      ${PRE ? html`<p class="note">Je project wordt bewaard in deze browser. Op een ander apparaat zie je het niet.</p>` : html`<label class="check"><input type="checkbox" name="public" ${p?.public && 'checked'}><span>Openbare sensoren in de buurt tonen<br><small>Echte metingen van Sensor.Community, Luchtmeetnet en Rijkswaterstaat. Ze tellen niet mee voor je abonnement.</small></span></label>`}
+      <div class="acts"><button class="btn">${p ? 'Opslaan' : 'Aanmaken'}</button>${p && (PRE || S.projects.length > 1) && (own ? html`<small>Verwijderen kan als er geen eigen apparaten meer in zitten.</small>` : html`<button type="button" class="btn danger" data-act="delproject" data-sure data-id="${p.id}">Verwijder project${n ? ` met ${n} sensoren` : ''}</button>`)}</div></form>`);
   if (!el.open) el.showModal();
   W.map = makeMap($('#wmap'), S); W.map.setView([W.lat, W.lng], p ? 12 : 8);
   W.set = pickPoint(W.map, W, at => { Object.assign(W, at); W.placed = true; });
@@ -439,6 +446,7 @@ async function projectForm(p) {
 /* ---------- koppelen ---------- */
 let W = null;
 function wizard() {
+  if (P.none) return projectForm();
   W = { step: 1, ...S.at };
   $('#dialog').showModal(); wizardStep();
 }
@@ -458,7 +466,7 @@ function wizardStep() {
   const sample = JSON.stringify({ [t.primary]: { fill: 42, soil: 31, temperature: 18.5, pm25: 12, level: 74, power: 9.5 }[t.primary], ...(t.metrics.includes('battery') && { battery: 95 }) });
   const url = origin() + '/api/v1/measurements';
   put(el, html`<header><h2>${W.name} is aangemaakt</h2>${x}</header>
-    <p class="wait" id="wait">${PRE ? 'In dit voorbeeld komen geen nieuwe metingen binnen' : 'Wacht op de eerste meting…'}</p>
+    <p class="wait" id="wait">${PRE ? 'Echte metingen komen pas binnen als BOR-IoT op een server staat. Deze sleutel is alleen een voorbeeld.' : 'Wacht op de eerste meting…'}</p>
     ${W.eui ? html`<p>Dit apparaat stuurt via The Things Stack. Stel de webhook één keer in bij Instellingen. Daarna komt de eerste uplink hier vanzelf binnen.</p>` : html`
     <h3>Apparaatsleutel</h3>${secret(W.key, 'Bewaar hem nu, de sleutel is later niet meer op te vragen.')}
     <h3>Testen vanaf je computer</h3><pre>curl -X POST ${url} \\
@@ -518,7 +526,7 @@ const act = {
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
   token: async () => { const r = await api('POST', '/org/token'); put($('#token'), secret(r.token, 'Bewaar hem nu, later is hij niet meer op te vragen.')); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
-  export: () => { const t = q.type || 'bin'; if (PRE) return toast('Exporteren kan niet in dit voorbeeld'); location.href = `api/export.csv?project=${P.id}&type=${t}&range=30d`; toast(`Export van ${TYPES[t].plural.toLowerCase()}, laatste 30 dagen`); },
+  export: () => { const t = q.type || 'bin'; if (PRE) return toast('Exporteren kan pas als de app op een server staat'); location.href = `api/export.csv?project=${P.id}&type=${t}&range=30d`; toast(`Export van ${TYPES[t].plural.toLowerCase()}, laatste 30 dagen`); },
   logout: async () => { await api('POST', '/logout'); location.reload(); },
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
