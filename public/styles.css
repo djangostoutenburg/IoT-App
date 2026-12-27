@@ -14,7 +14,7 @@ h1{font:400 28px/1.2 var(--head)}h2{font:500 19px/1.25 var(--head)}h3{font-size:
 small{font-size:13px;color:var(--dim);font-weight:400}b{font-weight:600}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 :focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
-[hidden]{display:none!important}.icon{flex:none}.boot{padding:40px}.empty,.note{color:var(--dim);font-size:15px}.num{text-align:right;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}.icon{flex:none}.boot{position:fixed;inset:0;display:grid;place-items:center;background:var(--page,#eef1ec)}.empty,.note{color:var(--dim);font-size:15px}.num{text-align:right;font-variant-numeric:tabular-nums}
 #app{height:100%}
 
 .stage{position:relative;isolation:isolate;overflow:hidden}#map{position:absolute;inset:0}
@@ -196,3 +196,4 @@ th button{display:inline-flex;align-items:center;gap:4px;border:0;background:non
 .nkompas{position:absolute;z-index:2;width:52px;height:52px;border:0;border-radius:50%;background:#fff;color:var(--crit);display:grid;place-items:center;box-shadow:0 3px 14px #0b2d1833;cursor:pointer}.nkompas[hidden]{display:none}.nkompas .icon{transform:rotate(var(--draai,0deg));transition:transform .8s linear}
 /* Rondes */
 .m-ronde{stroke:var(--cobalt);stroke-opacity:1;stroke-width:6px;fill:none;stroke-linejoin:round;stroke-linecap:round}.kiest{cursor:crosshair!important}.rstart{width:100%;min-height:50px;border-radius:14px;margin:4px 0 12px}.rbezig{display:grid;gap:10px;margin:6px 0 14px}.figs dd.klein{font-size:26px;line-height:1.35;white-space:nowrap}.nstop{color:var(--good);font-weight:600}
+#boven{display:none}#net{position:fixed;z-index:1500;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:9px 16px;border-radius:14px;background:var(--ink);color:#fff;font-size:14px;text-align:center}[data-scherm=navigeer] #net{display:none}body:has(#net:not([hidden])) #toast{margin-bottom:52px}

@@ -107,3 +107,5 @@ Abonnement van een klant aanpassen: `npm run plan -- klant@bedrijf.nl team`. Lim
 ## Bronnen
 
 Kaart: PDOK, Kadaster (CC BY 4.0). Leaflet (BSD-2) en Public Sans (OFL) zijn meegeleverd in `public/`.
+
+Op Firebase bewaart `sw.js` (gemaakt door `scripts/firebase.js` uit `scripts/sw.js`) de app en de bekeken kaart op het toestel. Zonder internet zie je de laatst bewaarde stand; wijzigen kan dan niet. `public/start/` zijn de startschermen voor iPhones.

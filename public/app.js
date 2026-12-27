@@ -606,8 +606,12 @@ async function start() {
     pub = await api('GET', '/public').catch(() => ({}));
     return login();
   }
-  shell(); go(); live();
+  shell(); go(); if (!S.bewaard) live(); net();
 }
+/** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */
+function net() { $('#net').hidden = !CLOUD || !S || (navigator.onLine && !S.bewaard); }
+addEventListener('offline', net); addEventListener('online', () => S?.bewaard ? location.reload() : net());
+if (CLOUD && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Bewaren voor zonder internet:', e.message));
 start();
 setInterval(() => S && view?.update?.(), 60e3); // "x min geleden" bijhouden
 setInterval(() => { if (S) { view?.every?.(); demo.hartslag(); } }, 5 * 60e3);

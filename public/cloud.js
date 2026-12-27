@@ -15,7 +15,7 @@ const FOUT = { 'auth/invalid-credential': 'E-mailadres of wachtwoord klopt niet'
   'permission-denied': 'Hiervoor heb je geen rechten', 'unavailable': 'Geen verbinding, probeer het opnieuw', 'not-found': 'Niet gevonden' };
 const leesbaar = e => e.code ? new Error(FOUT[e.code] ?? FOUT[e.code.replace('firestore/', '')] ?? `Er ging iets mis (${e.code})`) : e;
 /** Firestore blijft zonder verbinding eindeloos proberen; hier houdt het na 20 seconden op. */
-const wacht = p => { let t; return Promise.race([p, new Promise((_, nee) => { t = setTimeout(() => nee(new Error('De database geeft geen antwoord. Controleer je verbinding.')), 20e3); })]).finally(() => clearTimeout(t)); };
+const wacht = p => { let t; return Promise.race([p, new Promise((_, nee) => { t = setTimeout(() => nee(Object.assign(new Error('De database geeft geen antwoord. Controleer je verbinding.'), { weg: true })), 20e3); })]).finally(() => clearTimeout(t)); };
 /** Accounts die een demosensor mogen maken, als vingerafdruk van het e-mailadres: dit bestand is openbaar. */
 const DEMO = ['4cb094940d59b52231a8fc4f70c950641e82ad7743709a63200e41f8471249ef',
   '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'];
@@ -230,12 +230,21 @@ const zonder = { // werkt ook als je niet bent ingelogd
     await open(); return ok;
   },
 };
+/** Zonder internet laat de app de laatst bewaarde stand zien. Uitloggen wist die. */
+async function stand() {
+  const terug = async () => { await ingelogd; const b = auth.currentUser && await winkel('readonly', k => k.get('stand')); return b?.uid === auth.currentUser?.uid ? b.s : null; };
+  if (!navigator.onLine && !L?.alles) { const s = await terug(); if (s) return s; }
+  try { await open(); } catch (e) { const s = (e.weg || /unavailable|network-request-failed/.test(e.code)) && await terug(); if (s) return s; throw e; }
+  const s = table[0][2](); winkel('readwrite', k => k.put({ uid: L.uid, s: { ...s, bewaard: s.now } }, 'stand')); return s;
+}
 window.borCloud = {
   project: FIREBASE.projectId, live: f => { ping = f; },
   api: async (method, path, body) => {
     try {
       const [pad, vraag] = path.split('?'), los = zonder[`${method} ${pad}`];
       if (los) return await los(body);
+      if (pad === '/state') return await stand();
+      need(method === 'GET' || navigator.onLine, 'Dit kan niet zonder internet');
       await open();
       for (const [m, re, fn] of table) { const x = m === method && re.exec(pad); if (x) return await fn(x[1], body, new URLSearchParams(vraag)); }
     } catch (e) { throw leesbaar(e); }
