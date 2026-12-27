@@ -39,7 +39,13 @@ CREATE INDEX IF NOT EXISTS commands_device ON commands(device, status);
 CREATE TABLE IF NOT EXISTS visits(
   id INTEGER PRIMARY KEY, device INTEGER NOT NULL REFERENCES devices ON DELETE CASCADE, by TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS visits_device ON visits(device, ts);
+CREATE TABLE IF NOT EXISTS public_skip(org INTEGER NOT NULL REFERENCES orgs ON DELETE CASCADE, source TEXT NOT NULL, PRIMARY KEY(org, source)) WITHOUT ROWID;
 `);
+// Kolommen die later zijn toegevoegd, ook voor bestaande databases.
+const add = (table, col, def) => db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(col) || db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
+add('devices', 'source', 'TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS devices_source ON devices(org, source) WHERE source IS NOT NULL');
 
 const cache = new Map();
 const prep = sql => cache.get(sql) ?? cache.set(sql, db.prepare(sql)).get(sql);

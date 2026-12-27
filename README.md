@@ -7,10 +7,11 @@ Sensorplatform voor de buitenruimte: prullenbakken met vulgraadsensor, bodemvoch
 Nodig: Node.js 22.13 of nieuwer. Er zijn geen andere pakketten om te installeren.
 
 ```
-npm run demo      # met gesimuleerde stad, http://localhost:3000
+npm run demo      # echte openbare metingen rond Utrecht, http://localhost:3000
+npm run demo:sim  # gesimuleerde stad met prullenbakken en bomen
 npm start         # leeg, maak zelf een account
 npm test
-npm run preview   # klikbaar voorbeeld zonder server, in preview/
+npm run preview   # klikbaar voorbeeld zonder server, met een momentopname van echte metingen
 ```
 
 ## Sensor koppelen
@@ -36,6 +37,20 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 - Een veld `distance` zonder eenheid wordt gelezen als millimeters.
 - Bomen met waterklep krijgen in het antwoord `commands: [{"id": 7, "type": "water", "liters": 40}]`. Een opdracht wordt één keer uitgegeven. Meld hem af met `{"done": [7]}`.
 - LoRaWAN gaat via een webhook van The Things Stack naar `/api/v1/ttn`; het token maak je bij Instellingen. Een klep aansturen via LoRaWAN zit er nog niet in.
+
+## Openbare sensoren
+
+Een beheerder zet ze aan bij Instellingen. Elke 5 minuten haalt de server echte metingen op rond het startpunt van de organisatie:
+
+| Bron | Metingen | Historie bij de start |
+|---|---|---|
+| Sensor.Community | temperatuur, vocht, fijnstof, geluid | geen, bouwt vanzelf op |
+| Luchtmeetnet | fijnstof per uur | 7 dagen |
+| Rijkswaterstaat | waterstand in cm NAP | 7 dagen |
+
+Straatnamen komen van PDOK. Temperaturen die meer dan 5 graden van de mediaan afwijken en sensoren binnenshuis doen niet mee. Voor openbare waterstanden gelden geen meldingsgrenzen, omdat NAP-standen per plek verschillen. De lijst met vaste meetpunten ververs je met `npm run stations`. Controleer de licenties van de bronnen voor commercieel gebruik.
+
+De server moet daarvoor bij `data.sensor.community`, `api.luchtmeetnet.nl`, `ddapi20-waterwebservices.rijkswaterstaat.nl` en `api.pdok.nl` kunnen.
 
 ## In productie
 

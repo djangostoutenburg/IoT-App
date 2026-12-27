@@ -4,7 +4,7 @@ export const METRICS = {
   soil:        { label: 'Bodemvocht', unit: '%', min: 0, max: 100, digits: 0 },
   temperature: { label: 'Temperatuur', unit: '°C', min: -50, max: 90, digits: 1 },
   humidity:    { label: 'Luchtvochtigheid', unit: '%', min: 0, max: 100, digits: 0 },
-  pm25:        { label: 'Fijnstof PM2.5', unit: 'µg/m³', min: 0, max: 1000, digits: 0 },
+  pm25:        { label: 'Fijnstof PM2.5', unit: 'µg/m³', min: 0, max: 1000, digits: 1 },
   co2:         { label: 'CO₂', unit: 'ppm', min: 0, max: 10000, digits: 0 },
   noise:       { label: 'Geluid', unit: 'dB', min: 0, max: 140, digits: 0 },
   level:       { label: 'Waterstand', unit: 'cm', min: -500, max: 1000, digits: 0 },
@@ -66,5 +66,8 @@ export const ROLES = { kijker: 0, medewerker: 1, beheerder: 2 };
 
 export const fmt = (metric, v) => v == null ? '–'
   : `${v.toLocaleString('nl-NL', { maximumFractionDigits: METRICS[metric].digits })}${METRICS[metric].unit === '%' ? '%' : ' ' + METRICS[metric].unit}`;
+
+// Openbare waterstanden staan in cm NAP en verschillen per plek; daar zeggen algemene grenzen niets.
+export const rulesFor = (rules, type, config, metric) => rules.filter(r => r.type === type && r.enabled && (!metric || r.metric === metric) && !(config?.public && type === 'water'));
 
 export const violates = (rule, v) => rule.op === '>' ? v >= rule.value : v <= rule.value;

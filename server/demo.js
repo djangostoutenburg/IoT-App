@@ -1,4 +1,5 @@
-// Gesimuleerde stad, zodat je alles kunt bekijken zonder hardware. Draait alleen met DEMO=1.
+// DEMO=1: een account met echte openbare metingen rond Utrecht.
+// DEMO=sim: een gesimuleerde stad, om prullenbakken en bomen te tonen zonder hardware.
 import { readFileSync } from 'node:fs';
 import { all, get, run, tx } from './db.js';
 import { createOrg } from './api.js';
@@ -39,7 +40,13 @@ function step(type, s, h, t) {
 const COUNT = { bin: 20, tree: 14, climate: 8, air: 4, water: 4, energy: 2 };
 const sim = new Map();
 
-export async function startDemo() {
+export async function startDemo(simulate) {
+  if (!simulate) {
+    if (get('SELECT 1 FROM orgs WHERE demo = 2')) return;
+    const org = createOrg('Utrecht, openbare metingen', { plan: 'team', demo: 2 });
+    run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', org, 'open@demo.invalid', 'Demo-beheerder', await hashPassword(newToken('')), 'beheerder');
+    return run('UPDATE orgs SET public_on = 1 WHERE id = ?', org);
+  }
   if (!get('SELECT 1 FROM orgs WHERE demo = 1')) await create();
   for (const d of all('SELECT d.* FROM devices d JOIN orgs o ON o.id = d.org WHERE o.demo = 1')) {
     const last = JSON.parse(d.last);
@@ -54,7 +61,7 @@ async function create() {
   console.log('Demogegevens aanmaken…');
   const pass = await hashPassword(newToken(''));
   tx(() => {
-    const org = createOrg('Demo Stadsbeheer', { plan: 'team', demo: true });
+    const org = createOrg('Demo Stadsbeheer', { plan: 'team', demo: 1 });
     run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', org, 'demo@demo.invalid', 'Demo-beheerder', pass, 'beheerder');
     const spots = JSON.parse(readFileSync(new URL('./demo-spots.json', import.meta.url)));
     const now = Date.now(), H = 3600e3;

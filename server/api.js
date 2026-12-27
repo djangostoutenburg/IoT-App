@@ -2,6 +2,7 @@ import { all, get, run, tx } from './db.js';
 import { METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
 import { ingest, changed, reevaluate } from './ingest.js';
+import { setPublic, sync } from './sources.js';
 import { checkWebhook, postWebhook } from './notify.js';
 
 export class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -16,7 +17,7 @@ const email = v => { v = str(v, 'een e-mailadres', 200).toLowerCase(); need(/^\S
 const password = v => { need(typeof v === 'string' && v.length >= 10 && v.length <= 200, 'Kies een wachtwoord van minstens 10 tekens'); return v; };
 
 export function createOrg(name, extra = {}) {
-  const id = Number(run('INSERT INTO orgs(name,plan,demo,created) VALUES(?,?,?,?)', name, extra.plan ?? 'proef', extra.demo ? 1 : 0, Date.now()).lastInsertRowid);
+  const id = Number(run('INSERT INTO orgs(name,plan,demo,created) VALUES(?,?,?,?)', name, extra.plan ?? 'proef', extra.demo ?? 0, Date.now()).lastInsertRowid);
   for (const [type, t] of Object.entries(TYPES)) for (const r of t.rules)
     run('INSERT INTO rules(org,type,metric,op,value,severity) VALUES(?,?,?,?,?,?)', id, type, r.metric, r.op, r.value, r.severity);
   return id;
@@ -51,7 +52,7 @@ const csv = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^-?[
 
 // [methode, pad, minimale rol (null = openbaar), afhandeling]
 export const routes = [
-  ['GET', '/api/public', null, () => ({ demo: process.env.DEMO === '1', signup: process.env.OPEN_REGISTRATION !== '0' })],
+  ['GET', '/api/public', null, () => ({ demo: !!process.env.DEMO, signup: process.env.OPEN_REGISTRATION !== '0' })],
 
   ['POST', '/api/register', null, async ({ body, ip, setCookie }) => {
     need(process.env.OPEN_REGISTRATION !== '0', 'Registreren staat uit op deze server', 403);
@@ -74,8 +75,8 @@ export const routes = [
     return { ok: true };
   }],
   ['POST', '/api/demo-login', null, ({ setCookie }) => {
-    need(process.env.DEMO === '1', 'Niet gevonden', 404);
-    setCookie(startSession(get("SELECT u.id FROM users u JOIN orgs o ON o.id = u.org WHERE o.demo = 1 AND u.role = 'beheerder'").id));
+    need(process.env.DEMO, 'Niet gevonden', 404);
+    setCookie(startSession(get("SELECT u.id FROM users u JOIN orgs o ON o.id = u.org WHERE o.demo = ? AND u.role = 'beheerder'", process.env.DEMO === 'sim' ? 1 : 2).id));
     return { ok: true };
   }],
   ['POST', '/api/logout', 'kijker', ({ req, setCookie }) => {
@@ -97,7 +98,7 @@ export const routes = [
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org);
     return {
       now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role },
-      org: { name: o.name, plan: o.plan, lat: o.lat, lng: o.lng, demo: !!o.demo, has_token: !!o.token_hash,
+      org: { name: o.name, plan: o.plan, lat: o.lat, lng: o.lng, demo: o.demo === 1, public: !!o.public_on, has_token: !!o.token_hash,
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || DEFAULT_TILES,
       devices: all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org).map(view),
@@ -119,7 +120,7 @@ export const routes = [
     const conf = config(type, body.config), dev = eui(body.dev_eui), key = newToken('pp_');
     const id = tx(() => {
       const max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].devices;
-      need(get('SELECT COUNT(*) n FROM devices WHERE org = ?', user.org).n < max, `Je abonnement gaat tot ${max} apparaten`, 402);
+      need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n < max, `Je abonnement gaat tot ${max} apparaten`, 402);
       return unique(() => run('INSERT INTO devices(org,type,name,lat,lng,key_hash,dev_eui,config,created) VALUES(?,?,?,?,?,?,?,?,?)',
         user.org, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
     });
@@ -141,6 +142,7 @@ export const routes = [
   }],
   ['PATCH', '/api/devices/:id', 'medewerker', ({ user, id, body }) => {
     const d = device(user.org, id);
+    need(!d.source, 'Een openbare sensor kun je niet aanpassen');
     unique(() => run('UPDATE devices SET name = ?, lat = ?, lng = ?, dev_eui = ?, config = ? WHERE id = ?',
       str(body.name ?? d.name, 'een naam'), num(body.lat ?? d.lat, -90, 90, 'Breedtegraad'), num(body.lng ?? d.lng, -180, 180, 'Lengtegraad'),
       body.dev_eui === undefined ? d.dev_eui : eui(body.dev_eui), JSON.stringify(config(d.type, { ...JSON.parse(d.config), ...body.config })), d.id));
@@ -148,7 +150,9 @@ export const routes = [
     return { ok: true };
   }],
   ['DELETE', '/api/devices/:id', 'beheerder', ({ user, id }) => {
-    run('DELETE FROM devices WHERE id = ?', device(user.org, id).id);
+    const d = device(user.org, id);
+    if (d.source) run('INSERT OR IGNORE INTO public_skip VALUES(?,?)', user.org, d.source); // komt anders vanzelf terug
+    run('DELETE FROM devices WHERE id = ?', d.id);
     changed(user.org);
     return { ok: true };
   }],
@@ -196,6 +200,12 @@ export const routes = [
     run('UPDATE orgs SET name = ?, lat = ?, lng = ?, webhook_url = ? WHERE id = ?', str(body.name, 'een naam'),
       num(body.lat, -90, 90, 'Breedtegraad'), num(body.lng, -180, 180, 'Lengtegraad'), hook, user.org);
     changed(user.org);
+    return { ok: true };
+  }],
+  ['PUT', '/api/org/public', 'beheerder', ({ user, body }) => {
+    need(!limited('pub:' + user.org, 6, 600e3), 'Wacht even voor je dit opnieuw omzet', 429);
+    setPublic(user.org, !!body.on);
+    if (body.on) sync(user.org).catch(e => console.warn('Openbare bron:', e.message));
     return { ok: true };
   }],
   ['POST', '/api/org/webhook-test', 'beheerder', async ({ user }) => {

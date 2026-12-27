@@ -9,6 +9,7 @@ import { userOf } from './auth.js';
 import { ROLES } from '../shared/types.js';
 import { bus, checkOffline } from './ingest.js';
 import { run } from './db.js';
+import { syncAll } from './sources.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -88,7 +89,9 @@ export const server = http.createServer(async (req, res) => {
   }
 });
 
-if (process.env.DEMO === '1') await (await import('./demo.js')).startDemo();
+if (process.env.DEMO) await (await import('./demo.js')).startDemo(process.env.DEMO === 'sim');
+syncAll();
+setInterval(syncAll, 5 * 60e3).unref();
 setInterval(checkOffline, 60e3).unref();
 const keepDays = Number(process.env.RETENTION_DAYS) || 400;
 setInterval(() => run('DELETE FROM readings WHERE ts < ?', Date.now() - keepDays * 864e5), 6 * 3600e3).unref();

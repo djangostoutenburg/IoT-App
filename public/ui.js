@@ -6,6 +6,7 @@ const part = v => v == null || v === false ? '' : Array.isArray(v) ? v.map(part)
 /** Sjabloon dat alle ingevoegde waarden ontsnapt, behalve andere html`…`-stukken. */
 export const html = (s, ...v) => new Html(s.reduce((o, t, i) => o + part(v[i - 1]) + t));
 export const put = (el, h) => { el.innerHTML = part(h); return el; };
+export const raw = s => new Html(s);
 /** Vernieuwt alleen bij verschil en houdt de toetsenbordfocus en schuifstand vast. */
 export function renew(el, h) {
   const s = part(h); if (el.shown === s) return;
@@ -27,6 +28,9 @@ const P = {
   route: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  expand: '<path d="M14 4h6v6M20 4l-6 6M10 20H4v-6M4 20l6-6"/>',
+  menu: '<path d="M4 6h16M4 12h10M4 18h16M20 9l-3 3 3 3"/>',
+  down: '<path d="m7 10 5 5 5-5"/>', pin: '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.700-4.700"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
 };
@@ -37,17 +41,6 @@ export const badge = s => html`<span class="badge ${s}">${STATUS[s]}</span>`;
 
 export const share = (type, v) => { const [a, b] = TYPES[type].scale; return Math.max(0, Math.min(1, ((v ?? a) - a) / (b - a))); };
 export const mini = d => html`<span class="mini ${d.status}"><i style="height:${share(d.type, d.value) * 100}%"></i></span>`;
-
-/** De peilschaal: afwisselende blokken zoals op een kademuur, met de stand als waterlijn. */
-export function gauge(d, rules) {
-  const H = 260, [lo, hi] = TYPES[d.type].scale, y = v => H - (v - lo) / (hi - lo) * H, n = 20, blocks = [];
-  for (let i = 0; i < n; i++) blocks.push(`<rect x="${i % 2 ? 12 : 0}" y="${i * H / n}" width="${i % 2 ? 12 : 24}" height="${H / n}" class="blk"/>`);
-  const labels = [0, .25, .5, .75, 1].map(f => `<text x="82" y="${Math.max(12, Math.min(H - 2, H - f * H + 5))}">${Math.round(lo + f * (hi - lo))}</text>`);
-  const level = share(d.type, d.value) * H;
-  const marks = rules.filter(r => r.value > lo && r.value < hi).map(r => `<line x1="30" x2="76" y1="${y(r.value)}" y2="${y(r.value)}" class="lim"/>`);
-  return new Html(`<svg class="gauge ${d.status}" viewBox="0 0 110 ${H}" role="img" aria-label="${esc(METRICS[TYPES[d.type].primary].label + ' ' + fmt(TYPES[d.type].primary, d.value))}">
-    <rect width="76" height="${H}" class="plank"/>${blocks.join('')}<rect x="30" y="${H - level}" width="46" height="${level}" class="lvl"/>${marks.join('')}${labels.join('')}</svg>`);
-}
 
 const units = [[864e5, 'dag', 'dagen'], [3600e3, 'uur', 'uur'], [60e3, 'min', 'min']];
 const span = ms => { for (const [u, one, many] of units) if (ms >= u) { const n = Math.round(ms / u); return `${n} ${n === 1 ? one : many}`; } return 'minder dan een minuut'; };

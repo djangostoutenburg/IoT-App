@@ -7,7 +7,7 @@ export function makeMap(el, state, opts = {}) {
   map.attributionControl.setPrefix(false);
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Inzoomen', zoomOutTitle: 'Uitzoomen' }).addTo(map);
   map.setView([state.org.lat, state.org.lng], 14);
-  if (state.org.demo) cityLayer(map);
+  if (state.org.demo || window.borPreview) cityLayer(map);
   else L.tileLayer(state.tiles, { maxZoom: 19, attribution: state.tiles.includes('pdok.nl') ? 'Kaart: PDOK, Kadaster (CC BY 4.0)' : '© OpenStreetMap contributors' }).addTo(map);
   const ro = new ResizeObserver(() => map.invalidateSize()); ro.observe(el);
   map.on('unload', () => ro.disconnect());
@@ -29,7 +29,9 @@ async function cityLayer(map) {
   L.polyline(flip(c.minor), o('m-minor')).addTo(map);
   L.polyline(flip(c.major), o('m-major')).addTo(map);
   map.attributionControl.addAttribution('© OpenStreetMap contributors, Overture Maps');
-  map.setMaxBounds([[c.bbox[1], c.bbox[0]], [c.bbox[3], c.bbox[2]]]).setMinZoom(13.5);
+  // Niet verder uitzoomen dan de getekende kaart: anders zie je de randen.
+  const box = L.latLngBounds([c.bbox[1], c.bbox[0]], [c.bbox[3], c.bbox[2]]);
+  map.setMaxBounds(box).setMinZoom(map.getBoundsZoom(box, true));
   const w = () => map.getContainer().style.setProperty('--road', 2 ** (map.getZoom() - 14.5));
   map.on('zoomend', w); w();
 }

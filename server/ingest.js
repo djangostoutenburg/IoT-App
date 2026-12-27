@@ -1,5 +1,5 @@
 import { all, get, run, tx } from './db.js';
-import { METRICS, TYPES, fmt, violates } from '../shared/types.js';
+import { METRICS, TYPES, fmt, rulesFor, violates } from '../shared/types.js';
 import { forecast } from '../shared/forecast.js';
 import { postWebhook } from './notify.js';
 import { EventEmitter } from 'node:events';
@@ -59,7 +59,7 @@ const close = (device, metric, ts) => run('UPDATE alerts SET closed = ? WHERE de
 
 /** Toetst de laatste waarden aan de regels. Geeft nieuwe meldingen terug. */
 export function evaluate(device, values, ts) {
-  const rules = all('SELECT * FROM rules WHERE org = ? AND type = ? AND enabled = 1', device.org, device.type), fresh = [];
+  const rules = rulesFor(all('SELECT * FROM rules WHERE org = ? AND type = ? AND enabled = 1', device.org, device.type), device.type, JSON.parse(device.config)), fresh = [];
   for (const metric of TYPES[device.type].metrics) {
     const v = values[metric];
     if (v === undefined) continue;

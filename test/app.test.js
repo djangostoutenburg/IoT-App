@@ -126,3 +126,22 @@ test('voorspelling rekent vanaf de laatste leging', () => {
   assert.equal(forecast(p, 85, '>') / H, 18);
   assert.equal(forecast(p.slice(2), 1, '<'), null);
 });
+
+test('openbare sensoren: alleen buiten, zonder onmogelijke temperatuur, en niet aan te passen', async () => {
+  const { parseCommunity } = await import('../server/sources.js');
+  const at = { lat: 52.09, lng: 5.12 };
+  const s = (id, type, values, indoor = 0) => ({ timestamp: '2026-12-27 12:00:00', sensor: { sensor_type: { name: type } }, location: { id, latitude: '52.1', longitude: '5.12', indoor },
+    sensordatavalues: Object.entries(values).map(([value_type, value]) => ({ value_type, value })) });
+  const r = parseCommunity([s(1, 'BME280', { temperature: '6.04', humidity: '80' }), s(1, 'DS18B20', { temperature: '9' }), s(2, 'DHT22', { temperature: '7' }), s(3, 'DHT22', { temperature: '-145' }),
+    s(4, 'DHT22', { temperature: '6' }, 1), s(1, 'SDS011', { P2: '4.52' }), s(5, 'DHT22', { temperature: '21' })], at);
+  assert.deepEqual(r.map(x => [x.key, x.points[0].temperature ?? x.points[0].pm25]), [['sc:1:climate', 6], ['sc:2:climate', 7], ['sc:1:air', 4.5]]);
+
+  const c = await signup('g@test.nl'), org = (await import('../server/db.js')).get("SELECT org FROM users WHERE email = 'g@test.nl'").org;
+  const id = Number(run("INSERT INTO devices(org,type,name,lat,lng,config,source,created) VALUES(?,'water','Kanaal',52,5,?,'rws:x',0)", org, JSON.stringify({ public: { source: 'Rijkswaterstaat' } })).lastInsertRowid);
+  const { ingest } = await import('../server/ingest.js'), db = await import('../server/db.js');
+  ingest(db.get('SELECT * FROM devices WHERE id = ?', id), { level: 300 });
+  assert.equal((await state(c)).alerts.length, 0, 'NAP-stand geeft geen melding');
+  assert.equal((await c('PATCH', `/api/devices/${id}`, { name: 'x' })).status, 400);
+  assert.equal((await c('DELETE', `/api/devices/${id}`)).status, 200);
+  assert.equal(db.get('SELECT COUNT(*) n FROM public_skip WHERE org = ?', org).n, 1);
+});
