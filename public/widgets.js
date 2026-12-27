@@ -5,8 +5,7 @@ const RANGE = { temperature: [-10, 40], humidity: [0, 100], battery: [0, 100], c
 /** Schaal van een meter; schuift op als de waarde er buiten valt. */
 export function scaleOf(type, metric, v) {
   let [lo, hi] = metric === TYPES[type].primary ? TYPES[type].scale : RANGE[metric] ?? [0, 100];
-  const step = (hi - lo) / 5;
-  if (v !== undefined) { while (v < lo) lo -= step; while (v > hi) hi += step; }
+  if (v !== undefined) { while (v < lo) lo -= hi - lo; while (v > hi) hi += hi - lo; }
   return [lo, hi];
 }
 /** Deelt de schaal op in stukken: ok, warn of crit volgens de meldingsgrenzen. */
@@ -22,38 +21,34 @@ const ring = (r1, r2, a, b) => {
   return `M${p[0]}A${r2} ${r2} 0 ${big} 1 ${p[1]}L${p[2]}A${r1} ${r1} 0 ${big} 0 ${p[3]}Z`;
 };
 
-export function dial(type, metric, v, rules) {
-  const [lo, hi] = scaleOf(type, metric, v), A = 135, at = x => -A + (x - lo) / (hi - lo) * 2 * A, n = 10;
-  const arcs = zones(lo, hi, rules).map(z => `<path class="z ${z.s}" d="${ring(116, 140, at(z.a), at(z.b))}"/>`).join('');
-  const ticks = Array.from({ length: n + 1 }, (_, i) => { const x = lo + (hi - lo) * i / n, d = at(x), [tx, ty] = point(97, d), [a, b] = point(116, d), [c, e] = point(140, d);
-    return `<line class="cut" x1="${a}" y1="${b}" x2="${c}" y2="${e}"/><text x="${tx}" y="${ty + 5}" text-anchor="middle">${label(x)}</text>`; }).join('');
-  const needle = v === undefined ? '' : `<path class="needle" transform="rotate(${at(v)} 150 150)" d="M150 66 157 150a7 7 0 0 1-14 0z"/>`;
-  return raw(`<svg class="dial" viewBox="0 0 300 268" role="img" aria-label="${METRICS[metric].label} ${fmt(metric, v)}">${arcs}${ticks}${needle}
-    <text class="val" x="150" y="215" text-anchor="middle">${fmt(metric, v)}</text></svg>`);
+const TIME = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' };
+const stamp = ts => ts ? new Date(ts).toLocaleString('nl-NL', TIME) : '';
+const bare = (m, v) => v === undefined ? '–' : v.toLocaleString('nl-NL', { minimumFractionDigits: METRICS[m].digits, maximumFractionDigits: METRICS[m].digits });
+
+function dial(type, metric, v, rules, ts) {
+  const [lo, hi] = scaleOf(type, metric, v), A = 142, at = x => -A + (x - lo) / (hi - lo) * 2 * A, n = 10;
+  const arcs = zones(lo, hi, rules).map(z => `<path class="z ${z.s}" d="${ring(118, 142, at(z.a), at(z.b))}"/>`).join('');
+  const line = (c, d, r1, r2) => { const [a, b] = point(r1, d), [x, y] = point(r2, d); return `<line class="${c}" x1="${a}" y1="${b}" x2="${x}" y2="${y}"/>`; };
+  const ticks = Array.from({ length: n * 5 + 1 }, (_, i) => {
+    const x = lo + (hi - lo) * i / n / 5, d = at(x); if (i % 5) return line('fine', d, 134, 143);
+    const [tx, ty] = point(99, d); return `${line('cut', d, 117, 143)}<text x="${tx}" y="${ty + 4}" text-anchor="middle">${label(x)}</text>`; }).join('');
+  const needle = v === undefined ? '' : `<path class="needle" transform="rotate(${at(v)} 150 150)" d="M150 68 157.500 154 150 166 142.500 154z"/>`;
+  return raw(`<svg class="dial" viewBox="0 0 300 282" role="img" aria-label="${METRICS[metric].label} ${fmt(metric, v)}">${arcs}${ticks}${needle}
+    <text class="val" x="150" y="204" text-anchor="middle">${bare(metric, v)}<tspan class="unit"> ${METRICS[metric].unit}</tspan></text><text class="stamp" x="150" y="224" text-anchor="middle">${stamp(ts)}</text></svg>`);
 }
 
-export function thermo(type, metric, v, rules) {
-  const [lo, hi] = scaleOf(type, metric, v), T = 34, B = 236, y = x => B - (x - lo) / (hi - lo) * (B - T), n = 10;
-  const z = zones(lo, hi, rules).map(q => `<rect class="z ${q.s}" x="137" y="${y(q.b)}" width="9" height="${y(q.a) - y(q.b)}"/>`).join('');
-  const ticks = Array.from({ length: n + 1 }, (_, i) => { const x = lo + (hi - lo) * i / n; return `<line class="tick" x1="146" x2="153" y1="${y(x)}" y2="${y(x)}"/><text x="159" y="${y(x) + 5}">${label(x)}</text>`; }).join('');
-  const s = zones(lo, hi, rules).find(q => v >= q.a && v <= q.b)?.s ?? 'none', txt = fmt(metric, v);
-  const flag = v === undefined ? '' : `<line class="flagline" x1="104" x2="146" y1="${y(v)}" y2="${y(v)}"/><rect class="flag ${s}" x="14" y="${y(v) - 17}" width="92" height="34" rx="17"/><text class="flagtext ${s}" x="60" y="${y(v) + 7}" text-anchor="middle">${txt}</text>`;
-  return raw(`<svg class="dial" viewBox="8 0 210 268" role="img" aria-label="${METRICS[metric].label} ${txt}"><rect class="tube" x="116" y="6" width="82" height="256" rx="41"/>${z}${ticks}${flag}</svg>`);
+function thermo(type, metric, v, rules, ts) {
+  const [lo, hi] = scaleOf(type, metric, v), T = 58, B = 338, y = x => B - (x - lo) / (hi - lo) * (B - T), n = 10, all = zones(lo, hi, rules);
+  const z = all.map(q => `<rect class="z ${q.s === 'none' ? 'ok' : q.s}" x="178" y="${y(q.b)}" width="9" height="${y(q.a) - y(q.b)}"/>`).join('');
+  const ticks = Array.from({ length: n + 1 }, (_, i) => { const x = lo + (hi - lo) * i / n; return `<line class="tick" x1="187" x2="193" y1="${y(x)}" y2="${y(x)}"/><text x="198" y="${y(x) + 5}">${label(x)}</text>`; }).join('');
+  const s = all.find(q => v >= q.a && v <= q.b)?.s ?? 'none', txt = fmt(metric, v), h = v === undefined ? 0 : y(v);
+  const flag = v === undefined ? '' : `<line class="dash" x1="152" x2="178" y1="${h}" y2="${h}"/><line class="reach ${s}" x1="172" x2="256" y1="${h}" y2="${h}"/><rect class="pill ${s}" x="252" y="${h - 11}" width="62" height="22" rx="11"/><text class="pilltext ${s}" x="283" y="${h + 4.500}" text-anchor="middle">${txt}</text>
+    <rect class="flag ${s}" x="0" y="${h - 23}" width="153" height="46" rx="23"/><text class="flagtext ${s}" x="16" y="${h - 4}">${txt}</text><text class="flagtext ${s}" x="16" y="${h + 13}">${stamp(ts)}</text>`;
+  return raw(`<svg class="dial thermo" viewBox="0 0 318 404" role="img" aria-label="${METRICS[metric].label} ${txt}"><rect class="tube" x="143" y="4" width="94" height="394" rx="47"/>${z}<line class="axisline" x1="187" x2="187" y1="${T}" y2="${B}"/>${ticks}<text class="val" x="187" y="366" text-anchor="middle">${METRICS[metric].unit}</text>${flag}</svg>`);
 }
-export const meter = (type, metric, v, rules) => (metric === 'temperature' ? thermo : dial)(type, metric, v, rules);
+export const meter = (type, metric, v, rules, ts) => (metric === 'temperature' ? thermo : dial)(type, metric, v, rules, ts);
 
-/** Taartdiagram. parts: [{key, label, n, color}] */
-export function pie(parts, act) {
-  const total = parts.reduce((s, p) => s + p.n, 0);
-  if (!total) return html`<p class="empty">Nog geen apparaten.</p>`;
-  let a = 0;
-  const slices = parts.filter(p => p.n).map(p => {
-    const b = a + p.n / total * 360, m = (a + b) / 2, share = p.n / total, [tx, ty] = point(88, m);
-    const d = share > 0.999 ? 'M150 14a136 136 0 1 1-.01 0Z' : `M150 150L${point(136, a).join(' ')}A136 136 0 ${b - a > 180 ? 1 : 0} 1 ${point(136, b).join(' ')}Z`;
-    a = b;
-    return `<g><title>${p.label}: ${p.n} van ${total}</title><path d="${d}" style="fill:${p.color}"/>${share >= 0.08 ? `<text x="${share > 0.999 ? 150 : tx}" y="${(share > 0.999 ? 150 : ty) + 8}" text-anchor="middle" style="fill:${p.ink ?? '#fff'}">${Math.round(share * 100)}%</text>` : ''}</g>`;
-  }).join('');
-  return html`<div class="pie">${raw(`<svg viewBox="0 0 300 300" role="img" aria-label="${parts.filter(p => p.n).map(p => `${p.label} ${p.n}`).join(', ')}">${slices}</svg>`)}
-    <ul>${parts.filter(p => p.n).map(p => html`<li><button data-act="${act}" data-v="${p.key}"><i style="background:${p.color}"></i>${p.label}<b>${p.n}</b></button></li>`)}</ul></div>`;
-}
-export const widget = (id, title, body, cls = '', tools = '') => html`<section class="widget ${cls}" id="w-${id}"><header><h2>${title}</h2>${tools}<button class="iconbtn" data-act="max" aria-label="${title} vergroten">${icon('expand', 18)}</button></header><div class="body" id="b-${id}">${body}</div></section>`;
+/** Kader om een onderdeel. Het slotje opent de bewerkstand: verplaatsen en verbergen. */
+export const widget = (id, title, body, cls = '', tools = '') => html`<section class="widget ${cls}" id="w-${id}" data-w="${id}"><header><h2>${title}</h2>${tools}
+  <span class="editing"><button class="iconbtn" data-act="shift" data-v="-1" aria-label="${title} naar voren">${icon('left', 18)}</button><button class="iconbtn" data-act="shift" data-v="1" aria-label="${title} naar achteren">${icon('right', 18)}</button><button class="iconbtn" data-act="hide" aria-label="${title} verbergen">${icon('x', 18)}</button></span>
+  <button class="iconbtn" data-act="max" aria-label="${title} vergroten">${icon('expand', 18)}</button><button class="iconbtn lock" data-act="edit" aria-label="Indeling aanpassen">${icon('lock', 17)}</button></header><div class="body" id="b-${id}">${body}</div></section>`;

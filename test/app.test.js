@@ -145,3 +145,10 @@ test('openbare sensoren: alleen buiten, zonder onmogelijke temperatuur, en niet 
   assert.equal((await c('DELETE', `/api/devices/${id}`)).status, 200);
   assert.equal(db.get('SELECT COUNT(*) n FROM public_skip WHERE org = ?', org).n, 1);
 });
+
+test('archief: gemiddelden per 10 minuten, zonder onmogelijke waarden', async () => {
+  const { parseArchive } = await import('../server/sources.js');
+  const csv = 'sensor_id;sensor_type;location;lat;lon;timestamp;temperature;humidity\n1;BME280;2;52;5;2026-12-26T00:02:07;9.0;80\n1;BME280;2;52;5;2026-12-26T00:04:07;10.0;\n1;BME280;2;52;5;2026-12-26T00:12:07;-145;81\n';
+  const t = Date.parse('2026-12-26T00:00Z');
+  assert.deepEqual(parseArchive(csv, 'climate'), [{ ts: t, metric: 'temperature', value: 9.5 }, { ts: t, metric: 'humidity', value: 80 }, { ts: t + 600e3, metric: 'humidity', value: 81 }]);
+});

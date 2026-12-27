@@ -17,7 +17,7 @@ function check(d) {
 const ok = { ok: true };
 const table = [
   ['GET', /^\/state$/, () => ({ ...structuredClone(S), now: Date.now() })],
-  ['GET', /^\/trend\?type=(\w+)&range=(\w+)/, (t, r) => pts(snap.trend[t]?.[r] ?? [])],
+  ['GET', /^\/trend\?type=(\w+)&metric=(\w+)&range=(\w+)/, (t, m, r) => pts(snap.trend[t]?.[m]?.[r] ?? [])],
   ['GET', /^\/alerts$/, () => history], ['GET', /^\/users$/, () => [S.me]],
   ['GET', /^\/devices\/(\d+)\/series\?metric=(\w+)&range=(\w+)/, (id, m, r) => pts(snap.series[id]?.[m]?.[r] ?? [])],
   ['GET', /^\/devices\/(\d+)$/, id => structuredClone(det(id))],
@@ -30,7 +30,7 @@ const table = [
   }],
 ];
 window.borPreview = {
-  taken: S.now,
+  taken: S.now, map: snap.map,
   live: f => { ping = f; },
   api: async (method, path, body) => {
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) return fn(...x.slice(1), body); }

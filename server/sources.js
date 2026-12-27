@@ -27,15 +27,47 @@ export function parseCommunity(data, at) {
   for (const x of sorted) {
     const l = x.location;
     if (Number(l.indoor)) continue;
-    const p = places.get(l.id) ?? places.set(l.id, { id: l.id, lat: +l.latitude, lng: +l.longitude, ts: 0, v: {} }).get(l.id);
-    for (const s of x.sensordatavalues) { const k = KEY[s.value_type], n = parseFloat(s.value); if (k && Number.isFinite(n)) p.v[k] = Math.round(n * 10) / 10; }
+    const p = places.get(l.id) ?? places.set(l.id, { id: l.id, lat: +l.latitude, lng: +l.longitude, ts: 0, v: {}, from: {} }).get(l.id);
+    for (const s of x.sensordatavalues) { const k = KEY[s.value_type], n = parseFloat(s.value); if (k && Number.isFinite(n)) { p.v[k] = Math.round(n * 10) / 10; p.from[k] = `${x.sensor.sensor_type.name.toLowerCase()}_sensor_${x.sensor.id}`; } }
     p.ts = Math.max(p.ts, Date.parse(x.timestamp.replace(' ', 'T') + 'Z'));
   }
   const list = [...places.values()], mid = median(list.map(p => p.v.temperature).filter(v => v !== undefined));
   const climate = list.filter(p => Math.abs(p.v.temperature - mid) <= 5).map(p => ({ ...p, type: 'climate', v: { temperature: p.v.temperature, ...(p.v.humidity > 5 && p.v.humidity <= 100 && { humidity: p.v.humidity }) } }));
   const air = list.filter(p => p.v.pm25 >= 0 && p.v.pm25 < 500).map(p => ({ ...p, type: 'air', v: { pm25: p.v.pm25, ...(p.v.noise > 20 && { noise: p.v.noise }) } }));
   return [...near(at, climate, RADIUS.community, MAX.climate), ...near(at, air, RADIUS.community, MAX.air)]
-    .map(p => ({ key: `sc:${p.id}:${p.type}`, type: p.type, lat: p.lat, lng: p.lng, source: 'Sensor.Community', offline_h: 3, points: [{ ts: p.ts, ...p.v }] }));
+    .map(p => ({ key: `sc:${p.id}:${p.type}`, type: p.type, lat: p.lat, lng: p.lng, source: 'Sensor.Community', offline_h: 3, file: p.from[p.type === 'air' ? 'pm25' : 'temperature'], points: [{ ts: p.ts, ...p.v }] }));
+}
+
+/** Dagbestand uit het archief, teruggebracht tot gemiddelden per 10 minuten. */
+export function parseArchive(csv, type) {
+  const [head, ...rows] = csv.trim().split('\n').map(l => l.trim().split(';')), cols = (type === 'air' ? [['P2', 'pm25', 0, 500]] : [['temperature', 'temperature', -30, 50], ['humidity', 'humidity', 5, 100]]).map(([c, ...r]) => [head.indexOf(c), ...r]).filter(c => c[0] >= 0);
+  const at = head.indexOf('timestamp'), sums = new Map();
+  for (const r of rows) {
+    const ts = Math.floor(Date.parse(r[at] + 'Z') / 600e3) * 600e3; if (!ts) continue;
+    for (const [i, m, lo, hi] of cols) { const v = parseFloat(r[i]); if (v >= lo && v <= hi) { const k = m + ts, s = sums.get(k) ?? sums.set(k, { m, ts, n: 0, sum: 0 }).get(k); s.n++; s.sum += v; } }
+  }
+  return [...sums.values()].map(s => ({ ts: s.ts, metric: s.m, value: Math.round(s.sum / s.n * 10) / 10 }));
+}
+const dayOf = ts => new Date(ts).toISOString().slice(0, 10);
+/** Vult de historie van Sensor.Community aan: bij de start een week, daarna elke dag de vorige dag. */
+async function history(org, items) {
+  const last = dayOf(Date.now() - 34 * H), jobs = []; // het archief van gisteren staat pas in de loop van de ochtend klaar
+  for (const i of items) {
+    const d = i.file && get('SELECT id, config FROM devices WHERE org = ? AND source = ?', org, i.key), done = d && JSON.parse(d.config).archive;
+    if (!d || done >= last) continue;
+    for (let t = Date.parse(last); t > Date.parse(last) - 7 * 24 * H && !(done >= dayOf(t)); t -= 24 * H) jobs.push({ d, i, day: dayOf(t) });
+  }
+  const failed = new Set();
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let j; (j = jobs.pop());) try {
+      const r = await fetch(`https://archive.sensor.community/${j.day}/${j.day}_${j.i.file}.csv`, { signal: AbortSignal.timeout(20e3), headers: { 'user-agent': 'bor-iot/0.1' } });
+      if (r.status === 404) continue; // die dag niets gemeten
+      if (!r.ok) throw new Error(r.status);
+      const pts = parseArchive(await r.text(), j.i.type);
+      tx(() => { for (const p of pts) run('INSERT OR IGNORE INTO readings SELECT id, ?, ?, ? FROM devices WHERE id = ?', p.metric, p.ts, p.value, j.d.id); });
+    } catch { failed.add(j.d.id); }
+  }));
+  for (const i of items) { const d = i.file && get('SELECT id FROM devices WHERE org = ? AND source = ?', org, i.key); if (d && !failed.has(d.id)) run("UPDATE devices SET config = json_set(config, '$.archive', ?) WHERE id = ?", last, d.id); }
 }
 
 async function street(p) {
@@ -75,11 +107,13 @@ async function rijkswaterstaat(at, since) {
   return out;
 }
 
-const busy = new Set();
-export async function sync(orgId) {
-  if (busy.has(orgId)) return;
-  busy.add(orgId);
-  try {
+const busy = new Map();
+/** Haalt nieuwe metingen op; loopt het al, dan wacht je op die ronde. */
+export function sync(orgId) {
+  if (!busy.has(orgId)) busy.set(orgId, load(orgId).finally(() => busy.delete(orgId)));
+  return busy.get(orgId);
+}
+async function load(orgId) {
     const org = get('SELECT * FROM orgs WHERE id = ? AND public_on = 1', orgId);
     if (!org) return;
     const at = { lat: org.lat, lng: org.lng }, seen = key => get('SELECT last_seen FROM devices WHERE org = ? AND source = ?', orgId, key)?.last_seen;
@@ -94,7 +128,8 @@ export async function sync(orgId) {
     if (!get('SELECT 1 FROM orgs WHERE id = ? AND public_on = 1', orgId)) return; // intussen uitgezet
     for (const i of items) store(orgId, i, names.get(i.key));
     changed(orgId);
-  } finally { busy.delete(orgId); }
+    await history(orgId, items);
+    changed(orgId);
 }
 
 function store(org, i, name) {

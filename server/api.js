@@ -108,10 +108,11 @@ export const routes = [
   }],
   ['GET', '/api/trend', 'kijker', ({ user, query }) => {
     // Hele uren, en het lopende tijdvak telt nog niet mee: dan heeft pas een deel van de apparaten gemeten.
-    const type = typeOf(query.get('type')), [span, s] = range(query), step = Math.max(s, 3600e3);
+    const type = typeOf(query.get('type')), [span, s] = range(query), step = Math.max(s, 3600e3), metric = query.get('metric') ?? TYPES[type].primary;
+    need(TYPES[type].metrics.includes(metric), 'Onbekende meetwaarde');
     return all(`SELECT r.ts / CAST(? AS INTEGER) * CAST(? AS INTEGER) ts, AVG(r.value) value FROM readings r JOIN devices d ON d.id = r.device
       WHERE d.org = ? AND d.type = ? AND r.metric = ? AND r.ts > ? AND r.ts < ? GROUP BY 1 ORDER BY 1`,
-      step, step, user.org, type, TYPES[type].primary, Date.now() - span, Math.floor(Date.now() / step) * step);
+      step, step, user.org, type, metric, Date.now() - span, Math.floor(Date.now() / step) * step);
   }],
 
   ['POST', '/api/devices', 'medewerker', ({ user, body }) => {
@@ -267,4 +268,4 @@ export const routes = [
   }],
 ];
 const bearer = req => /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
-export const DEFAULT_TILES = 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png';
+export const DEFAULT_TILES = 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png';

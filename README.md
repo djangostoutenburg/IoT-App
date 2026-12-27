@@ -11,6 +11,7 @@ npm run demo      # echte openbare metingen rond Utrecht, http://localhost:3000
 npm run demo:sim  # gesimuleerde stad met prullenbakken en bomen
 npm start         # leeg, maak zelf een account
 npm test
+npm run preview:map # kaartdelen voor het voorbeeld, na de eerste keer preview (vraagt Python met Pillow)
 npm run preview   # klikbaar voorbeeld zonder server, met een momentopname van echte metingen
 ```
 
@@ -44,13 +45,13 @@ Een beheerder zet ze aan bij Instellingen. Elke 5 minuten haalt de server echte 
 
 | Bron | Metingen | Historie bij de start |
 |---|---|---|
-| Sensor.Community | temperatuur, vocht, fijnstof, geluid | geen, bouwt vanzelf op |
+| Sensor.Community | temperatuur, vocht, fijnstof, geluid | 7 dagen, tot en met gisteren |
 | Luchtmeetnet | fijnstof per uur | 7 dagen |
 | Rijkswaterstaat | waterstand in cm NAP | 7 dagen |
 
 Straatnamen komen van PDOK. Temperaturen die meer dan 5 graden van de mediaan afwijken en sensoren binnenshuis doen niet mee. Voor openbare waterstanden gelden geen meldingsgrenzen, omdat NAP-standen per plek verschillen. De lijst met vaste meetpunten ververs je met `npm run stations`. Controleer de licenties van de bronnen voor commercieel gebruik.
 
-De server moet daarvoor bij `data.sensor.community`, `api.luchtmeetnet.nl`, `ddapi20-waterwebservices.rijkswaterstaat.nl` en `api.pdok.nl` kunnen.
+De server moet daarvoor bij `data.sensor.community`, `archive.sensor.community`, `api.luchtmeetnet.nl`, `ddapi20-waterwebservices.rijkswaterstaat.nl` en `api.pdok.nl` kunnen.
 
 ## In productie
 

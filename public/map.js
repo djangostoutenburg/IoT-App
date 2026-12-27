@@ -1,39 +1,38 @@
-import { icon, html, share, $ } from './ui.js';
+import { icon, html, put } from './ui.js';
 import { fmt, TYPES } from './shared/types.js';
 const L = window.L;
 
-export function makeMap(el, state, opts = {}) {
-  const map = L.map(el, { zoomControl: false, zoomSnap: 0.25, attributionControl: true, ...opts });
-  map.attributionControl.setPrefix(false);
-  L.control.zoom({ position: 'bottomright', zoomInTitle: 'Inzoomen', zoomOutTitle: 'Uitzoomen' }).addTo(map);
+const PRE = window.borPreview;
+const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';
+
+/** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */
+export function makeMap(el, state, { all } = {}) {
+  const map = L.map(el, { zoomControl: false, maxZoom: 18 }), pdok = state.tiles.includes('pdok.nl');
+  // Leaflet geeft de kaart focus bij het indrukken; zonder dit verspringt het scherm en mist de klik.
+  el.focus = () => HTMLElement.prototype.focus.call(el, { preventScroll: true });
+  map.attributionControl.setPrefix(false).addAttribution(pdok ? 'Kaart: PDOK, Kadaster (CC BY 4.0)' : '© OpenStreetMap contributors');
+  L.control.zoom({ position: 'topleft', zoomInTitle: 'Inzoomen', zoomOutTitle: 'Uitzoomen' }).addTo(map);
   map.setView([state.org.lat, state.org.lng], 14);
-  if (state.org.demo || window.borPreview) cityLayer(map);
-  else L.tileLayer(state.tiles, { maxZoom: 19, attribution: state.tiles.includes('pdok.nl') ? 'Kaart: PDOK, Kadaster (CC BY 4.0)' : '© OpenStreetMap contributors' }).addTo(map);
+  const base = PRE ? packed(map) : L.tileLayer(state.tiles, { maxZoom: 19 }).addTo(map), bar = L.control({ position: 'topright' });
+  bar.onAdd = () => {
+    const box = L.DomUtil.create('div', 'leaflet-bar'); L.DomEvent.disableClickPropagation(box);
+    const btn = (ic, label, f) => { const b = L.DomUtil.create('button', 'mapbtn', box); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); put(b, icon(ic, 19)); b.onclick = () => f(b); };
+    if (all) btn('target', 'Alle plekken in beeld', () => fit(map, all()));
+    if (pdok && !PRE) { let photo; btn('map', 'Luchtfoto aan of uit', b => { if (photo) { photo.remove(); photo = null; base.addTo(map); } else { photo = L.tileLayer(PHOTO, { maxZoom: 19 }).addTo(map); base.remove(); } b.setAttribute('aria-pressed', !!photo); }); }
+    return box;
+  };
+  if (all || !PRE && pdok) bar.addTo(map);
   const ro = new ResizeObserver(() => map.invalidateSize()); ro.observe(el);
   map.on('unload', () => ro.disconnect());
   return map;
 }
 
-let city;
-/** Ingebouwde kaart van de demostad, getekend in de kleuren van de app. */
-async function cityLayer(map) {
-  city ??= fetch('data/utrecht.json').then(r => r.json());
-  const c = await city.catch(() => null);
-  if (!c || !map.getContainer().isConnected) return;
-  const flip = a => typeof a[0] === 'number' ? [a[1], a[0]] : a.map(flip);
-  map.createPane('city').style.zIndex = 250; // onder routes en markeringen
-  const r = L.svg({ padding: 0.6, pane: 'city' }), o = className => ({ renderer: r, pane: 'city', className, interactive: false, smoothFactor: 0.6 });
-  L.polygon(flip(c.park), o('m-park')).addTo(map);
-  L.polygon(flip(c.water), o('m-water')).addTo(map);
-  L.polyline(flip(c.rail), o('m-rail')).addTo(map);
-  L.polyline(flip(c.minor), o('m-minor')).addTo(map);
-  L.polyline(flip(c.major), o('m-major')).addTo(map);
-  map.attributionControl.addAttribution('© OpenStreetMap contributors, Overture Maps');
-  // Niet verder uitzoomen dan de getekende kaart: anders zie je de randen.
-  const box = L.latLngBounds([c.bbox[1], c.bbox[0]], [c.bbox[3], c.bbox[2]]);
-  map.setMaxBounds(box).setMinZoom(map.getBoundsZoom(box, true));
-  const w = () => map.getContainer().style.setProperty('--road', 2 ** (map.getZoom() - 14.5));
-  map.on('zoomend', w); w();
+/** Het losse voorbeeld mag geen kaartserver aanroepen en heeft de kaartdelen bij zich, als vakken van 4x4. */
+function packed(map) {
+  const have = new Set(PRE.map.tiles), Part = L.TileLayer.extend({ _isValidTile(c) { return L.TileLayer.prototype._isValidTile.call(this, c) && have.has(`${this._getZoomForUrl()}-${c.x}-${c.y}`); } });
+  // Buiten de sensoren is er geen detailkaart; daar blijft de laag eronder vergroot zichtbaar.
+  for (const z of [13, 15, 16, 17]) new Part('map/{z}-{x}-{y}.webp', { tileSize: 1024, zoomOffset: 0, maxNativeZoom: z, minZoom: { 13: 11, 15: 14 }[z] ?? z, maxZoom: 18, zIndex: z }).addTo(map);
+  map.setMaxBounds(PRE.map.bounds).setMinZoom(11);
 }
 
 const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 };
@@ -43,8 +42,7 @@ export function markers(map, onClick) {
     const ids = new Set(list.map(d => d.id));
     for (const [id, m] of have) if (!ids.has(id)) { m.remove(); have.delete(id); }
     for (const d of list) {
-      const content = String(html`<span class="pin ${d.status}" data-pin="${d.id}">${icon(d.type, 16)}${showValue
-        ? html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>` : html`<span class="bar"><i style="height:${share(d.type, d.value) * 100}%"></i></span>`}</span>`);
+      const content = String(html`<span class="pin ${d.status}" data-pin="${d.id}"><svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 1C8 1 1 8 1 17c0 11 16 26 16 26s16-15 16-26C33 8 26 1 17 1z"/><circle cx="17" cy="17" r="11"/></svg>${icon(d.type, 16)}${showValue && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
       let m = have.get(d.id);
       if (!m) {
         m = L.marker([d.lat, d.lng], { icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0] }) }).addTo(map).on('click', () => onClick(d.id));
@@ -62,12 +60,12 @@ export function markers(map, onClick) {
 
 export function fit(map, pts, pad = 26) {
   map.invalidateSize({ pan: false });
-  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { padding: [pad, pad], maxZoom: 16, animate: false });
+  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { padding: [pad, pad], maxZoom: 15, animate: false });
 }
 export function drawRoute(map, depot, stops, onClick) {
   const g = L.layerGroup().addTo(map), line = [depot, ...stops, depot].map(p => [p.lat, p.lng]);
   L.polyline(line, { className: 'm-route', interactive: false }).addTo(g);
-  L.marker([depot.lat, depot.lng], { icon: L.divIcon({ className: 'pinwrap', html: '<span class="pin depot"><b>Start</b></span>', iconSize: [0, 0] }) }).addTo(g);
+  L.marker([depot.lat, depot.lng], { icon: L.divIcon({ className: 'pinwrap', html: '<span class="depot">Start</span>', iconSize: [0, 0] }) }).addTo(g);
   stops.forEach((s, i) => L.marker([s.lat, s.lng], { title: s.name, icon: L.divIcon({ className: 'pinwrap', html: `<span class="stop ${s.status}">${i + 1}</span>`, iconSize: [0, 0] }) })
     .on('click', () => onClick(s.id)).addTo(g));
   return g;

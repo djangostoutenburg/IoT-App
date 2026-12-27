@@ -43,7 +43,7 @@ const sim = new Map();
 export async function startDemo(simulate) {
   if (!simulate) {
     if (get('SELECT 1 FROM orgs WHERE demo = 2')) return;
-    const org = createOrg('Utrecht, openbare metingen', { plan: 'team', demo: 2 });
+    const org = createOrg('Utrecht', { plan: 'team', demo: 2 });
     run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', org, 'open@demo.invalid', 'Demo-beheerder', await hashPassword(newToken('')), 'beheerder');
     return run('UPDATE orgs SET public_on = 1 WHERE id = ?', org);
   }
