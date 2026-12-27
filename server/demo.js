@@ -72,7 +72,11 @@ async function create() {
         const m = step(type, s, 1, t);
         if (t > until - H) { run('UPDATE devices SET last_seen = ? WHERE id = ?', t, id); prev = { m, t }; break; }
         for (const [k, v] of Object.entries(m)) run(put, id, k, Math.round(t), v);
-        if (type === 'bin' && prev && prev.m.fill - m.fill > 40) run('INSERT INTO visits(device,by,ts) VALUES(?,?,?)', id, 'Buitendienst', Math.round(t));
+        if (type === 'bin' && prev && prev.m.fill - m.fill > 40) {
+          run('INSERT INTO visits(device,by,ts) VALUES(?,?,?)', id, 'Buitendienst', Math.round(t));
+          run('INSERT INTO alerts(org,device,metric,severity,value,opened,closed,ack_by,ack_at) VALUES(?,?,?,?,?,?,?,?,?)', org, id, 'fill',
+            prev.m.fill >= 85 ? 'crit' : 'warn', prev.m.fill, Math.round(t - (3 + rnd() * 6) * H), Math.round(t), 'Buitendienst', Math.round(t - 2 * H));
+        }
         prev = { m, t };
       }
       queue.push([id, prev.m, until]);

@@ -202,7 +202,7 @@ export const routes = [
     need(!limited('hook:' + user.org, 5, 60e3), 'Wacht even voor je opnieuw test', 429);
     const o = get('SELECT name, webhook_url FROM orgs WHERE id = ?', user.org);
     need(o.webhook_url, 'Sla eerst een webhook op');
-    need(await postWebhook(o.webhook_url, { text: `Testbericht van Peilpunt voor ${o.name}` }), 'De webhook gaf geen goed antwoord', 502);
+    need(await postWebhook(o.webhook_url, { text: `Testbericht van BOR-IoT voor ${o.name}` }), 'De webhook gaf geen goed antwoord', 502);
     return { ok: true };
   }],
   ['POST', '/api/org/token', 'beheerder', ({ user }) => {
@@ -229,7 +229,7 @@ export const routes = [
     const type = typeOf(query.get('type')), [span] = range(query);
     const rows = all(`SELECT d.name, r.metric, r.ts, r.value FROM devices d JOIN readings r ON r.device = d.id
       WHERE d.org = ? AND d.type = ? AND r.ts > ? ORDER BY d.name, r.metric, r.ts LIMIT 500000`, user.org, type, Date.now() - span);
-    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="peilpunt-${type}.csv"` });
+    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="bor-iot-${type}.csv"` });
     res.end('\ufeffnaam;meetwaarde;eenheid;tijd (UTC);waarde\r\n' + rows.map(r =>
       [r.name, METRICS[r.metric].label, METRICS[r.metric].unit, new Date(r.ts).toISOString(), String(r.value).replace('.', ',')].map(csv).join(';')).join('\r\n'));
   }],

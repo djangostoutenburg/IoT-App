@@ -6,6 +6,13 @@ const part = v => v == null || v === false ? '' : Array.isArray(v) ? v.map(part)
 /** Sjabloon dat alle ingevoegde waarden ontsnapt, behalve andere html`…`-stukken. */
 export const html = (s, ...v) => new Html(s.reduce((o, t, i) => o + part(v[i - 1]) + t));
 export const put = (el, h) => { el.innerHTML = part(h); return el; };
+/** Vernieuwt alleen bij verschil en houdt de toetsenbordfocus en schuifstand vast. */
+export function renew(el, h) {
+  const s = part(h); if (el.shown === s) return;
+  const f = el.contains(document.activeElement) && document.activeElement.dataset, x = el.scrollLeft;
+  el.innerHTML = el.shown = s; el.scrollLeft = x;
+  if (f?.act) [...el.querySelectorAll('[data-act]')].find(e => e.dataset.act === f.act && e.dataset.id === f.id && e.dataset.v === f.v)?.focus({ preventScroll: true });
+}
 export const $ = (s, el = document) => el.querySelector(s);
 
 const P = {
@@ -20,6 +27,7 @@ const P = {
   route: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.700-4.700"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
 };
 export const icon = (n, size = 20) => new Html(`<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`);
@@ -57,7 +65,7 @@ export function toast(msg) {
 /** Lijngrafiek met één as, aanwijslijn en uitleesvak. limits: [{value, label}] */
 export function lineChart(el, points, { metric, height = 180, limits = [], span: long = false }) {
   if (points.length < 2) return put(el, html`<p class="empty">Nog te weinig metingen voor een grafiek.</p>`);
-  const W = Math.max(220, el.clientWidth), H = height, L = 38, R = 14, T = 12, B = 24, m = METRICS[metric];
+  const W = Math.max(130, el.clientWidth), H = height, L = 38, R = 14, T = 12, B = 24, m = METRICS[metric];
   let lo = Math.min(...points.map(p => p.value)), hi = Math.max(...points.map(p => p.value));
   const near = limits.filter(l => l.value <= hi + (hi - lo + 1) && l.value >= lo - (hi - lo + 1));
   for (const l of near) { lo = Math.min(lo, l.value); hi = Math.max(hi, l.value); }
@@ -67,7 +75,7 @@ export function lineChart(el, points, { metric, height = 180, limits = [], span:
   const x = t => L + (t - t0) / (t1 - t0) * (W - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.ts).toFixed(1)} ${y(p.value).toFixed(1)}`).join('');
   const ticks = []; for (let v = lo; v <= hi + step / 2; v += step) ticks.push(v);
-  const n = W > 420 ? 4 : 2, times = Array.from({ length: n + 1 }, (_, i) => t0 + (t1 - t0) * i / n);
+  const n = W > 420 ? 4 : W > 190 ? 2 : 1, times = Array.from({ length: n + 1 }, (_, i) => t0 + (t1 - t0) * i / n);
   const tl = t => new Date(t).toLocaleString('nl-NL', long ? { day: 'numeric', month: 'short' } : { hour: '2-digit', minute: '2-digit' });
   const end = points.at(-1);
   el.innerHTML = `<svg width="${W}" height="${H}" class="chart" role="img" aria-label="${esc(m.label)}, laatste waarde ${esc(fmt(metric, end.value))}">

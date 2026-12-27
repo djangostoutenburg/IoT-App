@@ -43,7 +43,7 @@ const table = [
     S.devices.filter(d => d.type === r.type).forEach(check); ping(); return ok;
   }],
 ];
-window.peilPreview = {
+window.borPreview = {
   live: f => { ping = f; },
   api: async (method, path, body) => {
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) return fn(...x.slice(1), body); }

@@ -1,8 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const path = process.env.DB_PATH || 'data/peilpunt.db';
+// De app heette eerst Peilpunt; een bestaande database blijft gewoon in gebruik.
+const path = process.env.DB_PATH || (existsSync('data/peilpunt.db') ? 'data/peilpunt.db' : 'data/bor-iot.db');
 if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
 const db = new DatabaseSync(path);
 db.exec(`

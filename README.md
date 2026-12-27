@@ -1,4 +1,4 @@
-# Peilpunt
+# BOR-IoT
 
 Sensorplatform voor de buitenruimte: prullenbakken met vulgraadsensor, bodemvocht en irrigatie bij bomen, temperatuur, luchtkwaliteit, waterpeil en energie.
 
@@ -43,7 +43,7 @@ Zet er een proxy met HTTPS voor (bijvoorbeeld Caddy) en draai één serverproces
 
 | Variabele | Betekenis |
 |---|---|
-| `PORT`, `DB_PATH` | poort (3000) en databasebestand (`data/peilpunt.db`) |
+| `PORT`, `DB_PATH` | poort (3000) en databasebestand (`data/bor-iot.db`) |
 | `COOKIE_SECURE=1` | inlogcookie alleen via HTTPS, altijd aanzetten in productie |
 | `TRUST_PROXY=1` | bezoekersadres uit `X-Forwarded-For`, alleen achter je eigen proxy |
 | `OPEN_REGISTRATION=0` | niemand kan zelf een account maken |

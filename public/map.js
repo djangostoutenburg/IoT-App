@@ -41,7 +41,7 @@ export function markers(map, onClick) {
     const ids = new Set(list.map(d => d.id));
     for (const [id, m] of have) if (!ids.has(id)) { m.remove(); have.delete(id); }
     for (const d of list) {
-      const content = String(html`<span class="pin ${d.status}">${icon(d.type, 16)}${showValue
+      const content = String(html`<span class="pin ${d.status}" data-pin="${d.id}">${icon(d.type, 16)}${showValue
         ? html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>` : html`<span class="bar"><i style="height:${share(d.type, d.value) * 100}%"></i></span>`}</span>`);
       let m = have.get(d.id);
       if (!m) {
@@ -58,7 +58,8 @@ export function markers(map, onClick) {
   };
 }
 
-export function fit(map, pts, pad = 50) {
+export function fit(map, pts, pad = 26) {
+  map.invalidateSize({ pan: false });
   if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { padding: [pad, pad], maxZoom: 16, animate: false });
 }
 export function drawRoute(map, depot, stops, onClick) {

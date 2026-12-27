@@ -1,6 +1,6 @@
 import { TYPES, METRICS, PLANS, ROLES, fmt } from './shared/types.js';
 import { planRoute } from './shared/route.js';
-import { html, put, $, icon, badge, mini, gauge, ago, until, when, nl, toast, lineChart, STATUS } from './ui.js';
+import { html, put, renew, $, icon, badge, mini, gauge, ago, until, when, nl, toast, lineChart, STATUS } from './ui.js';
 import { makeMap, markers, fit, drawRoute, pickPoint } from './map.js';
 
 async function http(method, path, body) {
@@ -10,7 +10,7 @@ async function http(method, path, body) {
   if (!r.ok) throw new Error(data.error);
   return data;
 }
-const PRE = window.peilPreview;                       // alleen gezet in de losse voorbeeldversie
+const PRE = window.borPreview;                       // alleen gezet in de losse voorbeeldversie
 const api = PRE ? PRE.api : http;
 let S = null, view = null, map = null, openId = null, source = null, stateSeq = 0;
 
@@ -53,7 +53,7 @@ const VIEWS = { overzicht, apparaten, rondes, meldingen, instellingen };
 function shell() {
   put($('#app'), html`<div class="shell">
     <nav class="nav" aria-label="Hoofdmenu">
-      <a class="logo" href="#overzicht"><span class="mark"><i></i><i></i><i></i></span>Peilpunt</a>
+      <a class="logo" href="#overzicht"><span class="mark"><i></i><i></i><i></i></span><span>BOR-IoT<small>Beheer openbare ruimte</small></span></a>
       ${NAV.map(([id, label, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic)}<span>${label}</span><em></em></a>`)}
       <div class="who"><b>${S.org.name}</b><span>${S.me.name}</span><button data-act="logout">Uitloggen</button></div>
     </nav>
@@ -79,26 +79,46 @@ addEventListener('hashchange', go);
 /* ---------- overzicht ---------- */
 let filter = null;
 function overzicht(el) {
-  put(el, html`<section class="stage"><div id="map"></div><div class="chips" id="chips"></div></section>
-    <aside class="side" id="side"></aside><section class="trends" id="trends"></section>`);
+  put(el, html`<header class="top"><div id="lead"></div>
+      <label class="find">${icon('search')}<input id="find" type="search" list="names" placeholder="Zoek een plek" aria-label="Zoek een plek"><datalist id="names"></datalist></label>
+      ${can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Apparaat</button>`}</header>
+    <div class="tiles" id="tiles"></div>
+    <section class="stage panel"><div id="map"></div></section>
+    <aside class="side panel" id="side"></aside><section class="trends" id="trends"></section>`);
   map = makeMap($('#map'), S);
   const draw = markers(map, openDevice);
   const shown = () => S.devices.filter(d => !filter || d.type === filter);
+  const asks = d => d.status !== 'ok' && d.status !== 'new';
+  const tile = (type, list) => {
+    const n = list.filter(asks).length, vals = list.map(d => d.value).filter(v => v !== undefined), key = type && TYPES[type].primary;
+    const parts = ['crit', 'warn', 'offline', 'new', 'ok'].map(s => [s, list.filter(d => d.status === s).length]).filter(p => p[1]);
+    return html`<button data-act="filter" data-v="${type ?? ''}" aria-pressed="${filter === type}"><span class="cap">${type && icon(type, 18)}${type ? TYPES[type].plural : 'Alles'}</span>
+      <strong>${type ? (vals.length ? fmt(key, Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)) : '–') : list.length}</strong>
+      <small>${type ? `gemiddeld van ${list.length}` : 'apparaten'}</small>
+      <span class="split" aria-hidden="true">${parts.map(([s, c]) => html`<i class="${s}" style="flex-grow:${c}"></i>`)}</span><small class="n">${n ? `${n} ${n === 1 ? 'vraagt' : 'vragen'} aandacht` : 'in orde'}</small></button>`;
+  };
   function update() {
     const types = Object.keys(TYPES).filter(t => S.devices.some(d => d.type === t));
-    put($('#chips'), types.length > 1 && [html`<button data-act="filter" data-v="" aria-pressed="${!filter}">Alles</button>`,
-      types.map(t => html`<button data-act="filter" data-v="${t}" aria-pressed="${filter === t}">${icon(t, 16)}${TYPES[t].plural}</button>`)]);
+    renew($('#tiles'), types.length > 0 && [tile(null, S.devices), types.map(t => tile(t, S.devices.filter(d => d.type === t)))]);
+    renew($('#names'), S.devices.map(d => html`<option value="${d.name}">${TYPES[d.type].label}</option>`));
     draw(shown(), !!filter);
-    const list = shown(), bad = list.filter(d => d.status !== 'ok' && d.status !== 'new').sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.eta ?? 9e15) - (b.eta ?? 9e15));
-    const soon = list.filter(d => d.eta && d.eta < Date.now() + 864e5 && d.status !== 'crit' && !bad.includes(d)).sort((a, b) => a.eta - b.eta);
+    const list = shown(), bad = list.filter(asks).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.eta ?? 9e15) - (b.eta ?? 9e15));
+    const soon = list.filter(d => d.eta && d.eta < Date.now() + 864e5 && !asks(d)).sort((a, b) => a.eta - b.eta);
     const online = list.filter(d => !d.silent && d.status !== 'new').length;
-    if (!S.devices.length) return put($('#side'), html`<h1>Koppel je eerste apparaat</h1><p>Kies wat je wilt meten, prik de plek op de kaart en je krijgt een sleutel voor de sensor.</p>
+    renew($('#lead'), S.devices.length ? html`<h1>${bad.length ? `${bad.length} ${bad.length === 1 ? 'plek vraagt' : 'plekken vragen'} aandacht` : 'Alles is in orde'}</h1>
+      <p>${online} van ${list.length} apparaten geven signaal${S.org.demo && '. Demo met gesimuleerde gegevens'}</p>` : html`<h1>Welkom, ${S.me.name}</h1><p>Er is nog niets gekoppeld</p>`);
+    if (!S.devices.length) return renew($('#side'), html`<h2>Koppel je eerste apparaat</h2><p>Kies wat je wilt meten, prik de plek op de kaart en je krijgt een sleutel voor de sensor.</p>
       ${can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Apparaat toevoegen</button>`}`);
-    put($('#side'), html`<h1>${bad.length ? `${bad.length} ${bad.length === 1 ? 'plek vraagt' : 'plekken vragen'} aandacht` : 'Alles is in orde'}</h1>
-      <p>${online} van ${list.length} apparaten geven signaal</p>${S.org.demo && html`<p class="note">Demo met gesimuleerde gegevens</p>`}
-      <ul class="rows">${bad.map(row)}</ul>
+    renew($('#side'), html`<h2>Nu oppakken</h2>${bad.length ? html`<ul class="rows">${bad.map(row)}</ul>` : html`<p class="empty">Niets, alle waarden zijn goed.</p>`}
       ${soon.length > 0 && html`<h2>Komende 24 uur</h2><ul class="rows">${soon.map(row)}</ul>`}`);
   }
+  // Wijs je in de lijst een plek aan, dan licht die op de kaart op.
+  const point = e => { const id = e.target.closest?.('[data-id]')?.dataset.id; document.querySelectorAll('[data-pin]').forEach(p => p.classList.toggle('hot', p.dataset.pin === id)); };
+  for (const ev of ['mouseover', 'mouseleave', 'focusin']) $('#side').addEventListener(ev, point);
+  $('#find').onchange = e => {
+    const v = e.target.value.trim().toLowerCase(), d = v && (S.devices.find(x => x.name.toLowerCase() === v) ?? S.devices.find(x => x.name.toLowerCase().includes(v)));
+    if (d) { moved = true; map.setView([d.lat, d.lng], 16); openDevice(d.id); e.target.value = ''; } else if (v) toast('Geen plek met die naam');
+  };
   const row = d => {
     const a = S.alerts.filter(x => x.device === d.id).sort((x, y) => (y.severity === 'crit') - (x.severity === 'crit'))[0];
     return html`<li><button data-act="open" data-id="${d.id}">${mini(d)}<span><b>${d.name}</b><small>${a ? alertText(a) : fmt(TYPES[d.type].primary, d.value)}${d.status !== 'crit' && d.status !== 'offline' && etaText(d) ? ', ' + etaText(d) : ''}${d.silent && a?.metric !== 'offline' && ', geen signaal'}${a?.ack_by && ', opgepakt'}</small></span>${d.status === 'ok' ? '' : badge(d.status)}</button></li>`;
@@ -107,10 +127,14 @@ function overzicht(el) {
     const box = $('#trends'), types = filter ? [filter] : ['bin', 'tree', 'climate', 'water', 'air', 'energy'].filter(t => S.devices.some(d => d.type === t && d.last_seen)).slice(0, 3);
     const data = await Promise.all(types.map(t => api('GET', `/trend?type=${t}&range=24h`))).catch(() => []);
     if (!box.isConnected || !data.length) return;
-    put(box, types.map(t => html`<figure><figcaption>${METRICS[TYPES[t].primary].label}${t !== 'climate' && ' ' + TYPES[t].plural.toLowerCase()}<small>gemiddeld in ${METRICS[TYPES[t].primary].unit}, 24 uur</small></figcaption><div class="plot"></div></figure>`));
-    box.querySelectorAll('.plot').forEach((p, i) => lineChart(p, data[i], { metric: TYPES[types[i]].primary, height: 120 }));
+    put(box, types.map(t => html`<figure class="panel"><figcaption>${METRICS[TYPES[t].primary].label}${t !== 'climate' && ' ' + TYPES[t].plural.toLowerCase()}<small>gemiddeld in ${METRICS[TYPES[t].primary].unit}, 24 uur</small></figcaption><div class="plot"></div></figure>`));
+    box.querySelectorAll('.plot').forEach((p, i) => lineChart(p, data[i], { metric: TYPES[types[i]].primary, height: 130 }));
   }
-  update(); fit(map, S.devices); trends();
+  const all = () => fit(map, S.devices);
+  let moved = false;
+  $('#map').addEventListener('pointerdown', () => { moved = true; }); $('#map').addEventListener('wheel', () => { moved = true; });
+  update(); all();
+  trends().then(() => { if (!moved && !openId && $('#tiles')) all(); }); // de grafieken maken de kaart iets lager
   const every = setInterval(() => $('#trends') ? trends() : clearInterval(every), 5 * 60e3);
   return { update, refilter() { update(); trends(); }, resize: trends };
 }
@@ -123,13 +147,13 @@ function apparaten(el) {
     <div class="tools"><input id="q" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${q.text}">
       <select id="qt" aria-label="Type"><option value="">Alle types</option>${Object.entries(TYPES).map(([k, t]) => html`<option value="${k}" ${q.type === k && 'selected'}>${t.plural}</option>`)}</select>
       <select id="qs" aria-label="Status"><option value="">Elke status</option>${Object.entries(STATUS).map(([k, t]) => html`<option value="${k}" ${q.status === k && 'selected'}>${t}</option>`)}</select></div>
-    <table class="devices"><thead><tr><th>Naam</th><th class="wide">Type</th><th>Stand</th><th>Status</th><th class="wide num">Batterij</th><th class="wide">Laatste meting</th></tr></thead><tbody id="tb"></tbody></table>`);
+    <div class="panel"><table class="devices"><thead><tr><th>Naam</th><th class="wide">Type</th><th>Stand</th><th>Status</th><th class="xwide">Verwachting</th><th class="wide num">Batterij</th><th class="wide">Laatste meting</th></tr></thead><tbody id="tb"></tbody></table></div>`);
   const update = () => {
     const list = S.devices.filter(d => (!q.type || d.type === q.type) && (!q.status || d.status === q.status) && d.name.toLowerCase().includes(q.text.toLowerCase()))
       .sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name, 'nl'));
     put($('#tb'), list.length ? list.map(d => html`<tr><td><button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span>${d.name}</span></button></td><td class="wide">${TYPES[d.type].label}</td>
-      <td><span class="stand">${mini(d)}${fmt(TYPES[d.type].primary, d.value)}</span></td><td>${badge(d.status)}</td><td class="wide num">${fmt('battery', d.last.battery)}</td><td class="wide">${ago(d.last_seen)}</td></tr>`)
-      : html`<tr><td colspan="6" class="empty">${S.devices.length ? 'Geen apparaten met deze filters.' : 'Nog geen apparaten gekoppeld.'}</td></tr>`);
+      <td><span class="stand">${mini(d)}${fmt(TYPES[d.type].primary, d.value)}</span></td><td>${badge(d.status)}</td><td class="xwide">${d.status !== 'crit' && etaText(d) || '–'}</td><td class="wide num">${fmt('battery', d.last.battery)}</td><td class="wide">${ago(d.last_seen)}</td></tr>`)
+      : html`<tr><td colspan="7" class="empty">${S.devices.length ? 'Geen apparaten met deze filters.' : 'Nog geen apparaten gekoppeld.'}</td></tr>`);
   };
   $('#q').oninput = e => { q.text = e.target.value; update(); };
   $('#qt').onchange = e => { q.type = e.target.value; update(); };
@@ -142,8 +166,8 @@ function apparaten(el) {
 const R = { type: 'bin', bin: 60, tree: 25 };
 const doneNow = new Set();
 function rondes(el) {
-  put(el, html`<section class="stage"><div id="map"></div></section><aside class="side" id="side">
-    <h1>Rondes</h1><div class="seg"><button data-act="rtype" data-v="bin" aria-pressed="${R.type === 'bin'}">${icon('bin')}Legen</button><button data-act="rtype" data-v="tree" aria-pressed="${R.type === 'tree'}">${icon('tree')}Water geven</button></div>
+  put(el, html`<header class="top"><div><h1>Rondes</h1><p>Alleen langs de plekken waar het nodig is</p></div></header><section class="stage panel"><div id="map"></div></section><aside class="side panel" id="side">
+    <div class="seg"><button data-act="rtype" data-v="bin" aria-pressed="${R.type === 'bin'}">${icon('bin')}Legen</button><button data-act="rtype" data-v="tree" aria-pressed="${R.type === 'tree'}">${icon('tree')}Water geven</button></div>
     <label class="slider"><span id="rl"></span><input id="rs" type="range" min="10" max="${R.type === 'bin' ? 95 : 50}" step="5" value="${R[R.type]}"></label><div id="rb"></div></aside>`);
   map = makeMap($('#map'), S);
   let layer, key = '';
@@ -169,7 +193,7 @@ function rondes(el) {
 
 /* ---------- meldingen ---------- */
 function meldingen(el) {
-  put(el, html`<header class="head"><h1>Meldingen</h1></header><section id="open"></section><h2>Opgelost</h2><section id="hist"></section>`);
+  put(el, html`<header class="head"><h1>Meldingen</h1></header><div class="duo"><section class="panel"><h2>Open</h2><div id="open"></div></section><section class="panel"><h2>Opgelost</h2><div id="hist"></div></section></div>`);
   const item = a => { const d = byId(a.device); return d && html`<li>${a.closed ? '' : badge(a.metric === 'offline' ? 'offline' : a.severity)}<button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span><b>${d.name}</b><small>${alertText(a)}</small></span></button>
     <span class="time">${a.closed ? `${when(a.opened)}, opgelost na ${until(Date.now() + a.closed - a.opened).replace('over ', '')}` : ago(a.opened)}</span>
     ${!a.closed && (a.ack_by ? html`<span class="time">Opgepakt door ${a.ack_by}</span>` : can('medewerker') && html`<button class="btn small" data-act="ack" data-id="${a.id}">Oppakken</button>`)}</li>`; };
@@ -186,19 +210,19 @@ function meldingen(el) {
 function instellingen(el) {
   const admin = can('beheerder'), plan = PLANS[S.org.plan], used = S.devices.length;
   put(el, html`<header class="head"><h1>Instellingen</h1></header><div class="settings">
-    <section class="full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} apparaten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div></section>
-    ${admin && html`<section><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
+    <section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} apparaten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div></section>
+    ${admin && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
       <div class="two"><label>Startpunt breedtegraad<input name="lat" type="number" step="any" value="${S.org.lat}" required></label><label>Lengtegraad<input name="lng" type="number" step="any" value="${S.org.lng}" required></label></div>
       <label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>
       <div class="acts"><button class="btn">Opslaan</button><button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button></div></form></section>`}
-    <section class="full"><h2>Wanneer krijg je een melding</h2><div class="rules">${Object.entries(TYPES).map(([k, t]) => html`<div><h3>${icon(k)}${t.plural}</h3>${S.rules.filter(r => r.type === k).map(r => html`<div class="rule">
+    <section class="panel"><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section>
+    <section class="panel full"><h2>Wanneer krijg je een melding</h2><div class="rules">${Object.entries(TYPES).map(([k, t]) => html`<div><h3>${icon(k)}${t.plural}</h3>${S.rules.filter(r => r.type === k).map(r => html`<div class="rule">
       <label class="check"><input type="checkbox" data-rule="${r.id}" data-k="enabled" ${r.enabled && 'checked'} ${!admin && 'disabled'}><span>${METRICS[r.metric].label} ${r.op === '>' ? 'vanaf' : 'tot'}</span></label>
       <span class="unit"><input type="number" step="any" data-rule="${r.id}" data-k="value" value="${r.value}" aria-label="Grens ${METRICS[r.metric].label}" ${!admin && 'disabled'}>${METRICS[r.metric].unit}</span>${badge(r.severity)}</div>`)}</div>`)}</div></section>
-    ${admin && html`<section><h2>LoRaWAN via The Things Stack</h2><p>Maak daar een webhook (JSON) met pad <code>${origin()}/api/v1/ttn</code>, zet alleen “Uplink message” aan en voeg de header <code>Authorization: Bearer &lt;token&gt;</code> toe.</p>
+    ${admin && html`<section class="panel"><h2>LoRaWAN via The Things Stack</h2><p>Maak daar een webhook (JSON) met pad <code>${origin()}/api/v1/ttn</code>, zet alleen “Uplink message” aan en voeg de header <code>Authorization: Bearer &lt;token&gt;</code> toe.</p>
       <div id="token"></div><button class="btn quiet" data-act="token" ${S.org.has_token && 'data-sure'}>${S.org.has_token ? 'Vervang token' : 'Maak token'}</button></section>
-    <section><h2>Team</h2><ul class="team" id="team"></ul><form data-form="user"><div class="two"><label>Naam<input name="name" required></label><label>E-mailadres<input name="email" type="email" required></label></div>
-      <label>Rol<select name="role"><option value="medewerker">Medewerker: meldingen, rondes en apparaten</option><option value="kijker">Kijker: alleen bekijken</option><option value="beheerder">Beheerder: alles</option></select></label><button class="btn">Collega toevoegen</button><div id="newuser"></div></form></section>`}
-    <section><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section></div>`);
+    <section class="panel"><h2>Team</h2><ul class="team" id="team"></ul><form data-form="user"><div class="two"><label>Naam<input name="name" required></label><label>E-mailadres<input name="email" type="email" required></label></div>
+      <label>Rol<select name="role"><option value="medewerker">Medewerker: meldingen, rondes en apparaten</option><option value="kijker">Kijker: alleen bekijken</option><option value="beheerder">Beheerder: alles</option></select></label><button class="btn">Collega toevoegen</button><div id="newuser"></div></form></section>`}</div>`);
   if (admin) team();
   el.onchange = async e => {
     const i = e.target.closest('[data-rule]'); if (!i) return;
@@ -380,7 +404,7 @@ function login(mode = 'login') {
   const reg = mode === 'register';
   const blocks = Array.from({ length: 14 }, (_, i) => html`<i class="${i % 2 && 'r'}"></i>`);
   put($('#app'), html`<div class="login"><div class="poster" aria-hidden="true"><div class="staff">${blocks}</div><p>Weet waar het vol, droog of heet is, voordat er iemand belt.</p></div>
-    <div class="entry"><a class="logo"><span class="mark"><i></i><i></i><i></i></span>Peilpunt</a><h1>${reg ? 'Account aanmaken' : 'Inloggen'}</h1>
+    <div class="entry"><a class="logo"><span class="mark"><i></i><i></i><i></i></span>BOR-IoT</a><h1>${reg ? 'Account aanmaken' : 'Inloggen'}</h1>
     <form data-form="${mode}">${reg && html`<label>Organisatie<input name="org" required autocomplete="organization"></label><label>Je naam<input name="name" required autocomplete="name"></label>`}
       <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}">${reg && html`<small>Minstens 10 tekens</small>`}</label>
       <button class="btn">${reg ? 'Account aanmaken' : 'Inloggen'}</button></form>

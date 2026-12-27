@@ -94,4 +94,4 @@ const keepDays = Number(process.env.RETENTION_DAYS) || 400;
 setInterval(() => run('DELETE FROM readings WHERE ts < ?', Date.now() - keepDays * 864e5), 6 * 3600e3).unref();
 
 const port = process.env.PORT ?? 3000;
-server.listen(port, () => console.log(`Peilpunt draait op http://localhost:${server.address().port}`));
+server.listen(port, () => console.log(`BOR-IoT draait op http://localhost:${server.address().port}`));
