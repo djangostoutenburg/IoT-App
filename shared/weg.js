@@ -195,15 +195,15 @@ function aanwijzingen(net, delen, wat, totaal) {
       const later = delen.slice(i + 1).find(x => x.e.baan !== v.e.baan && x.e.naam)?.e.naam;
       uit.push({ op, soort: 'schuin', hoek: h || 20, naam: later ?? naam, tekst: v.e.baan === 'OPR' ? `Neem de oprit${later ? ' naar ' + later : ''}` : `Neem de afrit${later ? ' naar ' + later : ''}` }); continue;
     }
-    if (!ander.length) continue;
     const a = Math.abs(h);
+    if (!ander.length && (zelfde || !naam || a < 50)) continue; // de weg buigt gewoon mee
     if (a < 30) {
       // Rechtdoor hoeft niemand te horen, behalve bij een splitsing.
       const naast = ander.map(e => hoek(inkoers(d.pts), uitkoers(e.a === knoop(d) ? e.pts : [...e.pts].reverse()))).filter(x => Math.abs(x) < 32);
       if (naast.length && wat === 'auto' && !zelfde) { const links = h < naast[0]; uit.push({ op, soort: 'schuin', hoek: links ? -20 : 20, naam, tekst: `Houd ${links ? 'links' : 'rechts'} aan${erbij}` }); }
       continue;
     }
-    if (zelfde && a < 50) continue; // de weg buigt gewoon mee
+    if (zelfde && a < 50) continue;
     uit.push({ op, soort: 'bocht', hoek: h, naam, tekst: '' });
   }
   // Een brede weg heeft twee rijbanen: twee halve bochten vlak na elkaar zijn er samen één.
