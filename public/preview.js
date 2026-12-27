@@ -16,7 +16,7 @@ const table = [
   ['POST', /^\/projects$/, b => { const id = next++; S.projects.push({ id, ...b }); return { id }; }],
   ['PUT', /^\/projects\/(\d+)$/, (id, b) => { Object.assign(S.projects.find(p => p.id === +id), b); return ok; }],
   ['DELETE', /^\/projects\/(\d+)$/, id => { S.projects = S.projects.filter(p => p.id !== +id); return ok; }],
-  ['POST', /^\/devices$/, b => { const id = next++; S.devices.push({ id, eta: null, last: {}, last_seen: null, ...b }); return { id, key: 'pp_voorbeeld' }; }],
+  ['POST', /^\/devices$/, b => { if (S.devices.some(d => d.code === b.code)) throw new Error('Deze sensor is al gekoppeld'); const id = next++; S.devices.push({ id, eta: null, last: {}, last_seen: null, ...b }); return { id }; }],
   ['PUT', /^\/rules\/(\d+)$/, (id, b) => { if (b.value !== undefined && !Number.isFinite(b.value)) throw new Error('Vul een getal in'); Object.assign(S.rules.find(x => x.id === +id), b); ping(); return ok; }],
 ];
 window.borPreview = {

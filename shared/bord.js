@@ -1,171 +1,191 @@
-// Maakt het programma voor een zelfgebouwde sensor: LilyGO T-SIM7080G (ESP32-S3 met modem) en, bij een prullenbak, een A02YYUW.
-// Aansluitingen volgen het schema van de fabrikant. Gecontroleerd met de ESP32-kern 4.0.0 voor Arduino.
-export const LINKS = { sim: 'Simkaart', wifi: 'Wifi', lora: 'LoRaWAN' };
-export const APN = /^[A-Za-z0-9._-]{1,63}$/, ICCID = /^\d{18,22}$/;
+// De BOR-IoT vulgraadsensor: LilyGO T-SIM7080G-S3 met een M5Stack ToF (VL53L0X) op het witte klikstekkertje.
+// Eén programma voor alle sensoren. Elke sensor maakt bij de eerste start zelf een code, en die koppel je in de app.
+export const LEEG = 66.5, VOL = 13.5, ELKE = 4;   // cm en uur; de afstanden horen bij de bak van 50 liter uit het 3D-ontwerp
 
-/** Houdt alleen geldige verbindingsgegevens over; gebruikt door de server. */
-export function linkConf(c, need) {
-  if (c.conn === undefined) return {};
-  need(Object.hasOwn(LINKS, c.conn), 'Kies simkaart, wifi of LoRaWAN');
-  if (c.conn === 'lora') return { conn: 'lora' };
-  const every = Number(c.every_h ?? 4), out = { conn: c.conn, every_h: every };
-  need(Number.isInteger(every) && every >= 1 && every <= 24, 'Kies een meting om de 1 tot 24 uur');
-  if (c.conn === 'sim') {
-    const apn = String(c.apn ?? '').trim(), sim = String(c.iccid ?? '').replace(/[\s-]/g, '');
-    need(!apn || APN.test(apn), 'De APN klopt niet: alleen letters, cijfers, punten en streepjes');
-    need(!sim || ICCID.test(sim), 'Een simkaartnummer bestaat uit 18 tot 22 cijfers');
-    Object.assign(out, { apn, iccid: sim });
-  }
-  return out;
+const TEKENS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // zonder I, L, O en U, die lijken te veel op iets anders
+const controle = c => TEKENS[[...c].reduce((s, t, i) => s + (2 * i + 1) * TEKENS.indexOf(t), 0) % 32];
+/** Maakt van wat iemand intypt de code zoals de sensor hem stuurt, of null bij een typefout. */
+export function leesCode(v) {
+  const c = String(v ?? '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  return c.length === 16 && [...c].every(t => TEKENS.includes(t)) && controle(c.slice(0, 15)) === c[15] ? c : null;
 }
-/** Een gemiste meting mag: pas na twee keer niets horen volgt een melding. */
-export const offlineAfter = c => c.conn && c.conn !== 'lora' ? Math.max(6, (c.every_h ?? 4) * 2 + 1) : 6;
+export const maakCode = willekeurig => { const c = [...willekeurig].slice(0, 15).map(b => TEKENS[b % 32]).join(''); return c + controle(c); };
+/** Eén gemiste meting mag: pas na twee keer niets horen volgt een melding. */
+export const offlineAfter = every => Math.max(6, every * 2 + 1);
 
-const c = s => '"' + String(s).replace(/[\\"]/g, '\\$&').replace(/[^\x20-\x7e]/g, '?') + '"';
+export const sketch = url => `// BOR-IoT vulgraadsensor. Zet dit programma op elke sensor, je hoeft niets aan te passen.
+// Bibliotheken: XPowersLib en VL53L0X (van Pololu)
+#define XPOWERS_CHIP_AXP2101
+#include <XPowersLib.h>
+#include <VL53L0X.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <PPP.h>
+#include <algorithm>
+#include <bootloader_random.h>
 
-const BIN = `// Afstandssensor A02YYUW: stuurt steeds 4 bytes, FF hoog laag controle, in millimeters.
-float meetAfstand() {
-  Serial2.begin(9600, SERIAL_8N1, SENSOR_PIN, -1);
-  float goed[9]; int n = 0;
-  for (unsigned long start = millis(); n < 9 && millis() - start < 6000;) {
-    if (Serial2.available() < 4) { delay(5); continue; }
-    if (Serial2.peek() != 0xFF) { Serial2.read(); continue; }
-    uint8_t b[4]; Serial2.readBytes(b, 4);
-    if (((b[0] + b[1] + b[2]) & 0xFF) != b[3]) continue;
-    float cm = (b[1] * 256 + b[2]) / 10.0;
-    if (cm <= 450) goed[n++] = max(cm, 3.0f);   // dichterbij dan 3 cm kan hij niet meten: dan is de bak vol
+const char* ADRES = ${JSON.stringify(url)};
+const char* APN   = "iot.1nce.net";   // simkaart van 1NCE
+const bool SLAAPTEST = false;         // true: radio uit en meteen slapen, om het stroomverbruik te meten
+
+XPowersPMU accu;
+VL53L0X oog;
+String code;
+RTC_DATA_ATTR int elkeUur = ${ELKE};      // stel je in de app in
+RTC_DATA_ATTR int netwerk = 1;       // 1 = LTE-M, 2 = NB-IoT
+RTC_DATA_ATTR int mislukt = 0;
+
+// ---------- sensorcode ----------
+void laadCode() {
+  Preferences geheugen; geheugen.begin("bor-iot", false);
+  code = geheugen.getString("code", "");
+  if (code.length() != 16) {
+    const char* T = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    uint8_t r[15]; bootloader_random_enable(); esp_fill_random(r, 15); bootloader_random_disable();
+    int som = 0; code = "";
+    for (int i = 0; i < 15; i++) { code += T[r[i] % 32]; som += (2 * i + 1) * (r[i] % 32); }
+    code += T[som % 32];
+    geheugen.putString("code", code);
   }
-  Serial2.end();
+  geheugen.end();
+}
+void toonCode() {
+  Serial.printf("\\n=== SENSORCODE: %s-%s-%s-%s ===\\n\\n", code.substring(0, 4).c_str(), code.substring(4, 8).c_str(), code.substring(8, 12).c_str(), code.substring(12).c_str());
+}
+
+// ---------- afstand ----------
+bool zoekOog() {
+  // De maker noemt niet op welke pinnen het klikstekkertje zit, dus we proberen ze. Eerst de lijn van de stroomchip.
+  static const int8_t PINNEN[][2] = {{15, 7}, {13, 21}, {2, 1}, {1, 2}, {43, 44}, {44, 43}, {17, 18}, {18, 17}, {3, 2}};
+  for (auto& p : PINNEN) {
+    TwoWire& lijn = p[0] == 15 ? Wire : Wire1;
+    if (&lijn == &Wire1) { Wire1.end(); if (!Wire1.begin(p[0], p[1], 100000)) continue; }
+    lijn.setTimeOut(50);
+    lijn.beginTransmission(0x29);
+    if (lijn.endTransmission() != 0) continue;
+    oog.setBus(&lijn); oog.setTimeout(500);
+    if (!oog.init()) continue;
+    Serial.printf("Afstandssensor gevonden op pin %d en %d\\n", p[0], p[1]);
+    // Instelling voor grotere afstand: in een dichte bak is het donker.
+    oog.setSignalRateLimit(0.1);
+    oog.setVcselPulsePeriod(VL53L0X::VcselPeriodPreRange, 18);
+    oog.setVcselPulsePeriod(VL53L0X::VcselPeriodFinalRange, 14);
+    oog.setMeasurementTimingBudget(200000);
+    return true;
+  }
+  return false;
+}
+float meetMm() {   // de middelste van hooguit 9 metingen, zodat een uitschieter niet meetelt
+  int goed[9], n = 0;
+  for (int i = 0; i < 15 && n < 9; i++) {
+    int mm = oog.readRangeSingleMillimeters();
+    if (!oog.timeoutOccurred() && mm > 0 && mm < 2000) goed[n++] = mm;
+  }
   if (n < 3) return NAN;
   std::sort(goed, goed + n);
-  return goed[n / 2];   // de middelste, dan telt een uitschieter niet mee
+  return goed[n / 2];
 }
 
-String meting() {
-  float cm = meetAfstand();
-  if (isnan(cm)) { Serial.println("Geen afstand gemeten: controleer de draden van de sensor"); return ""; }
-  return "\\"distance_cm\\":" + String(cm, 1);
-}`;
-const OTHER = m => `// Lees hier je eigen sensor uit en geef de waarde terug. Zolang er NAN staat, wordt er geen waarde verstuurd.
-float leesSensor() {
-  return NAN;
+// ---------- simkaart ----------
+bool zoekNetwerk(int soort, unsigned long wacht) {
+  Serial.printf("Zoeken via %s", soort == 1 ? "LTE-M" : "NB-IoT");
+  PPP.cmd("AT+CFUN=0", 10000);
+  PPP.cmd("AT+CNMP=38", 5000);
+  PPP.cmd(soort == 1 ? "AT+CMNB=1" : "AT+CMNB=2", 5000);
+  PPP.cmd(String("AT+CGDCONT=1,\\"IP\\",\\"") + APN + "\\"", 5000);
+  PPP.cmd("AT+CFUN=1", 10000);
+  for (unsigned long start = millis(); millis() - start < wacht; delay(1000)) {
+    if (PPP.attached()) { Serial.printf(" gevonden, signaal %d\\n", PPP.RSSI()); netwerk = soort; return true; }
+    Serial.print(".");
+  }
+  Serial.println(" niet gevonden");
+  return false;
 }
-
-String meting() {
-  float waarde = leesSensor();
-  if (isnan(waarde)) { Serial.println("Vul eerst leesSensor() in voor jouw sensor"); return ""; }
-  return "\\"${m}\\":" + String(waarde, 2);
-}`;
-
-const SIM = o => `const char* APN     = ${c(o.apn)};   // krijg je van de provider van je simkaart
-const char* SIM_PIN = "";   // alleen invullen als je simkaart een pincode heeft
-
-bool verbind() {
-  // De modem begint altijd uit, zodat hij na elke slaap op dezelfde manier start.
+bool verbind(bool eersteKeer) {
+  accu.setDC3Voltage(3000); accu.enableDC3(); delay(300);
   pinMode(41, OUTPUT); pinMode(42, OUTPUT); digitalWrite(42, LOW);
   digitalWrite(41, LOW); delay(100); digitalWrite(41, HIGH); delay(1100); digitalWrite(41, LOW);
   delay(5000);
   PPP.setApn(APN);
-  if (strlen(SIM_PIN)) PPP.setPin(SIM_PIN);
   PPP.setPins(5, 4);
   PPP.sendAtBurst(true);
-  if (!PPP.begin(PPP_MODEM_SIM7070)) { Serial.println("Modem of simkaart reageert niet"); return false; }
-  PPP.cmd("AT+CFUN=0", 10000);
-  PPP.cmd("AT+CNMP=38", 5000);   // alleen LTE
-  PPP.cmd("AT+CMNB=1", 5000);    // LTE-M
-  PPP.cmd(String("AT+CGDCONT=1,\\"IP\\",\\"") + APN + "\\"", 5000);
-  PPP.cmd("AT+CFUN=1", 10000);
-  Serial.print("Zoeken naar netwerk");
-  for (unsigned long start = millis(); !PPP.attached(); delay(1000)) {
-    if (millis() - start > 180000) { Serial.println(" niet gevonden"); return false; }
-    Serial.print(".");
-  }
-  Serial.printf(" gevonden, signaal %d\\n", PPP.RSSI());
+  if (!PPP.begin(PPP_MODEM_SIM7070)) { Serial.println("Simkaart of radio reageert niet. Zit de kaart er goed in?"); return false; }
+  unsigned long wacht = eersteKeer ? 300000 : 120000;   // de allereerste keer kan lang duren
+  int eerst = netwerk;
+  if (!zoekNetwerk(eerst, wacht) && !zoekNetwerk(3 - eerst, wacht)) return false;
   PPP.mode(ESP_MODEM_MODE_DATA);
-  if (!PPP.waitStatusBits(ESP_NETIF_HAS_IP_BIT, 60000)) { Serial.println("Geen internet: klopt de APN?"); return false; }
+  if (!PPP.waitStatusBits(ESP_NETIF_HAS_IP_BIT, 60000)) { Serial.println("Wel netwerk, geen internet. Staat de simkaart aan bij 1NCE?"); return false; }
   return true;
 }
-
 void verbreek() {
   if (PPP.started()) { PPP.mode(ESP_MODEM_MODE_COMMAND); PPP.cmd("AT+CPOWD=1", 5000); delay(2000); PPP.end(); }
-}`;
-const WIFI = `const char* WIFI_NAAM       = "NAAM VAN JE WIFI";
-const char* WIFI_WACHTWOORD = "WACHTWOORD";
-
-bool verbind() {
-  WiFi.begin(WIFI_NAAM, WIFI_WACHTWOORD);
-  for (unsigned long start = millis(); WiFi.status() != WL_CONNECTED; delay(250))
-    if (millis() - start > 30000) { Serial.println("Geen wifi"); return false; }
-  return true;
+  accu.disableDC3();
 }
-
-void verbreek() { WiFi.disconnect(true); }`;
-
-/** o: { link: 'sim'|'wifi', apn, every_h, type, metric, name, key, url } */
-export const sketch = o => `// BOR-IoT sensor: ${String(o.name).replace(/[\r\n\\]/g, ' ')}
-// Bord: LilyGO T-SIM7080G. Bibliotheek nodig: XPowersLib.
-#define XPOWERS_CHIP_AXP2101
-#include <XPowersLib.h>
-#include <HTTPClient.h>
-#include <${o.link === 'sim' ? 'PPP' : 'WiFi'}.h>
-#include <algorithm>
-
-const char* ADRES   = ${c(o.url)};
-const char* SLEUTEL = ${c(o.key)};
-const int ELKE_UUR  = ${Number(o.every_h) || 4};   // om de hoeveel uur hij meet
-const int SENSOR_PIN = 18;
-
-XPowersPMU accu;
-
-${o.link === 'sim' ? SIM(o) : WIFI}
-
-${o.type === 'bin' ? BIN : OTHER(o.metric)}
-
-bool verstuur(const String& tekst) {
+int verstuur(const String& tekst) {
   HTTPClient http;
-  http.useBuiltinCACertBundle();   // controleert of het echt jouw server is
-  http.setConnectTimeout(20000); http.setTimeout(20000);
-  if (!http.begin(ADRES)) return false;
+  http.useBuiltinCACertBundle();   // controleert of het echt BOR-IoT is
+  http.setConnectTimeout(30000); http.setTimeout(30000);
+  if (!http.begin(ADRES)) return -1;
   http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-Device-Key", SLEUTEL);
+  http.addHeader("X-Device-Key", code);
   int antwoord = http.POST(tekst);
-  Serial.printf("Verstuurd: %s, antwoord %d\\n", tekst.c_str(), antwoord);
+  if (antwoord == 200) {
+    String t = http.getString(); int i = t.indexOf("\\"every_h\\":");
+    if (i >= 0) elkeUur = constrain(t.substring(i + 10).toInt(), 1, 24);
+  }
   http.end();
-  return antwoord >= 200 && antwoord < 300;
+  return antwoord;
 }
 
 void slaap(int minuten) {
-  accu.disableDC5(); accu.disableDC3();   // sensor en modem uit
-  Serial.printf("Slapen, %d minuten\\n", minuten); delay(200);
+  Serial.printf("Slapen, %d minuten\\n", minuten); Serial.flush(); delay(200);
+  accu.disableDC3(); accu.disableDC5();
+  accu.disableALDO1(); accu.disableALDO2(); accu.disableALDO3(); accu.disableALDO4(); accu.disableBLDO2();
   esp_deep_sleep((uint64_t)minuten * 60000000ULL);
 }
 
 void setup() {
+  bool wakker = esp_reset_reason() == ESP_RST_DEEPSLEEP;   // false: net aangezet of op RST gedrukt
   Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT
   Serial.setTxTimeoutMs(0);   // niet wachten als er geen computer aan hangt
 #endif
-  delay(2000);
-  if (!accu.begin(Wire, AXP2101_SLAVE_ADDRESS, 15, 7)) {
-    Serial.println("Stroomchip niet gevonden"); esp_deep_sleep(3600000000ULL);
-  }
+  delay(wakker ? 100 : 4000);
+  laadCode();
+  if (!wakker) toonCode();
+  if (!accu.begin(Wire, AXP2101_SLAVE_ADDRESS, 15, 7)) { Serial.println("Stroomchip niet gevonden"); esp_deep_sleep(3600000000ULL); }
   accu.disableTSPinMeasure();                       // anders laadt de batterij niet
-  accu.disableDC3(); delay(300);
-  accu.setBLDO1Voltage(3300); accu.enableBLDO1();   // nodig om met de modem te praten
-  accu.setDC5Voltage(3300); accu.enableDC5();       // stroom voor de sensor
-  delay(1000);
+  accu.disableDC3();
+  accu.setBLDO1Voltage(3300); accu.enableBLDO1();   // nodig om met de radio te praten
+  accu.setDC5Voltage(3300); accu.enableDC5();
+  accu.enableBattDetection(); accu.enableBattVoltageMeasure();
+  delay(500);
 
-  String waarde = meting();
-  accu.disableDC5();
+  bool ziet = zoekOog();
+  if (!ziet) Serial.println("Geen afstandssensor gevonden. Zet uit en duw beide stekkertjes opnieuw vast.");
+  if (SLAAPTEST) slaap(60);
+  if (ziet && !wakker) for (int i = 0; i < 20; i++) { Serial.printf("Afstand: %.0f mm\\n", meetMm()); }   // houd je hand ervoor
+  float mm = ziet ? meetMm() : NAN;
+
   String tekst = "{";
-  if (accu.isBatteryConnect()) tekst += "\\"battery\\":" + String(accu.getBatteryPercent());
-  if (waarde.length()) tekst += (tekst.length() > 1 ? "," : "") + waarde;
+  if (accu.isBatteryConnect() && accu.getBatteryPercent() >= 0) tekst += "\\"battery\\":" + String(accu.getBatteryPercent());
+  if (!isnan(mm)) tekst += String(tekst.length() > 1 ? "," : "") + "\\"distance_mm\\":" + String(mm, 0);
   tekst += "}";
-  if (tekst == "{}") slaap(60);
 
-  ${o.link === 'sim' ? 'accu.setDC3Voltage(3000); accu.enableDC3(); delay(300);   // stroom voor de modem\n  ' : ''}bool gelukt = verbind() && verstuur(tekst);
+  int antwoord = -1;
+  if (verbind(!wakker)) {
+    antwoord = verstuur(tekst);
+    // Nog niet gekoppeld: tien minuten wachten tot iemand de code in de app invult.
+    for (unsigned long start = millis(); !wakker && antwoord != 200 && millis() - start < 600000; ) {
+      if (antwoord == 401) { toonCode(); Serial.println("Vul deze code in bij BOR-IoT. Ik probeer het over 20 seconden opnieuw."); }
+      else Serial.printf("Versturen mislukt (%d), ik probeer het opnieuw\\n", antwoord);
+      delay(20000);
+      antwoord = verstuur(tekst);
+    }
+  }
   verbreek();
-  slaap(gelukt ? ELKE_UUR * 60 : min(60, ELKE_UUR * 60));   // mislukt? dan over een uur nog eens
+  if (antwoord == 200) { mislukt = 0; Serial.println("Gelukt: de meting staat in BOR-IoT"); slaap(elkeUur * 60); }
+  slaap(++mislukt <= 12 ? 60 : 240);   // mislukt: elk uur, na een halve dag spaarzamer
 }
 
 void loop() {}

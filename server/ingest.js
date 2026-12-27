@@ -12,6 +12,9 @@ const RANK = { warn: 1, crit: 2 };
 const ALIAS = { temp: 'temperature', soil_moisture: 'soil', moisture: 'soil', hum: 'humidity', batt: 'battery', battery_percent: 'battery',
   fill_level: 'fill', pm2_5: 'pm25', water_level: 'level', noise_db: 'noise', power_kw: 'power' };
 
+// Afstand van de sensor tot het afval, in cm.
+const distance = body => body?.distance_cm ?? (typeof body?.distance === 'number' ? body.distance / 10 : body?.distance_mm / 10);
+
 export function normalize(device, body) {
   const out = {}, conf = JSON.parse(device.config);
   for (const [k, raw] of Object.entries(body ?? {})) {
@@ -19,11 +22,10 @@ export function normalize(device, body) {
     const key = ALIAS[k] ?? k, m = Object.hasOwn(METRICS, key) && METRICS[key];
     if (m && TYPES[device.type].metrics.includes(key) && raw >= m.min && raw <= m.max) out[key] = raw;
   }
-  // Ultrasoon: afstand tot het afval omrekenen naar vulgraad.
-  const cm = body?.distance_cm ?? (typeof body?.distance === 'number' ? body.distance / 10 : body?.distance_mm / 10);
+  const cm = distance(body);
   if (device.type === 'bin' && out.fill === undefined && Number.isFinite(cm) && cm >= 0) {
-    const depth = conf.depth_cm || 100;
-    out.fill = Math.round(Math.min(100, Math.max(0, (1 - cm / depth) * 100)) * 10) / 10;
+    const empty = conf.depth_cm || 100, full = conf.full_cm || 0;
+    out.fill = Math.round(Math.min(100, Math.max(0, (empty - cm) / (empty - full) * 100)) * 10) / 10;
   }
   return out;
 }
@@ -95,7 +97,8 @@ export function ingest(device, body, { quiet = false } = {}) {
     for (const id of done) run("UPDATE commands SET status = 'done', done = ? WHERE id = ? AND device = ? AND status = 'sent'", now, id, device.id);
     // Een nagezonden oude meting telt mee in de historie, maar niet voor de actuele status.
     if (ts >= (device.last_seen ?? 0)) {
-      const last = { ...JSON.parse(device.last), ...values };
+      // De ruwe afstand gaat mee voor het instellen van een lege bak.
+      const cm = distance(body), last = { ...JSON.parse(device.last), ...values, ...(device.type === 'bin' && Number.isFinite(cm) && cm >= 0 && { distance_cm: cm }) };
       run('UPDATE devices SET last = ?, last_seen = ?, eta = ? WHERE id = ?', JSON.stringify(last), ts, estimate(device, ts), device.id);
       close(device.id, 'offline', ts);
       fresh = evaluate(device, values, ts);
@@ -107,7 +110,8 @@ export function ingest(device, body, { quiet = false } = {}) {
     return q.map(c => ({ id: c.id, type: 'water', liters: c.liters }));
   });
   if (!quiet) { for (const a of fresh) notify(device, a); changed(device.org); }
-  return { ok: true, stored: values, commands };
+  const every_h = JSON.parse(device.config).every_h; // de sensor past zijn ritme hierop aan
+  return { ok: true, stored: values, commands, ...(every_h && { every_h }) };
 }
 
 function estimate(device, ts) {

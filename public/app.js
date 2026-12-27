@@ -1,6 +1,6 @@
 import { KINDS, TYPES, METRICS, PLANS, ROLES, fmt, rulesFor } from './shared/types.js';
 import { planRoute } from './shared/route.js';
-import { LINKS, linkConf, offlineAfter, sketch } from './shared/bord.js';
+import { LEEG, VOL, ELKE, leesCode, offlineAfter, sketch } from './shared/bord.js';
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, STATUS } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
@@ -68,7 +68,7 @@ const VIEWS = { overzicht, regels, meldingen, apparaten, kaart, rondes, instelli
 // Tabbladen van de organisatie; een sensor heeft zijn eigen tabbladen.
 const TABS = [['overzicht', 'Dashboard', 'grid'], ['regels', 'Slimme regels', 'gear'], ['meldingen', 'Meldingen', 'bell'], ['apparaten', 'Meetwaarden', 'list'], ['kaart', 'Locatie', 'nav']];
 const tabbar = now => html`<nav class="tabs" aria-label="Onderdelen">${TABS.map(([id, l, ic]) => html`<a href="#${id}" ${id === now && 'aria-current=page'}>${icon(ic, 18)}${l}</a>`)}
-  ${can('medewerker') && html`<button class="btn line" data-act="add">${icon('plus', 18)}Apparaat koppelen</button>`}</nav>`;
+  ${can('medewerker') && html`<button class="btn line" data-act="add">${icon('plus', 18)}Sensor koppelen</button>`}</nav>`;
 const opened = new Set(), shown = {};
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
@@ -176,8 +176,8 @@ function overzicht(el) {
     return { update: () => P.none || go() };
   }
   if (!S.devices.length) {
-    put(el, html`${tabbar('overzicht')}<section class="widget start"><h2>${P.public && !PRE ? 'Sensoren worden opgehaald' : `Koppel het eerste apparaat in ${P.name}`}</h2><p>${P.public && !PRE ? 'De openbare sensoren in de buurt verschijnen hier vanzelf, meestal binnen een minuut.' : 'Kies wat je wilt meten, prik de plek op de kaart en je krijgt een sleutel voor de sensor.'}</p>
-      <div class="acts">${can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Apparaat koppelen</button>`}${can('beheerder') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div></section><div class="bigmap"><div id="map"></div></div>`);
+    put(el, html`${tabbar('overzicht')}<section class="widget start"><h2>${P.public && !PRE ? 'Sensoren worden opgehaald' : `Koppel de eerste sensor in ${P.name}`}</h2><p>${P.public && !PRE ? 'De openbare sensoren in de buurt verschijnen hier vanzelf, meestal binnen een minuut.' : 'Vul de code van je vulgraadsensor in, geef de bak een naam en prik de plek op de kaart.'}</p>
+      <div class="acts">${can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Sensor koppelen</button>`}${can('beheerder') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div></section><div class="bigmap"><div id="map"></div></div>`);
     map = makeMap($('#map'), S);
     return { update: () => S.devices.length && go() };
   }
@@ -317,9 +317,7 @@ function instellingen(el) {
       <label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>
       <div class="acts"><button class="btn">Opslaan</button><button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button></div></form></section>`}
     <section class="panel"><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section>
-    ${admin && html`<section class="panel"><h2>LoRaWAN via The Things Stack</h2><p>Maak daar een webhook (JSON) met pad <code>${origin()}/api/v1/ttn</code>, zet alleen “Uplink message” aan en voeg de header <code>Authorization: Bearer &lt;token&gt;</code> toe.</p>
-      <div id="token"></div><button class="btn quiet" data-act="token" ${S.org.has_token && 'data-sure'}>${S.org.has_token ? 'Vervang token' : 'Maak token'}</button></section>
-    <section class="panel"><h2>Team</h2><ul class="team" id="team"></ul><form data-form="user"><div class="two"><label>Naam<input name="name" required></label><label>E-mailadres<input name="email" type="email" required></label></div>
+    ${admin && html`<section class="panel"><h2>Team</h2><ul class="team" id="team"></ul><form data-form="user"><div class="two"><label>Naam<input name="name" required></label><label>E-mailadres<input name="email" type="email" required></label></div>
       <label>Rol<select name="role"><option value="medewerker">Medewerker: meldingen, rondes en apparaten</option><option value="kijker">Kijker: alleen bekijken</option><option value="beheerder">Beheerder: alles</option></select></label><button class="btn">Collega toevoegen</button><div id="newuser"></div></form></section>`}</div>`);
   if (admin) team();
   return {};
@@ -351,10 +349,11 @@ function apparaat(el) {
     : pub ? html`<section class="widget start"><h2>Openbare sensor</h2><p>Deze sensor is van ${pub.source}. Naam, plek en metingen komen daar vandaan. De plek is bij Sensor.Community bij benadering.</p><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder uit BOR-IoT</button></section>`
     : html`<section class="widget start"><form data-form="device"><label>Naam<input name="name" value="${d.name}" required></label>
       <div class="two"><label>Breedtegraad<input name="lat" type="number" step="any" value="${d.lat}" required></label><label>Lengtegraad<input name="lng" type="number" step="any" value="${d.lng}" required></label></div>
-      ${extra(d.type, d.config)}<label>Melding bij geen signaal na<span class="unit"><input name="offline_h" type="number" min="1" max="720" value="${d.config.offline_h ?? 6}">uur</span></label>
-      ${linkFields(d.config, d.dev_eui)}<button class="btn">Opslaan</button></form>
-      ${can('beheerder') && html`<div class="acts"><button class="btn quiet" data-act="newkey" data-sure data-id="${id}">Nieuwe sleutel</button><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder apparaat</button></div><div id="dkey"></div>`}</section>
-      ${linkOf(d) !== 'lora' && html`<section class="widget start"><h2>Bordje instellen</h2><div id="board">${boardHelp(d)}</div></section>`}`}`);
+      ${extra(d.type, d.config, d.last.distance_cm)}<label>Melding bij geen signaal na<span class="unit"><input name="offline_h" type="number" min="1" max="720" value="${d.config.offline_h ?? 6}">uur</span></label>
+      ${d.type === 'bin' && html`<label>Meten om de<span class="unit"><input name="every_h" type="number" min="1" max="24" value="${d.config.every_h ?? ELKE}">uur</span><small>Vaker meten kost meer batterij. De sensor neemt dit over bij zijn volgende bericht.</small></label>
+      <label>Andere sensor op deze plek<input name="code" placeholder="Nieuwe sensorcode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>Alleen invullen als je de sensor hebt vervangen. De metingen van deze plek blijven bewaard.</small></label>`}<button class="btn">Opslaan</button></form>
+      ${can('beheerder') && html`<div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder sensor</button></div>`}</section>
+      ${d.type === 'bin' && html`<section class="widget start"><h2>Sensor klaarmaken</h2>${boardHelp()}</section>`}`}`);
   let draw; const keep = {};
   if (D.tab === 'dashboard') {
     arrange();
@@ -400,36 +399,32 @@ function apparaat(el) {
   update(); chart();
   return { update, resize: () => view.redraw?.(), every: chart };
 }
-const extra = (type, c = {}) => type === 'bin' ? html`<label>Diepte van de bak<span class="unit"><input name="depth_cm" type="number" min="5" max="1000" value="${c.depth_cm ?? 100}">cm</span><small>Nodig om afstand om te rekenen naar vulgraad.</small></label>`
+const extra = (type, c = {}, last) => type === 'bin' ? html`<div class="two"><label>Afstand bij een lege bak<span class="unit"><input name="depth_cm" type="number" step="any" min="5" max="200" value="${c.depth_cm ?? LEEG}">cm</span></label><label>Afstand bij een volle bak<span class="unit"><input name="full_cm" type="number" step="any" min="0" max="195" value="${c.full_cm ?? (last === undefined && c.depth_cm === undefined ? VOL : 0)}">cm</span></label></div>
+  ${last !== undefined && html`<div class="acts"><button type="button" class="btn quiet small" data-act="isempty" data-v="${last}">De bak is nu leeg: gebruik ${nl(last, 1)} cm</button></div>`}`
   : TYPES[type].waters ? html`<fieldset><legend>Automatisch water geven</legend><label class="check"><input type="checkbox" name="auto_on" ${c.auto?.on && 'checked'}><span>Aan, hooguit één keer per 6 uur</span></label>
     <div class="two"><label>Bij bodemvocht tot<span class="unit"><input name="auto_below" type="number" min="0" max="100" value="${c.auto?.below ?? 20}">%</span></label><label>Hoeveelheid<span class="unit"><input name="auto_liters" type="number" min="1" max="500" value="${c.auto?.liters ?? 40}">liter</span></label></div></fieldset>` : '';
-const linkOf = d => d.config?.conn ?? (d.dev_eui ? 'lora' : 'sim');
-// Alleen de velden van de gekozen verbinding zijn zichtbaar (zie de CSS bij .conn).
-const linkFields = (c = {}, eui) => html`<div class="conn"><fieldset class="kinds"><legend>Hoe maakt hij verbinding?</legend>${Object.entries(LINKS).map(([k, l]) => html`<label><input type="radio" name="conn" value="${k}" ${k === linkOf({ config: c, dev_eui: eui }) && 'checked'}><span>${l}</span></label>`)}</fieldset>
-  <div class="two for-sim"><label>APN<input name="apn" value="${c.apn ?? ''}" maxlength="63" pattern="[A-Za-z0-9._\\-]*" title="Letters, cijfers, punten en streepjes" autocapitalize="off" autocomplete="off" spellcheck="false"><small>Krijg je van de provider van je simkaart. Mag ook later.</small></label>
-    <label>Simkaartnummer<input name="iccid" value="${c.iccid ?? ''}" maxlength="30" inputmode="numeric" pattern="([\\s\\-]*\\d){18,22}[\\s\\-]*" title="18 tot 22 cijfers" autocomplete="off"><small>Staat op de kaart (ICCID). Handig bij verlies, niet verplicht.</small></label></div>
-  <label class="for-board">Meten om de<span class="unit"><input name="every_h" type="number" min="1" max="24" value="${c.every_h ?? 4}">uur</span><small>Vaker meten kost meer batterij en data.</small></label>
-  <label class="for-lora">DevEUI<input name="dev_eui" value="${eui ?? ''}" placeholder="16 tekens, staat op de sensor" autocomplete="off"></label></div>`;
-const linkFrom = f => linkConf(f, (ok, msg) => { if (!ok) throw new Error(msg); });
-const euiOf = f => {
-  if (f.conn !== 'lora') return '';
-  if (f.dev_eui.replace(/[^0-9a-f]/gi, '').length !== 16) throw new Error('Een DevEUI bestaat uit 16 tekens, met cijfers en de letters A tot en met F');
-  return f.dev_eui;
+/** De sensorcode uit een formulier, zoals de sensor hem stuurt. */
+const codeOf = (v, must) => {
+  if (!v?.trim() && !must) return undefined;
+  const c = leesCode(v); if (!c) throw new Error('Deze sensorcode klopt niet, kijk hem nog eens na');
+  return c;
 };
-/** Uitleg en programma voor een zelfgebouwd bordje. Zonder key komt er een invulplek in het programma. */
-function boardHelp(d, key) {
-  const link = linkOf(d), sim = link === 'sim', bin = d.type === 'bin', t = TYPES[d.type], c = d.config ?? {};
-  const code = sketch({ link, apn: c.apn || 'VUL HIER DE APN IN', every_h: c.every_h, type: d.type, metric: t.primary, name: d.name, key: key ?? 'PLAK HIER JE SLEUTEL', url: origin() + '/api/v1/measurements' });
-  return html`<ol class="steps">
-    ${sim && html`<li><b>Simkaart.</b> Neem een datasimkaart die LTE-M ondersteunt, liefst zonder pincode. Doe hem in het bordje terwijl de stroom eraf is en sluit de LTE-antenne aan.${!c.apn && ' Vul de APN van je provider nog in, hier of in het programma.'}</li>`}
-    <li><b>Bordje.</b> Dit programma is voor de LilyGO T-SIM7080G.${bin ? html` Sluit de afstandssensor A02YYUW zo aan:<table class="wires"><thead><tr><th>Sensor</th><th>Bordje</th></tr></thead><tbody><tr><td>VCC (stroom)</td><td>DC5</td></tr><tr><td>GND (min)</td><td>GND</td></tr><tr><td>TX (meetsignaal)</td><td>IO18</td></tr><tr><td>RX</td><td>niet aansluiten</td></tr></tbody></table>` : ` Sluit je eigen sensor voor ${METRICS[t.primary].label.toLowerCase()} aan en lees hem uit op de plek leesSensor() in het programma. Tot die tijd stuurt het bordje alleen de batterijstand.`}</li>
-    <li><b>Arduino IDE.</b> Installeer bij de bordenbeheerder <q>esp32</q> van Espressif, versie 4.0 of nieuwer, en bij de bibliotheken <q>XPowersLib</q>. Kies het bord <q>ESP32S3 Dev Module</q>, zet <q>USB CDC On Boot</q> aan en kies bij Partition Scheme <q>16M Flash (3MB APP/9.9MB FATFS)</q> met Flash Size 16MB.</li>
-    <li><b>Programma.</b> Kopieer het hieronder, plak het in een leeg project${sim ? '' : ', vul je wifi in'}${key ? '' : ', vul de sleutel in'} en klik op uploaden. Tussen de metingen slaapt het bordje en ziet je computer het niet. Houd dan BOOT ingedrukt, druk kort op RST en probeer opnieuw.</li></ol>
-    <div class="acts"><button type="button" class="btn" data-act="copy" data-v="${code}">Kopieer programma</button></div>
-    <details><summary>Bekijk het programma</summary><pre>${code}</pre></details>${t.waters && html`<small>Een waterklep bedienen zit nog niet in dit programma.</small>`}`;
+/** Eén keer per sensor, op de computer. Het programma is voor alle sensoren gelijk. */
+function boardHelp() {
+  const code = sketch(origin() + '/api/v1/measurements');
+  return html`${PRE && html`<p class="note">Let op: dit programma werkt pas echt als BOR-IoT op een server staat. Het adres erin is nu nog een voorbeeld.</p>`}<ol class="steps">
+    <li>Sluit antenne, simkaart en afstandssensor aan zoals in de bouwstappen <q>Klikken 1 tot en met 7</q> van je 3D-ontwerp. Zet de simkaart aan bij 1NCE.</li>
+    <li>Installeer op je computer Arduino IDE. Zoek bij de bordenbeheerder <q>esp32</q> van Espressif, versie 4.0 of nieuwer, en bij de bibliotheken <q>XPowersLib</q> en <q>VL53L0X</q> van Pololu.</li>
+    <li>Kies het bord <q>ESP32S3 Dev Module</q> en zet <q>USB CDC On Boot</q> op Enabled, <q>Flash Size</q> op 16MB en <q>Partition Scheme</q> op 16M Flash (3MB APP/9.9MB FATFS).</li>
+    <li>Kopieer het programma, plak het in een leeg project en klik op uploaden. Lukt dat niet, houd dan BOOT ingedrukt, druk kort op RST en probeer het opnieuw.</li>
+    <li>Open de seriële monitor op 115200 en druk op RST. Daar staat de <b>sensorcode</b>. Schrijf hem ook op het etiket.</li></ol>
+    <div class="acts"><button type="button" class="btn quiet" data-act="copy" data-v="${code}">Kopieer programma</button></div>
+    <details><summary>Bekijk het programma</summary><pre>${code}</pre></details>`;
 }
 // Wie minder vaak meet, krijgt pas later een melding dat er geen signaal is.
-const confOf = f => ({ ...linkFrom(f), ...(f.offline_h && { offline_h: f.conn !== 'lora' && +f.offline_h <= +f.every_h ? offlineAfter(linkFrom(f)) : +f.offline_h }), ...(f.depth_cm && { depth_cm: +f.depth_cm }), ...(f.auto_below && { auto: { on: !!f.auto_on, below: +f.auto_below, liters: +f.auto_liters } }) });
+const confOf = f => ({ ...(f.offline_h && { offline_h: f.every_h && +f.offline_h <= +f.every_h ? offlineAfter(+f.every_h) : +f.offline_h }), ...(f.every_h && { every_h: +f.every_h }),
+  ...(f.depth_cm && { depth_cm: +f.depth_cm, full_cm: +f.full_cm }), ...(f.auto_below && { auto: { on: !!f.auto_on, below: +f.auto_below, liters: +f.auto_liters } }) });
+const span = f => { if (f.depth_cm && f.depth_cm - f.full_cm < 5) throw new Error('De afstand bij een lege bak moet minstens 5 cm groter zijn dan bij een volle bak'); };
 
 /* ---------- projecten ---------- */
 function projecten(el) {
@@ -475,33 +470,26 @@ async function projectForm(p) {
 let W = null;
 function wizard() {
   if (P.none) return projectForm();
-  W = { step: 1, ...S.at };
+  W = { type: 'bin', ...S.at };
   $('#dialog').showModal(); wizardStep();
 }
 function wizardStep() {
-  const el = $('#dialog'), t = W.type && TYPES[W.type], x = html`<button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button>`;
+  const el = $('#dialog'), x = html`<button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button>`;
   W.map?.remove(); W.map = null;
-  if (W.step === 1) return put(el, html`<header><h2>Wat wil je meten?</h2>${x}</header><div class="types">${Object.entries(TYPES).map(([k, v]) => html`<button data-act="wtype" data-v="${k}">${icon(k, 28)}<b>${v.label}</b><small>${v.hint}</small></button>`)}</div>`);
-  if (W.step === 2) {
-    put(el, html`<header><h2>${t.label} plaatsen</h2>${x}</header><form data-form="add"><label>Naam<input name="name" placeholder="Bijvoorbeeld Marktplein noord" required maxlength="120"></label>
+  if (!W.id) {
+    put(el, html`<header><h2>Vulgraadsensor koppelen</h2>${x}</header><form data-form="add">
+      <label>Sensorcode<input name="code" class="code" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>16 tekens, staan op het etiket van de sensor.</small></label>
+      <label>Naam van de bak<input name="name" placeholder="Bijvoorbeeld Marktplein noord" required maxlength="120"></label>
       <div><span class="lab">Klik op de plek op de kaart</span><div id="wmap"></div><div class="acts"><span id="wpos" class="note">${nl(W.lat, 5)}, ${nl(W.lng, 5)}</span>${!PRE && html`<button type="button" class="btn quiet small" data-act="here">Gebruik mijn locatie</button>`}</div></div>
-      ${extra(W.type)}${linkFields()}
-      <div class="acts"><button class="btn">Koppelen</button><button type="button" class="btn quiet" data-act="wback">Terug</button></div></form>`);
+      <div class="acts"><button class="btn">Koppelen</button></div></form>
+      <details><summary>Nog geen sensorcode? Maak je sensor klaar</summary>${boardHelp()}</details>`);
     W.map = makeMap($('#wmap'), S);
     W.set = pickPoint(W.map, W, p => { Object.assign(W, p); $('#wpos').textContent = `${nl(p.lat, 5)}, ${nl(p.lng, 5)}`; });
     return $('input', el).focus();
   }
-  const sample = JSON.stringify({ [t.primary]: { fill: 42, soil: 31, temperature: 18.5, pm25: 12, level: 74, power: 9.5 }[t.primary], ...(t.metrics.includes('battery') && { battery: 95 }) });
-  const url = origin() + '/api/v1/measurements';
-  put(el, html`<header><h2>${W.name} is aangemaakt</h2>${x}</header>
-    <p class="wait" id="wait">${PRE ? 'Echte metingen komen pas binnen als BOR-IoT op een server staat. Deze sleutel is alleen een voorbeeld.' : 'Wacht op de eerste meting…'}</p>
-    ${W.eui ? html`<p>Dit apparaat stuurt via The Things Stack. Stel de webhook één keer in bij Instellingen. Daarna komt de eerste uplink hier vanzelf binnen.</p>` : html`
-    <h3>Apparaatsleutel</h3>${secret(W.key, 'Bewaar hem nu, de sleutel is later niet meer op te vragen.')}
-    <h3>Bordje instellen</h3>${boardHelp(W.dev, W.key)}
-    <details><summary>Testen zonder bordje, vanaf je computer</summary><pre>curl -X POST ${url} \\
-  -H "X-Device-Key: ${W.key}" \\
-  -H "Content-Type: application/json" \\
-  -d '${sample}'</pre></details>`}
+  put(el, html`<header><h2>${W.name} is gekoppeld</h2>${x}</header>
+    <p class="wait" id="wait">${PRE ? 'Echte metingen komen pas binnen als BOR-IoT op een server staat.' : 'Wacht op de eerste meting. Zet de sensor aan of druk op RST, dan stuurt hij meteen.'}</p>
+    <h3>Als hij in de bak hangt</h3><p>Open de sensor in BOR-IoT terwijl de bak leeg is en kies bij Instellingen <q>De bak is nu leeg</q>. Dan klopt de vulgraad voor jouw bak. Tot die tijd rekent hij met een bak van ongeveer 50 liter.</p>
     <div class="acts"><button class="btn" data-act="wclose">Klaar</button></div>`);
 }
 function wizardLive() {
@@ -526,15 +514,14 @@ const act = {
   max: e => { const w = e.closest('.widget'), on = w.classList.toggle('max'); document.body.classList.toggle('maxed', on); view.resize?.(); },
   dtab: e => { D.tab = e.dataset.v; go(); },
   rtype: e => { R.type = e.dataset.v; go(); },
-  wtype: e => { W.type = e.dataset.v; W.step = 2; wizardStep(); }, wback: () => { W.step = 1; wizardStep(); }, wclose: () => $('#dialog').close(),
+  isempty: e => { $('#view [name=depth_cm]').value = e.dataset.v; toast('Klik op Opslaan om dit te bewaren'); },
+  wclose: () => $('#dialog').close(),
   here: () => navigator.geolocation?.getCurrentPosition(p => { const at = { lat: p.coords.latitude, lng: p.coords.longitude }; W?.set?.(at); W?.map?.setView(at, 17); }, () => toast('Je locatie is niet beschikbaar')),
   copy: async e => { try { await navigator.clipboard.writeText(e.dataset.v); toast('Gekopieerd'); } catch { toast('Kopiëren lukte niet, selecteer de tekst'); } },
   ack: async e => { await api('POST', `/alerts/${e.dataset.id}/ack`); toast('Melding opgepakt'); refresh(); },
   visit: async e => { await api('POST', `/devices/${e.dataset.id}/visit`); doneNow.add(+e.dataset.id); setTimeout(() => doneNow.delete(+e.dataset.id), 3600e3); toast('Genoteerd in het logboek'); refresh(); },
-  newkey: async e => { const r = await api('POST', `/devices/${e.dataset.id}/key`); put($('#dkey'), secret(r.key, 'De oude sleutel werkt niet meer. Zet het programma hieronder opnieuw op het bordje.')); if ($('#board')) put($('#board'), boardHelp(byId(+e.dataset.id), r.key)); },
-  deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); toast('Apparaat verwijderd'); location.hash = 'overzicht'; refresh(); },
+  deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); toast('Sensor verwijderd'); location.hash = 'overzicht'; refresh(); },
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
-  token: async () => { const r = await api('POST', '/org/token'); put($('#token'), secret(r.token, 'Bewaar hem nu, later is hij niet meer op te vragen.')); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
   export: () => { const t = q.type || 'bin'; if (PRE) return toast('Exporteren kan pas als de app op een server staat'); location.href = `api/export.csv?project=${P.id}&type=${t}&range=30d`; toast(`Export van ${TYPES[t].plural.toLowerCase()}, laatste 30 dagen`); },
   logout: async () => { await api('POST', '/logout'); location.reload(); },
@@ -568,10 +555,10 @@ const form = {
     $('#dialog').close(); await load(); toast(id ? 'Opgeslagen' : `${name} is aangemaakt`);
     if (id) { choose(P.id); go(); } else openProject(got.id);
   },
-  device: async f => { await api('PATCH', '/devices/' + openId, { name: f.name, lat: +f.lat, lng: +f.lng, dev_eui: euiOf(f), config: confOf(f) }); toast('Opgeslagen'); await load(); go(); },
+  device: async f => { span(f); await api('PATCH', '/devices/' + openId, { name: f.name, lat: +f.lat, lng: +f.lng, code: codeOf(f.code), config: confOf(f) }); toast('Opgeslagen'); await load(); go(); },
   add: async f => {
-    const link = linkFrom(f), dev = { project: P.id, type: W.type, name: f.name, lat: W.lat, lng: W.lng, dev_eui: euiOf(f), config: { ...confOf(f), offline_h: offlineAfter(link) } };
-    const r = await api('POST', '/devices', dev); Object.assign(W, { ...r, dev, name: f.name, eui: dev.dev_eui, step: 3 }); wizardStep(); refresh();
+    const r = await api('POST', '/devices', { project: P.id, type: W.type, code: codeOf(f.code, true), name: f.name, lat: W.lat, lng: W.lng, config: { depth_cm: LEEG, full_cm: VOL, every_h: ELKE, offline_h: offlineAfter(ELKE) } });
+    Object.assign(W, { id: r.id, name: f.name }); wizardStep(); refresh();
   },
 };
 document.addEventListener('submit', async ev => {

@@ -15,9 +15,23 @@ npm run preview:map # vectorkaart van heel Nederland voor het voorbeeld (downloa
 npm run preview   # de app zonder server: begint leeg, bewaart in de browser
 ```
 
-## Sensor koppelen
+## Vulgraadsensor koppelen
 
-Voeg in de app een apparaat toe. Je krijgt één keer een sleutel te zien.
+De app hoort bij één sensor: de vulgraadsensor uit het 3D-ontwerp. Onderdelen: LilyGO T-SIM7080G-S3 (H606), M5Stack ToF Unit U010 (VL53L0X), Molicel M35A en een simkaart van 1NCE.
+
+1. Zet het programma op de sensor. De app toont het bij *Sensor koppelen*, met het adres van de server er al in (`shared/bord.js`). Het is voor alle sensoren gelijk.
+2. De sensor maakt zelf een sensorcode van 16 tekens en toont die in de seriële monitor.
+3. Vul de code in de app in, geef de bak een naam en prik de plek. De sensor probeert het na het aanzetten tien minuten lang elke 20 seconden.
+4. Kies bij een lege bak *De bak is nu leeg*. Meetritme en afstanden stel je in de app in, niet in het programma.
+
+- Nodig in Arduino: kern `esp32` 4.0 of nieuwer, XPowersLib en VL53L0X van Pololu.
+- De maker vermeldt niet op welke pinnen het klikstekkertje zit. Het programma zoekt de sensor daarom zelf op.
+- Het programma compileert en linkt met kern 4.0.0, maar is nog niet op een echt bord getest.
+- Voor de stroommeting zet je `SLAAPTEST` op `true`.
+
+## Andere apparaten via de API
+
+`POST /api/devices` zonder `code` geeft één keer een sleutel terug.
 
 ```
 curl -X POST https://jouw-domein/api/v1/measurements \
@@ -37,16 +51,7 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 - `ts` (ms of ISO-tijd) mag mee voor nagezonden metingen, tot 30 dagen terug.
 - Een veld `distance` zonder eenheid wordt gelezen als millimeters.
 - Bomen met waterklep krijgen in het antwoord `commands: [{"id": 7, "type": "water", "liters": 40}]`. Een opdracht wordt één keer uitgegeven. Meld hem af met `{"done": [7]}`.
-- LoRaWAN gaat via een webhook van The Things Stack naar `/api/v1/ttn`; het token maak je bij Instellingen. Een klep aansturen via LoRaWAN zit er nog niet in.
-
-### Zelfgebouwd bordje met simkaart
-
-Kies bij het toevoegen simkaart, wifi of LoRaWAN. Bij simkaart en wifi maakt de app een Arduino-programma met de sleutel, het adres en de APN er al in (`shared/bord.js`). Het is geschreven voor de LilyGO T-SIM7080G (LTE-M) en bij prullenbakken voor de afstandssensor A02YYUW: VCC op DC5, GND op GND, TX op IO18.
-
-- Nodig: Arduino-kern `esp32` 4.0 of nieuwer en de bibliotheek XPowersLib.
-- Het bordje meet, verstuurt via HTTPS en slaapt daarna. Lukt versturen niet, dan probeert het het na een uur opnieuw.
-- Voor andere typen vul je `leesSensor()` zelf in. Een waterklep bedienen zit niet in het programma.
-- Het programma compileert en linkt met kern 4.0.0, maar is nog niet op een echt bordje getest.
+- LoRaWAN gaat via een webhook van The Things Stack naar `/api/v1/ttn`; het token maak je met `POST /api/org/token`, en `dev_eui` geef je mee bij `POST /api/devices`. Een klep aansturen via LoRaWAN zit er nog niet in.
 
 ## Projecten en gemeentes
 

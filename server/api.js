@@ -1,6 +1,6 @@
 import { all, get, run, tx } from './db.js';
 import { KINDS, METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
-import { linkConf, offlineAfter } from '../shared/bord.js';
+import { leesCode, offlineAfter } from '../shared/bord.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
@@ -34,8 +34,14 @@ const view = d => ({ id: d.id, project: d.project, type: d.type, name: d.name, l
   last: JSON.parse(d.last), last_seen: d.last_seen, eta: d.eta });
 
 function config(type, c = {}) {
-  const link = linkConf(c, need), out = { offline_h: num(c.offline_h ?? offlineAfter(link), 1, 720, 'Offline na (uur)'), ...link };
-  if (type === 'bin') out.depth_cm = num(c.depth_cm ?? 100, 5, 1000, 'Diepte van de bak');
+  const every = c.every_h === undefined ? undefined : num(c.every_h, 1, 24, 'Meten om de (uur)');
+  need(every === undefined || Number.isInteger(every), 'Vul bij meten om de een heel aantal uur in');
+  const out = { offline_h: num(c.offline_h ?? (every ? offlineAfter(every) : 6), 1, 720, 'Offline na (uur)'), ...(every && { every_h: every }) };
+  if (type === 'bin') {
+    out.depth_cm = num(c.depth_cm ?? 100, 5, 1000, 'Afstand bij een lege bak');
+    out.full_cm = num(c.full_cm ?? 0, 0, 1000, 'Afstand bij een volle bak');
+    need(out.depth_cm - out.full_cm >= 5, 'De afstand bij een lege bak moet minstens 5 cm groter zijn dan bij een volle bak');
+  }
   if (TYPES[type].waters) {
     const a = c.auto ?? {};
     out.auto = { on: !!a.on, below: num(a.below ?? 20, 0, 100, 'Grens voor bodemvocht'), liters: num(a.liters ?? 40, 1, 500, 'Aantal liters') };
@@ -48,7 +54,8 @@ const eui = v => {
   need(v.length === 16, 'Een DevEUI bestaat uit 16 hexadecimale tekens');
   return v;
 };
-const unique = fn => { try { return fn(); } catch (e) { if (/UNIQUE/.test(e.message)) throw new Fail(409, 'Dit bestaat al'); throw e; } };
+const codeOf = v => { if (!v) return null; const c = leesCode(v); need(c, 'Deze sensorcode klopt niet, kijk hem nog eens na'); return c; };
+const unique = fn => { try { return fn(); } catch (e) { if (/UNIQUE/.test(e.message)) throw new Fail(409, /key_hash/.test(e.message) ? 'Deze sensor is al gekoppeld' : 'Dit bestaat al'); throw e; } };
 
 const RANGES = { '24h': [864e5, 30 * 60e3], '7d': [7 * 864e5, 2 * 3600e3], '30d': [30 * 864e5, 8 * 3600e3] };
 const range = q => RANGES[q.get('range')] ?? RANGES['24h'];
@@ -152,7 +159,7 @@ export const routes = [
     const p = project(user.org, body.project ?? get('SELECT MIN(id) id FROM projects WHERE org = ?', user.org).id);
     const type = typeOf(body.type), name = str(body.name, 'een naam');
     const lat = num(body.lat, -90, 90, 'Breedtegraad'), lng = num(body.lng, -180, 180, 'Lengtegraad');
-    const conf = config(type, body.config), dev = eui(body.dev_eui), key = newToken('pp_');
+    const conf = config(type, body.config), dev = eui(body.dev_eui), code = codeOf(body.code), key = code ?? newToken('pp_');
     const id = tx(() => {
       const max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].devices;
       need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n < max, `Je abonnement gaat tot ${max} apparaten`, 402);
@@ -160,7 +167,7 @@ export const routes = [
         user.org, p.id, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
     });
     changed(user.org);
-    return { id: Number(id), key };
+    return { id: Number(id), ...(!code && { key }) };
   }],
   ['GET', '/api/devices/:id', 'kijker', ({ user, id }) => {
     const d = device(user.org, id);
@@ -178,7 +185,8 @@ export const routes = [
   ['PATCH', '/api/devices/:id', 'medewerker', ({ user, id, body }) => {
     const d = device(user.org, id);
     need(!d.source, 'Een openbare sensor kun je niet aanpassen');
-    unique(() => run('UPDATE devices SET name = ?, lat = ?, lng = ?, dev_eui = ?, config = ? WHERE id = ?',
+    const code = codeOf(body.code); // een andere sensor op dezelfde plek
+    unique(() => run('UPDATE devices SET key_hash = COALESCE(?, key_hash), name = ?, lat = ?, lng = ?, dev_eui = ?, config = ? WHERE id = ?', code && sha(code),
       str(body.name ?? d.name, 'een naam'), num(body.lat ?? d.lat, -90, 90, 'Breedtegraad'), num(body.lng ?? d.lng, -180, 180, 'Lengtegraad'),
       body.dev_eui === undefined ? d.dev_eui : eui(body.dev_eui), JSON.stringify(config(d.type, { ...JSON.parse(d.config), ...body.config })), d.id));
     changed(user.org);

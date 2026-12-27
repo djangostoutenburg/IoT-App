@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 process.env.DB_PATH = ':memory:'; process.env.PORT = '0';
 const { server } = await import('../server/index.js');
 const { planRoute, km } = await import('../shared/route.js');
-const { sketch } = await import('../shared/bord.js');
+const { sketch, leesCode, maakCode } = await import('../shared/bord.js');
 const { forecast } = await import('../shared/forecast.js');
 const { isPublic, checkWebhook } = await import('../server/notify.js');
 const { checkOffline } = await import('../server/ingest.js');
@@ -51,23 +51,35 @@ test('koppelen, meten, melding openen, oppakken en sluiten', async () => {
   await send(d.key, { fill: 5 }); assert.equal((await state(c)).alerts.length, 0);
 });
 
-test('verbinding: simkaart, wifi en LoRaWAN', async () => {
-  const c = await signup('sim@test.nl'), add = (config, more) => c('POST', '/api/devices', { type: 'bin', name: 'Bak', ...place, config, ...more });
-  const { data: d } = await add({ conn: 'sim', apn: ' iot.test ', iccid: '8931 0000 0000 0000 000', every_h: 12, vreemd: 1 });
-  const conf = async () => (await state(c)).devices.find(x => x.id === d.id).config;
-  assert.deepEqual(await conf(), { offline_h: 25, conn: 'sim', every_h: 12, apn: 'iot.test', iccid: '8931000000000000000', depth_cm: 100 });
-  for (const fout of [{ conn: 'fax' }, { conn: 'sim', apn: 'a"b' }, { conn: 'sim', iccid: '12' }, { conn: 'wifi', every_h: 0 }]) assert.equal((await add(fout)).status, 400);
-  assert.equal((await c('PATCH', `/api/devices/${d.id}`, { config: { conn: 'wifi' } })).status, 200);
-  assert.equal((await conf()).apn, undefined);
+test('vulgraadsensor: koppelen met de sensorcode, afstand van leeg tot vol en eigen ritme', async () => {
+  const c = await signup('code@test.nl'), code = maakCode([1, 2, 3, 40, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 255]), nieuw = maakCode(Array(15).fill(9));
+  const mooi = code.replace(/(.{4})(?=.)/g, '$1-').toLowerCase();
+  const add = (code, config = { depth_cm: 66.5, full_cm: 13.5, every_h: 4 }) => c('POST', '/api/devices', { type: 'bin', name: 'Bak', ...place, code, config });
+  assert.equal((await send(code, { distance_mm: 400 })).status, 401, 'nog niet gekoppeld');
+  const { status, data: d } = await add(mooi);
+  assert.equal(status, 200); assert.equal(d.key, undefined);
+  const { data: r } = await send(code, { battery: 90, distance_mm: 400 });
+  assert.equal(r.stored.fill, 50); assert.equal(r.every_h, 4);
+  assert.equal((await send(code, { distance_mm: 665 })).data.stored.fill, 0);
+  assert.equal((await send(code, { distance_mm: 90 })).data.stored.fill, 100);
+  const dev = async () => (await state(c)).devices.find(x => x.id === d.id);
+  assert.equal((await dev()).last.distance_cm, 9); assert.equal((await dev()).config.offline_h, 9);
+  assert.deepEqual([(await add(code)).status, (await add(code)).data.error], [409, 'Deze sensor is al gekoppeld']);
+  assert.equal((await add('1234')).status, 400);
+  assert.equal((await add(nieuw, { depth_cm: 20, full_cm: 18 })).status, 400);
+  assert.equal((await add(nieuw, { every_h: 2.5 })).status, 400);
+  assert.equal((await c('PATCH', `/api/devices/${d.id}`, { code: nieuw, config: { depth_cm: 80 } })).status, 200);
+  assert.equal((await send(code, { distance_mm: 400 })).status, 401, 'oude sensor telt niet meer mee');
+  assert.equal((await send(nieuw, { distance_mm: 135 })).data.stored.fill, 100);
 });
 
-test('programma voor het bordje: sleutel, adres en APN staan er veilig in', () => {
-  const o = { link: 'sim', apn: 'iot.test', every_h: 4, type: 'bin', metric: 'fill', name: 'Bak\nint x; \\', key: 'pp_abc', url: 'https://bor.test/api/v1/measurements' }, s = sketch(o);
-  for (const x of ['"iot.test"', '"pp_abc"', '"https://bor.test/api/v1/measurements"', 'distance_cm', 'PPP_MODEM_SIM7070']) assert.ok(s.includes(x), x);
-  assert.ok(!/^int x/m.test(s)); assert.ok(!/\\$/m.test(s.split('\n')[0]));
-  assert.ok(sketch({ ...o, apn: 'a"b' }).includes('"a\\"b"'));
-  const w = sketch({ ...o, link: 'wifi', type: 'tree', metric: 'soil' });
-  assert.ok(w.includes('WiFi.begin') && !w.includes('PPP') && w.includes('return NAN') && !w.includes('distance_cm'));
+test('sensorcode: elke typefout in één teken valt op', () => {
+  const code = maakCode([31, 0, 7, 19, 4, 4, 28, 1, 12, 3, 9, 30, 2, 16, 21]);
+  assert.equal(leesCode(` ${code.slice(0, 8)} - ${code.slice(8)} `), code);
+  for (let i = 0; i < 16; i++) for (const t of '0123456789ABCDEFGHJKMNPQRSTVWXYZ') if (t !== code[i]) assert.equal(leesCode(code.slice(0, i) + t + code.slice(i + 1)), null);
+  for (const x of ['', null, 'U'.repeat(16), code + '0']) assert.equal(leesCode(x), null);
+  const s = sketch('https://bor.test/api/v1/measurements');
+  assert.ok(s.includes('ADRES = "https://bor.test/api/v1/measurements"'));
 });
 
 test('irrigatie: opdracht ophalen, afmelden en automatisch water', async () => {
