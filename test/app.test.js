@@ -240,3 +240,16 @@ test('een database van voor de projecten krijgt er één met alle apparaten', as
   assert.equal(db.prepare('SELECT COUNT(*) n FROM projects').get().n, 1);
   db.close(); rmSync(dir, { recursive: true });
 });
+
+test('Firebase: meldingen en vulgraad worden in de browser uitgerekend', async () => {
+  const { meldingen, opgepakt, vulgraad, vakken } = await import('../shared/toets.js'), U = 3600e3, t0 = 1.8e12;
+  const d = { id: 7, type: 'bin', config: { ...BEGIN, offline_h: 9 } }, rules = [{ type: 'bin', metric: 'fill', op: '>', value: 70, severity: 'warn', enabled: 1 }, { type: 'bin', metric: 'fill', op: '>', value: 85, severity: 'crit', enabled: 1 }];
+  assert.equal(vulgraad(40, d.config), 50); assert.equal(vulgraad(90, d.config), 0);
+  const p = [50, 72, 90, 69, 20, 75].map((fill, i) => ({ t: t0 + i * U, values: { fill } }));
+  const l = meldingen(d, p, rules, t0 + 5 * U, t0 + 6 * U);
+  assert.deepEqual(l.map(a => [a.severity, a.opened, a.since, a.closed]), [['warn', t0 + 5 * U, t0 + 5 * U, null], ['crit', t0 + U, t0 + 2 * U, t0 + 4 * U]], '69 valt binnen de marge');
+  const ack = ts => opgepakt(l[1], [{ alert: '7-fill', by: 'Sam', ts }]).ack_by;
+  assert.equal(ack(t0 + 1.5 * U), null, 'daarna werd het erger'); assert.equal(ack(t0 + 3 * U), 'Sam'); assert.equal(ack(t0 + 5 * U), null);
+  assert.equal(meldingen(d, p, rules, t0 + 5 * U, t0 + 15 * U)[0].metric, 'offline');
+  assert.deepEqual(vakken(p, 'fill', 0, 2 * U).map(x => x.value).length, 3 + (t0 % (2 * U) ? 1 : 0));
+});

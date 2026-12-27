@@ -1,5 +1,6 @@
 import { all, get, run, tx } from './db.js';
 import { METRICS, TYPES, fmt, rulesFor, violates } from '../shared/types.js';
+import { marge, vulgraad } from '../shared/toets.js';
 import { forecast } from '../shared/forecast.js';
 import { slaapMinuten } from '../shared/bord.js';
 import { postWebhook } from './notify.js';
@@ -25,8 +26,7 @@ export function normalize(device, body) {
   }
   const cm = distance(body);
   if (device.type === 'bin' && out.fill === undefined && Number.isFinite(cm) && cm >= 0) {
-    const empty = conf.depth_cm || 100, full = conf.full_cm || 0;
-    out.fill = Math.round(Math.min(100, Math.max(0, (empty - cm) / (empty - full) * 100)) * 10) / 10;
+    out.fill = vulgraad(cm, conf);
   }
   return out;
 }
@@ -75,7 +75,6 @@ export function evaluate(device, values, ts) {
   }
   return fresh;
 }
-const marge = metric => metric === 'temperature' ? 0.5 : 2;
 
 export function ingest(device, body, { quiet = false } = {}) {
   const now = Date.now();

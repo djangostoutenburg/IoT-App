@@ -56,8 +56,95 @@ export function leesCode(v) {
 }
 export const maakCode = willekeurig => { const c = [...willekeurig].slice(0, 15).map(b => TEKENS[b % 32]).join(''); return c + controle(c); };
 
-/** s: de instellingen uit de app, plus eventueel pin (simkaart) en test (slaaptest). Die twee worden nergens bewaard. */
-export const sketch = (url, s = BEGIN) => `// BOR-IoT vulgraadsensor. De instellingen hieronder heb je in de app gekozen.
+/** De instellingen die de sensor bij Firebase ophaalt, als één regel getallen (minuten, % en mm). */
+export const ritmeRegel = c => [c.every_h * 60, +!!c.fast, Math.round(c.fast_at ?? BEGIN.fast_at), (c.fast_h ?? BEGIN.fast_h) * 60, +!!c.night, c.night_from ?? BEGIN.night_from, c.night_to ?? BEGIN.night_to,
+  Math.round(c.depth_cm * 10), Math.round(c.full_cm * 10)].join(',');
+/** Eén meting voor Firestore. De tijd zet Google erbij. */
+export const bericht = (project, code, id, velden, namen) => {
+  const plek = `projects/${project}/databases/(default)/documents/sensoren/${code}`, tijd = f => `"updateTransforms":[{"fieldPath":"${f}","setToServerValue":"REQUEST_TIME"}]`;
+  return `{"writes":[{"update":{"name":"${plek}/metingen/${id}","fields":{${velden}}},${tijd('t')},"currentDocument":{"exists":false}},` +
+    `{"update":{"name":"${plek}","fields":{${velden}${velden && ','}"laatste":{"stringValue":"${id}"}}},"updateMask":{"fieldPaths":[${namen}"laatste"]},${tijd('gezien')},"currentDocument":{"exists":true}}]}`;
+};
+
+const viaServer = url => ({ adres: `const char* ADRES = ${JSON.stringify(url)};`, code: `int verstuur(float mm, int lading) {
+  String tekst = "{";
+  if (lading >= 0) tekst += "\\"battery\\":" + String(lading);
+  if (!isnan(mm)) tekst += String(tekst.length() > 1 ? "," : "") + "\\"distance_mm\\":" + String(mm, 0);
+  tekst += "}";
+  HTTPClient http;
+  http.useBuiltinCACertBundle();   // controleert of het echt BOR-IoT is
+  http.setConnectTimeout(30000); http.setTimeout(30000);
+  if (!http.begin(ADRES)) return -1;
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Device-Key", code);
+  int antwoord = http.POST(tekst);
+  if (antwoord == 200) {
+    String t = http.getString(); int i = t.indexOf("\\"sleep_min\\":");
+    if (i >= 0) slaapMin = constrain(t.substring(i + 12).toInt(), 10, 2880);
+  }
+  http.end();
+  return antwoord;
+}` });
+const viaFirebase = project => ({ adres: `const char* FIRESTORE = "https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents";`, code: `// Hoeveel minuten slapen, uit de instellingen van de app en de Nederlandse tijd.
+int slaapUit(const char* ritme, float mm, time_t nu) {
+  int elke, vaker, vanaf, dan, nacht, van, tot, leeg, vol;
+  if (sscanf(ritme, "%d,%d,%d,%d,%d,%d,%d,%d,%d", &elke, &vaker, &vanaf, &dan, &nacht, &van, &tot, &leeg, &vol) != 9) return 0;
+  int minuten = elke;
+  if (vaker && !isnan(mm) && leeg > vol && (leeg - mm) / (leeg - vol) * 100 >= vanaf - 0.05 && dan < elke) minuten = dan;
+  if (!nacht) return minuten;
+  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1); tzset();
+  time_t straks = nu + minuten * 60; struct tm t; localtime_r(&straks, &t);
+  int klok = t.tm_hour * 60 + t.tm_min;
+  if ((klok - van * 60 + 1440) % 1440 < ((tot - van + 24) % 24) * 60) minuten += (tot * 60 - klok + 1440) % 1440;
+  return minuten;
+}
+// "2026-01-31T12:34:56.789Z" naar seconden sinds 1970
+time_t leesTijd(const char* s) {
+  int j, m, d, u, n, sec;
+  if (sscanf(s, "%d-%d-%dT%d:%d:%d", &j, &m, &d, &u, &n, &sec) != 6) return 0;
+  j -= m <= 2; int e = j / 400, r = j - e * 400, dag = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  return ((time_t)(e * 146097 + r * 365 + r / 4 - r / 100 + dag - 719468)) * 86400 + u * 3600 + n * 60 + sec;
+}
+// Haalt de tekst achter een naam uit het antwoord.
+String zoek(const String& t, const char* naam) {
+  int i = t.indexOf(String("\\"") + naam + "\\""); if (i < 0) return "";
+  i = t.indexOf('"', t.indexOf(':', i)) + 1;
+  return t.substring(i, t.indexOf('"', i));
+}
+int verstuur(float mm, int lading) {
+  HTTPClient http;
+  http.useBuiltinCACertBundle();   // controleert of het echt Google is
+  http.setConnectTimeout(30000); http.setTimeout(30000);
+  // 1. Is deze code gekoppeld, en hoe vaak moet ik meten?
+  if (!http.begin(String(FIRESTORE) + "/sensoren/" + code + "?mask.fieldPaths=ritme")) return -1;
+  int antwoord = http.GET();
+  String ritme = antwoord == 200 ? zoek(http.getString(), "stringValue") : "";
+  http.end();
+  if (antwoord == 404 || (antwoord == 200 && ritme == "")) return 401;   // niet of niet meer gekoppeld
+  if (antwoord != 200) return antwoord;
+  // 2. De meting versturen.
+  char id[17]; snprintf(id, sizeof id, "%08x%08x", (unsigned)esp_random(), (unsigned)esp_random());
+  String velden;
+  if (!isnan(mm)) velden = "\\"mm\\":{\\"integerValue\\":\\"" + String(mm, 0) + "\\"}";
+  if (lading >= 0) velden += String(velden.length() ? "," : "") + "\\"accu\\":{\\"integerValue\\":\\"" + String(lading) + "\\"}";
+  String tekst = velden.length() ? R"B(${bericht(project, 'CODE', 'NUMMER', 'VELDEN', '"mm","accu",')})B"
+    : R"B(${bericht(project, 'CODE', 'NUMMER', '', '"mm","accu",')})B";
+  tekst.replace("CODE", code); tekst.replace("NUMMER", id); tekst.replace("VELDEN", velden);
+  if (!http.begin(String(FIRESTORE) + ":commit")) return -1;
+  http.addHeader("Content-Type", "application/json");
+  antwoord = http.POST(tekst);
+  if (antwoord == 200) {
+    int m = slaapUit(ritme.c_str(), mm, leesTijd(zoek(http.getString(), "commitTime").c_str()));
+    if (m) slaapMin = constrain(m, 10, 2880);
+  }
+  http.end();
+  return antwoord;
+}` });
+
+/** doel: het adres van een eigen server, of { firebase: projectnaam }. s: de instellingen uit de app, plus eventueel pin (simkaart) en test (slaaptest). Die twee worden nergens bewaard. */
+export function sketch(doel, s = BEGIN) {
+  const weg = doel.firebase ? viaFirebase(doel.firebase) : viaServer(doel);
+  return `// BOR-IoT vulgraadsensor. De instellingen hieronder heb je in de app gekozen.
 // Je kunt dit programma op al je sensoren zetten.
 // Bibliotheken: XPowersLib en VL53L0X (van Pololu)
 #define XPOWERS_CHIP_AXP2101
@@ -69,7 +156,7 @@ export const sketch = (url, s = BEGIN) => `// BOR-IoT vulgraadsensor. De instell
 #include <algorithm>
 #include <bootloader_random.h>
 
-const char* ADRES = ${JSON.stringify(url)};
+${weg.adres}
 const char* APN   = ${JSON.stringify(s.apn)};
 const char* PIN   = ${JSON.stringify(s.pin ?? '')};      // pincode van de simkaart, leeg als er geen is
 const int NETWERK  = ${{ auto: 0, lte: 1, nb: 2 }[s.net]};     // 0 = automatisch, 1 = alleen LTE-M, 2 = alleen NB-IoT
@@ -171,21 +258,7 @@ void verbreek() {
   if (PPP.started()) { PPP.mode(ESP_MODEM_MODE_COMMAND); PPP.cmd("AT+CPOWD=1", 5000); delay(2000); PPP.end(); }
   accu.disableDC3();
 }
-int verstuur(const String& tekst) {
-  HTTPClient http;
-  http.useBuiltinCACertBundle();   // controleert of het echt BOR-IoT is
-  http.setConnectTimeout(30000); http.setTimeout(30000);
-  if (!http.begin(ADRES)) return -1;
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-Device-Key", code);
-  int antwoord = http.POST(tekst);
-  if (antwoord == 200) {
-    String t = http.getString(); int i = t.indexOf("\\"sleep_min\\":");
-    if (i >= 0) slaapMin = constrain(t.substring(i + 12).toInt(), 10, 2880);
-  }
-  http.end();
-  return antwoord;
-}
+${weg.code}
 
 void slaap(int minuten) {
   Serial.printf("Slapen, %d minuten\\n", minuten); Serial.flush(); delay(200);
@@ -217,20 +290,17 @@ void setup() {
   if (ziet && !wakker) for (int i = 0; i < 20; i++) { Serial.printf("Afstand: %.0f mm\\n", meetMm()); }   // houd je hand ervoor
   float mm = ziet ? meetMm() : NAN;
 
-  String tekst = "{";
-  if (accu.isBatteryConnect() && accu.getBatteryPercent() >= 0) tekst += "\\"battery\\":" + String(accu.getBatteryPercent());
-  if (!isnan(mm)) tekst += String(tekst.length() > 1 ? "," : "") + "\\"distance_mm\\":" + String(mm, 0);
-  tekst += "}";
+  int lading = accu.isBatteryConnect() ? accu.getBatteryPercent() : -1;
 
   int antwoord = -1;
   if (verbind(!wakker)) {
-    antwoord = verstuur(tekst);
+    antwoord = verstuur(mm, lading);
     // Nog niet gekoppeld: tien minuten wachten tot iemand de code in de app invult.
     for (unsigned long start = millis(); !wakker && antwoord != 200 && millis() - start < 600000; ) {
       if (antwoord == 401) { toonCode(); Serial.println("Vul deze code in bij BOR-IoT. Ik probeer het over 20 seconden opnieuw."); }
       else Serial.printf("Versturen mislukt (%d), ik probeer het opnieuw\\n", antwoord);
       delay(20000);
-      antwoord = verstuur(tekst);
+      antwoord = verstuur(mm, lading);
     }
   }
   verbreek();
@@ -240,3 +310,4 @@ void setup() {
 
 void loop() {}
 `;
+}

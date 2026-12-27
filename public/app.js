@@ -1,5 +1,6 @@
 import { KINDS, TYPES, METRICS, PLANS, ROLES, fmt, rulesFor } from './shared/types.js';
 import { planRoute } from './shared/route.js';
+import { FIREBASE } from './shared/firebase.js';
 import { BEGIN, NETTEN, OPNIEUW, RITME, afstanden, leesCode, offlineAfter, ritme, sketch, vast } from './shared/bord.js';
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, STATUS } from './ui.js';
 import { meter, widget } from './widgets.js';
@@ -14,7 +15,8 @@ async function http(method, path, body) {
   return data;
 }
 const PRE = window.borPreview;                       // alleen gezet in de losse voorbeeldversie
-const api = PRE ? PRE.api : http;
+const CLOUD = window.borCloud;                      // alleen gezet op Firebase
+const api = (PRE ?? CLOUD)?.api ?? http;
 let S = null, P = null, view = null, map = null, openId = null, source = null, stateSeq = 0;
 
 // Kleine voorkeuren, bewaard in deze browser.
@@ -51,7 +53,7 @@ function refresh() { // bundel snelle opeenvolgende wijzigingen
 }
 function live() {
   source?.close?.();
-  if (PRE) return PRE.live(refresh);
+  if (PRE ?? CLOUD) return (PRE ?? CLOUD).live(refresh);
   source = new EventSource('api/stream');
   source.onmessage = refresh;
   let lost = false;
@@ -314,8 +316,8 @@ function instellingen(el) {
   put(el, html`<div class="settings">
     <section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} eigen apparaten en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div></section>
     ${admin && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
-      <label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>
-      <div class="acts"><button class="btn">Opslaan</button><button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button></div></form></section>`}
+      ${!CLOUD && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
+      <div class="acts"><button class="btn">Opslaan</button>${!CLOUD && html`<button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button>`}</div></form></section>`}
     <section class="panel"><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section>
     ${admin && html`<section class="panel"><h2>Team</h2><ul class="team" id="team"></ul><form data-form="user"><div class="two"><label>Naam<input name="name" required></label><label>E-mailadres<input name="email" type="email" required></label></div>
       <label>Rol<select name="role"><option value="medewerker">Medewerker: meldingen, rondes en apparaten</option><option value="kijker">Kijker: alleen bekijken</option><option value="beheerder">Beheerder: alles</option></select></label><button class="btn">Collega toevoegen</button><div id="newuser"></div></form></section>`}</div>`);
@@ -323,7 +325,6 @@ function instellingen(el) {
   return {};
 }
 const team = () => api('GET', '/users').then(l => $('#team') && put($('#team'), l.map(u => html`<li><span><b>${u.name}</b><small>${u.email}, ${u.role}</small></span>${u.id !== S.me.id && html`<button class="btn quiet small" data-act="deluser" data-sure data-id="${u.id}">Verwijder</button>`}</li>`))).catch(e => toast(e.message));
-const origin = () => PRE ? 'https://jouw-domein.nl' : location.origin;
 const secret = (v, note) => html`<div class="secret"><code>${v}</code><button type="button" class="btn small" data-act="copy" data-v="${v}">Kopieer</button></div><small>${note}</small>`;
 
 /* ---------- apparaat ---------- */
@@ -424,7 +425,7 @@ const prepOf = f => {
   stop(!f.pin || /^\d{4,8}$/.test(f.pin), 'Een pincode heeft 4 tot 8 cijfers');
   return { save: { ...afstanden({ depth_cm: +f.depth_cm, full_cm: +f.full_cm }, stop), ...ritmeOf(f), ...vast({ apn: f.apn, net: f.net, samples: +f.samples, retry_min: +f.retry_min }, stop) }, once: { pin: f.pin, test: !!f.test } };
 };
-const program = el => { const { save, once } = prepOf(Object.fromEntries(new FormData(el))); return { save, code: sketch(origin() + '/api/v1/measurements', { ...save, ...once }) }; };
+const program = el => { const { save, once } = prepOf(Object.fromEntries(new FormData(el))); return { save, code: sketch(PRE || CLOUD ? { firebase: FIREBASE.projectId } : location.origin + '/api/v1/measurements', { ...save, ...once }) }; };
 const confOf = f => {
   const r = f.every_h && ritmeOf(f);
   return { ...r, ...(f.offline_h && { offline_h: r ? offlineAfter(r, +f.offline_h) : +f.offline_h }), ...(f.depth_cm && afstanden({ depth_cm: +f.depth_cm, full_cm: +f.full_cm }, stop)),
@@ -460,8 +461,8 @@ async function projectForm(p) {
       <label id="townrow">Gemeente<input id="town" list="towns" placeholder="Typ de naam, bijvoorbeeld Amersfoort" autocomplete="off" value="${p?.kind === 'gemeente' ? p.name : ''}"><datalist id="towns">${towns.map(t => html`<option value="${t[0]}"></option>`)}</datalist></label>
       <label id="namerow">Naam<input name="name" maxlength="120" value="${p?.name ?? ''}" placeholder="Bijvoorbeeld Nieuwe aanplant Stationsplein"></label>
       <div><span class="lab">Middelpunt, klik op de kaart om te verplaatsen</span><div id="wmap"></div></div>
-      ${PRE ? html`<p class="note">Je project wordt bewaard in deze browser. Op een ander apparaat zie je het niet.</p>` : html`<label class="check"><input type="checkbox" name="public" ${p?.public && 'checked'}><span>Openbare sensoren in de buurt tonen<br><small>Echte metingen van Sensor.Community, Luchtmeetnet en Rijkswaterstaat. Ze tellen niet mee voor je abonnement.</small></span></label>`}
-      <div class="acts"><button class="btn">${p ? 'Opslaan' : 'Aanmaken'}</button>${p && (PRE || S.projects.length > 1) && (own ? html`<small>Verwijderen kan als er geen eigen apparaten meer in zitten.</small>` : html`<button type="button" class="btn danger" data-act="delproject" data-sure data-id="${p.id}">Verwijder project${n ? ` met ${n} sensoren` : ''}</button>`)}</div></form>`);
+      ${PRE ? html`<p class="note">Je project wordt bewaard in deze browser. Op een ander apparaat zie je het niet.</p>` : !CLOUD && html`<label class="check"><input type="checkbox" name="public" ${p?.public && 'checked'}><span>Openbare sensoren in de buurt tonen<br><small>Echte metingen van Sensor.Community, Luchtmeetnet en Rijkswaterstaat. Ze tellen niet mee voor je abonnement.</small></span></label>`}
+      <div class="acts"><button class="btn">${p ? 'Opslaan' : 'Aanmaken'}</button>${p && (PRE || CLOUD || S.projects.length > 1) && (own ? html`<small>Verwijderen kan als er geen eigen apparaten meer in zitten.</small>` : html`<button type="button" class="btn danger" data-act="delproject" data-sure data-id="${p.id}">Verwijder project${n ? ` met ${n} sensoren` : ''}</button>`)}</div></form>`);
   if (!el.open) el.showModal();
   W.map = makeMap($('#wmap'), S); W.map.setView([W.lat, W.lng], p ? 12 : 8);
   W.set = pickPoint(W.map, W, at => { Object.assign(W, at); W.placed = true; });
@@ -484,7 +485,7 @@ function wizardStep() {
   W.map?.remove(); W.map = null; el.scrollTop = 0;
   const tabs = html`<div class="seg">${[['prep', '1. Instellen'], ['pair', '2. Koppelen']].map(([k, l]) => html`<button type="button" data-act="wtab" data-v="${k}" aria-pressed="${k === W.tab}">${l}</button>`)}</div>`;
   if (W.id) return put(el, html`<header><h2>${W.name} is gekoppeld</h2>${x}</header>
-    <p class="wait" id="wait">${PRE ? 'Echte metingen komen pas binnen als BOR-IoT op een server staat.' : 'Wacht op de eerste meting. Zet de sensor aan of druk op RST, dan stuurt hij meteen.'}</p>
+    <p class="wait" id="wait">${PRE ? 'Dit is de proefversie. Metingen komen alleen binnen in de echte app op Firebase.' : 'Wacht op de eerste meting. Zet de sensor aan of druk op RST, dan stuurt hij meteen.'}</p>
     <h3>Als hij in de bak hangt</h3><p>Open de sensor in BOR-IoT terwijl de bak leeg is en kies bij Instellingen <q>De bak is nu leeg</q>. Dan klopt de vulgraad voor jouw bak.</p>
     <div class="acts"><button class="btn" data-act="wclose">Klaar</button></div>`);
   if (W.tab === 'prep') return prepare(el, x, tabs);
@@ -507,7 +508,7 @@ function prepare(el, x, tabs) {
         <label>Pincode<input name="pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Leeg als er geen is"><small>Komt alleen in het programma en wordt niet bewaard.</small></label></fieldset>
       <fieldset><legend>Meten en versturen</legend><div class="two"><label>Metingen per keer<input name="samples" type="number" min="3" max="15" value="${c.samples}" required><small>De middelste telt. Meer is nauwkeuriger.</small></label><label>Versturen mislukt? Opnieuw na<select name="retry_min">${opts(OPNIEUW, c.retry_min)}</select></label></div>
         <label class="check"><input type="checkbox" name="test"><span>Slaaptest<br><small>Radio uit, om het stroomverbruik te meten (Testen 7). Maak daarna een programma zonder slaaptest.</small></span></label></fieldset>
-      ${PRE && html`<p class="note">Dit programma werkt pas echt als BOR-IoT op een server staat. Het adres erin is nu nog een voorbeeld.</p>`}
+      ${PRE && html`<p class="note">Dit is de proefversie. Het programma stuurt naar Firebase, dus koppel de sensor in de echte app.</p>`}
       <p class="err" id="perr" role="alert" hidden></p>
       <div class="acts"><button class="btn">Bewaar en kopieer programma</button></div></form>
     <details><summary>Bekijk het programma</summary><pre id="pcode"></pre></details>
@@ -554,7 +555,13 @@ const act = {
   deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); toast('Sensor verwijderd'); location.hash = 'overzicht'; refresh(); },
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
-  export: () => { const t = q.type || 'bin'; if (PRE) return toast('Exporteren kan pas als de app op een server staat'); location.href = `api/export.csv?project=${P.id}&type=${t}&range=30d`; toast(`Export van ${TYPES[t].plural.toLowerCase()}, laatste 30 dagen`); },
+  export: () => { const t = q.type || 'bin'; if (PRE) return toast('Exporteren kan alleen in de echte app');
+    if (CLOUD) return api('GET', `/export?project=${P.id}&type=${t}`).then(v => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([v], { type: 'text/csv' })); a.download = `bor-iot-${t}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); });
+    location.href = `api/export.csv?project=${P.id}&type=${t}&range=30d`; toast(`Export van ${TYPES[t].plural.toLowerCase()}, laatste 30 dagen`); },
+  reset: async () => {
+    const email = $('[data-form=login] [name=email]').value.trim(); if (!email) throw new Error('Vul eerst je e-mailadres in');
+    await api('POST', '/reset', { email }); toast('Als dit adres bekend is, krijg je een e-mail met een link');
+  },
   logout: async () => { await api('POST', '/logout'); location.reload(); },
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
@@ -620,6 +627,7 @@ function login(mode = 'login') {
       <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}">${reg && html`<small>Minstens 10 tekens</small>`}</label>
       <button class="btn">${reg ? 'Account aanmaken' : 'Inloggen'}</button></form>
     ${pub.signup && html`<button class="link" data-act="mode" data-v="${reg ? 'login' : 'register'}">${reg ? 'Ik heb al een account' : 'Nieuw? Maak een account'}</button>`}
+    ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}
     ${pub.demo && html`<button class="btn quiet" data-act="demo">Bekijk de demo</button>`}</div></div>`);
 }
 async function start() {

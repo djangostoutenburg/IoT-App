@@ -15,6 +15,19 @@ npm run preview:map # vectorkaart van heel Nederland voor het voorbeeld (downloa
 npm run preview   # de app zonder server: begint leeg, bewaart in de browser
 ```
 
+## Op Firebase zetten
+
+De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen via Authentication, gegevens in Firestore, de app zelf op Hosting.
+
+1. Zet in de Firebase-console *Authentication > E-mail/wachtwoord* aan en maak bij *Firestore Database* een database (productiemodus, locatie in Europa).
+2. Log in met `npx firebase-tools login` en draai `npm run firebase`. Dat zet de app en `firestore.rules` online op https://bor-iot.web.app.
+
+- `public/cloud.js` vervangt de server: het biedt `app.js` dezelfde aanroepen. Meldingen worden in de browser uitgerekend uit de metingen (`shared/toets.js`).
+- De sensor stuurt rechtstreeks naar Firestore. Zijn code is het bewijs; de regels laten per code hooguit één meting per 20 seconden toe.
+- Niet op Firebase: webhooks, LoRaWAN, openbare sensoren en bomen met een waterklep. Die werken alleen op de eigen server.
+- Grenzen van het abonnement controleert alleen de app. Een ander abonnement stel je in de console in, bij `orgs/{id}`, veld `plan`.
+- Testen: `npm run test:firebase` (Java 25 nodig). `public/vendor/firebase.js` is firebase 13.5.1, gebundeld met esbuild.
+
 ## Vulgraadsensor koppelen
 
 De app hoort bij één sensor: de vulgraadsensor uit het 3D-ontwerp. Onderdelen: LilyGO T-SIM7080G-S3 (H606), M5Stack ToF Unit U010 (VL53L0X), Molicel M35A en een simkaart van 1NCE.
