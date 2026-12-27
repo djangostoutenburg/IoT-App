@@ -13,7 +13,7 @@ import { syncAll } from './sources.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+  '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const tileHost = process.env.TILE_URL ? new URL(process.env.TILE_URL.replace(/\{\w+\}/g, 'a')).origin : 'https://service.pdok.nl';
 const HEADERS = {
   'content-security-policy': `default-src 'self'; img-src 'self' data: ${tileHost}; connect-src 'self' https://api.pdok.nl; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,

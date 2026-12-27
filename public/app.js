@@ -5,6 +5,7 @@ import { BEGIN, NETTEN, OPNIEUW, RITME, afstanden, leesCode, offlineAfter, ritme
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, STATUS } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
+import { TEL, telefoon } from './mobiel.js';
 import { makeMap, markers, fit, drawRoute, pickPoint, projectPins } from './map.js';
 
 async function http(method, path, body) {
@@ -66,7 +67,7 @@ const etaText = d => d.eta && (d.type === 'bin' ? 'bijna vol ' : 'te droog ') + 
 
 /* ---------- schil ---------- */
 const NAV = [['projecten', 'Projecten', 'layers'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route'], ['apparaten', 'Meetwaarden', 'list'], ['instellingen', 'Instellingen', 'gear']];
-const VIEWS = { overzicht, regels, meldingen, apparaten, kaart, rondes, instellingen, apparaat, projecten };
+const VIEWS = { overzicht, regels, meldingen, apparaten, kaart, rondes, instellingen, apparaat, projecten, meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 // Tabbladen van de organisatie; een sensor heeft zijn eigen tabbladen.
 const TABS = [['overzicht', 'Dashboard', 'grid'], ['regels', 'Slimme regels', 'gear'], ['meldingen', 'Meldingen', 'bell'], ['apparaten', 'Meetwaarden', 'list'], ['kaart', 'Locatie', 'nav']];
 const tabbar = now => html`<nav class="tabs" aria-label="Onderdelen">${TABS.map(([id, l, ic]) => html`<a href="#${id}" ${id === now && 'aria-current=page'}>${icon(ic, 18)}${l}</a>`)}
@@ -75,6 +76,7 @@ const opened = new Set(), shown = {};
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
+  if (TEL.matches) return tel.shell();
   put($('#app'), html`<div class="shell">
     <nav class="nav" aria-label="Hoofdmenu">
       <a class="logo" href="#overzicht">${LOGO}</a>
@@ -94,6 +96,7 @@ function shell() {
   };
 }
 function updateNav() {
+  if (TEL.matches) return tel.nav();
   const now = location.hash.slice(1).split('-')[0] || 'overzicht', open = S.alerts.filter(a => !a.ack_by).length;
   document.querySelectorAll('[data-nav]').forEach(a => {
     a.toggleAttribute('aria-current', a.dataset.nav === now);
@@ -118,6 +121,7 @@ function go() {
   $('#view').className = 'v-' + v; $('#view').onchange = null; editing = false;
   $('#title').textContent = openId ? byId(openId).name : NAV.find(n => n[0] === v && ['projecten', 'rondes', 'instellingen'].includes(v))?.[1] ?? P.name;
   if (openId) opened.add(byId(openId).type);
+  if (TEL.matches) tel.scherm(v);
   view = VIEWS[v]($('#view')) ?? null;
   updateNav(); $('#view').scrollTop = 0;
 }
@@ -169,6 +173,7 @@ function reading(t, m) {
 const second = (t, l) => TYPES[t].metrics.find(m => m !== TYPES[t].primary && m !== 'battery' && l.some(d => d.type === t && d.last[m] !== undefined));
 
 function overzicht(el) {
+  if (TEL.matches) return tel.overzicht(el);
   const types = present();
   if (filter && !types.includes(filter)) filter = null;
   if (P.none) {
@@ -221,6 +226,7 @@ function overzicht(el) {
 
 /* ---------- locatie ---------- */
 function kaart(el) {
+  if (TEL.matches) return tel.kaart(el);
   put(el, html`${tabbar('kaart')}<div class="tools">${typePick()}<p class="note">Klik op een plek voor de metingen</p></div><div class="bigmap"><div id="map"></div></div>`);
   const list = () => S.devices.filter(d => !filter || d.type === filter);
   map = makeMap($('#map'), S, { all: list });
@@ -337,10 +343,12 @@ function apparaat(el) {
   const rules = m => rulesFor(S.rules, d.type, byId(id).config, m);
   const tabs = [['dashboard', 'Dashboard', 'grid'], ['gegevens', 'Meetwaarden', 'list'], ['logboek', 'Logboek', 'bell'], (op && !pub || can('beheerder')) && ['aanpassen', 'Instellingen', 'gear']].filter(Boolean);
   if (!tabs.some(x => x[0] === D.tab)) D.tab = 'dashboard';
+  const tabbladen = html`<nav class="tabs" aria-label="Onderdeel">${tabs.map(([k, l, ic]) => html`<button data-act="dtab" data-v="${k}" aria-pressed="${k === D.tab}">${icon(ic, 18)}${TEL.matches ? { dashboard: 'Stand', gegevens: 'Metingen', aanpassen: 'Instellen' }[k] ?? l : l}</button>`)}</nav>`;
+  if (TEL.matches && D.tab === 'dashboard') return tel.apparaat(el, id, tabbladen);
   const metrics = t.metrics.filter(m => m === t.primary || d.last[m] !== undefined);
   const meters = metrics.filter(m => m !== 'battery').slice(0, 2);
   const pick = html`<select id="dm" aria-label="Meetwaarde">${metrics.map(m => html`<option value="${m}" ${m === D.metric && 'selected'}>${METRICS[m].label}</option>`)}</select>`;
-  put(el, html`<nav class="tabs" aria-label="Onderdeel">${tabs.map(([k, l, ic]) => html`<button data-act="dtab" data-v="${k}" aria-pressed="${k === D.tab}">${icon(ic, 18)}${l}</button>`)}</nav>
+  put(el, html`${tabbladen}
     ${D.tab === 'dashboard' ? toolbar(D.range) : html`<div class="tools">${D.tab === 'gegevens' && period(D.range)}${liveBadge()}<p id="lead"></p></div>`}
     ${D.tab === 'dashboard' ? html`<div class="board">${meters.map((m, i) => widget('m-' + i, METRICS[m].label, '', 'c3 gaugew'))}
       ${widget('chart', meters.map(m => METRICS[m].label).join(' / '), html`<div class="plot"></div>`, meters.length === 1 ? 'c9' : 'c6')}
@@ -460,7 +468,7 @@ async function projectForm(p) {
     <form data-form="project"><fieldset class="kinds"><legend>Soort</legend>${Object.entries(KINDS).map(([k, l]) => html`<label><input type="radio" name="kind" value="${k}" ${k === (p?.kind ?? 'gemeente') && 'checked'}><span>${l}</span></label>`)}</fieldset>
       <label id="townrow">Gemeente<input id="town" list="towns" placeholder="Typ de naam, bijvoorbeeld Amersfoort" autocomplete="off" value="${p?.kind === 'gemeente' ? p.name : ''}"><datalist id="towns">${towns.map(t => html`<option value="${t[0]}"></option>`)}</datalist></label>
       <label id="namerow">Naam<input name="name" maxlength="120" value="${p?.name ?? ''}" placeholder="Bijvoorbeeld Nieuwe aanplant Stationsplein"></label>
-      <div><span class="lab">Middelpunt, klik op de kaart om te verplaatsen</span><div id="wmap"></div></div>
+      <div><span class="lab">Middelpunt, ${TEL.matches ? 'tik' : 'klik'} op de kaart om te verplaatsen</span><div id="wmap"></div></div>
       ${PRE ? html`<p class="note">Je project wordt bewaard in deze browser. Op een ander apparaat zie je het niet.</p>` : !CLOUD && html`<label class="check"><input type="checkbox" name="public" ${p?.public && 'checked'}><span>Openbare sensoren in de buurt tonen<br><small>Echte metingen van Sensor.Community, Luchtmeetnet en Rijkswaterstaat. Ze tellen niet mee voor je abonnement.</small></span></label>`}
       <div class="acts"><button class="btn">${p ? 'Opslaan' : 'Aanmaken'}</button>${p && (PRE || CLOUD || S.projects.length > 1) && (own ? html`<small>Verwijderen kan als er geen eigen apparaten meer in zitten.</small>` : html`<button type="button" class="btn danger" data-act="delproject" data-sure data-id="${p.id}">Verwijder project${n ? ` met ${n} sensoren` : ''}</button>`)}</div></form>`);
   if (!el.open) el.showModal();
@@ -469,7 +477,7 @@ async function projectForm(p) {
   const kind = () => el.querySelector('[name=kind]:checked').value, rows = () => { $('#namerow').hidden = kind() === 'gemeente'; $('#townrow').firstChild.data = kind() === 'gemeente' ? 'Gemeente' : 'Ligt in gemeente (zet de kaart op de goede plek)'; };
   el.querySelectorAll('[name=kind]').forEach(i => { i.onchange = rows; }); rows();
   $('#town').oninput = e => { const t = towns.find(x => x[0].toLowerCase() === e.target.value.trim().toLowerCase()); if (t) { W.set({ lat: t[1], lng: t[2] }); W.map.setView([t[1], t[2]], 12, { animate: false }); } };
-  $('#town').focus();
+  if (!TEL.matches) $('#town').focus(); // op een telefoon springt anders meteen het toetsenbord op
 }
 
 /* ---------- koppelen ---------- */
@@ -492,11 +500,11 @@ function wizardStep() {
   put(el, html`<header><h2>Vulgraadsensor koppelen</h2>${x}</header>${tabs}<form data-form="add">
     <label>Sensorcode<input name="code" class="code" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>16 tekens, staan op het etiket van de sensor. Nog geen code? Begin bij Instellen.</small></label>
     <label>Naam van de bak<input name="name" placeholder="Bijvoorbeeld Marktplein noord" required maxlength="120"></label>
-    <div><span class="lab">Klik op de plek op de kaart</span><div id="wmap"></div><div class="acts"><span id="wpos" class="note">${nl(W.lat, 5)}, ${nl(W.lng, 5)}</span>${!PRE && html`<button type="button" class="btn quiet small" data-act="here">Gebruik mijn locatie</button>`}</div></div>
+    <div><span class="lab">${TEL.matches ? 'Tik' : 'Klik'} op de plek op de kaart</span><div id="wmap"></div><div class="acts"><span id="wpos" class="note">${nl(W.lat, 5)}, ${nl(W.lng, 5)}</span>${!PRE && html`<button type="button" class="btn quiet small" data-act="here">Gebruik mijn locatie</button>`}</div></div>
     <div class="acts"><button class="btn">Koppelen</button></div></form>`);
   W.map = makeMap($('#wmap'), S);
   W.set = pickPoint(W.map, W, p => { Object.assign(W, p); $('#wpos').textContent = `${nl(p.lat, 5)}, ${nl(p.lng, 5)}`; });
-  $('input', el).focus();
+  if (!TEL.matches) $('input', el).focus();
 }
 /** Alles wat je kiest voor het programma naar Arduino gaat. Het programma eronder verandert meteen mee. */
 function prepare(el, x, tabs) {
@@ -566,6 +574,9 @@ const act = {
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
 };
+const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, openProject, projectForm, etaText, alertText });
+Object.assign(act, tel.act);
+TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
   const e = ev.target.closest('[data-act]'); if (!e) return;
