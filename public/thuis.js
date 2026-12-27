@@ -48,7 +48,9 @@ export function thuis(x) {
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${tel && html`<button class="greep" data-act="tlade" aria-label="Lijst groter of kleiner"></button>`}
       ${n ? html`<div id="tkop"></div>${n > 8 && html`<label class="tzoek">${icon('search', 19)}<input id="mq" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${zoek}"></label>`}<ul id="mlist"></ul>` : leeg()}</section><div id="tkaart"></div>`);
     const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright' }), draw = markers(map, id => kies(id, false));
-    if (x.P.none) map.setZoom(8, { animate: false });
+    // Bij het openen de hele stad in beeld; inzoomen doe je zelf.
+    const begin = tel ? 12 : 13;
+    map.setZoom(x.P.none ? 8 : begin, { animate: false });
     /** Vrije ruimte op de kaart, naast of boven de panelen. */
     const ruimte = () => tel ? { paddingTopLeft: [40, 96], paddingBottomRight: [40, Math.max(80, $('#paneel').offsetHeight + 30)] } : { paddingTopLeft: uit ? [450, 110] : [70, 190], paddingBottomRight: [innerWidth > 1300 && gekozen !== null ? 400 : 70, 70] };
     function toonBij(d, zoom) {
@@ -86,11 +88,11 @@ export function thuis(x) {
     if (tel) sleep($('#paneel'));
     map.on('click', () => uit && klap(false)); el.onkeydown = e => { if (e.key === 'Escape' && uit) klap(false); };
     gekozen ??= null;
-    if (n) fit(map, x.S.devices, ruimte(), 16);
+    if (n) fit(map, x.S.devices, ruimte(), begin);
     update();
     const d = gekozen && x.S.devices.find(y => y.id === gekozen); if (d) { haal(d); if (tel) toonBij(d, 16); }
     /** Alle sensoren in beeld houden naast de lade. */
-    const passend = () => n && fit(map, x.S.devices, ruimte(), 16);
+    const passend = () => n && fit(map, x.S.devices, ruimte(), map.getZoom());
     return { update, kies, passend };
   }
   /** De lijst openen of sluiten; bij het openen van de app is hij altijd dicht. */
