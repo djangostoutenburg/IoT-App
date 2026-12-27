@@ -2,7 +2,6 @@
 import { TYPES, METRICS, KINDS, fmt, rulesFor } from './shared/types.js';
 import { html, put, renew, raw, $, icon, badge, ago, nl, STATUS } from './ui.js';
 import { plot } from './chart.js';
-import { makeMap, markers, fit } from './map.js';
 
 export const TEL = matchMedia('(max-width:800px), (max-height:500px) and (pointer:coarse)');
 
@@ -18,25 +17,25 @@ const route = d => `https://www.google.com/maps/dir/?api=1&destination=${d.lat},
 const ORDE = { crit: 0, warn: 1, offline: 2, ok: 3, new: 4 };
 const DIEP = { overzicht: 0, kaart: 0, meldingen: 0, meer: 0, apparaat: 2 };
 const TERUG = { rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Meetwaarden', analyse: 'Analyse', apparaat: '' };
-const TITEL = { kaart: 'Kaart', meldingen: 'Meldingen', meer: 'Meer' };
+const TITEL = { overzicht: 'Bakken', meldingen: 'Meldingen', meer: 'Meer' };
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function telefoon(x) {
-  let spoor = [], was = null, kies = '', zoek = '', gekozen = null;
+  let spoor = [], was = null, kies = '', zoek = '';
 
   function shell() {
     put($('#app'), html`<div class="tel"><header class="kop"><button class="iconbtn terug" data-act="terug" aria-label="Terug">${icon('back', 26)}</button><h1 id="title"></h1>
         <label class="wissel"><span id="pname"></span>${icon('down', 22)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></header>
       <main id="view" tabindex="-1"></main>
-      <nav class="balk" aria-label="Hoofdmenu">${[['overzicht', 'Overzicht', 'home'], ['kaart', 'Kaart', 'map'], null, ['meldingen', 'Meldingen', 'bell'], ['meer', 'Meer', 'dots']].map(k => k
+      <nav class="balk" aria-label="Hoofdmenu">${[['kaart', 'Kaart', 'map'], ['overzicht', 'Bakken', 'bin'], null, ['meldingen', 'Meldingen', 'bell'], ['meer', 'Meer', 'dots']].map(k => k
         ? html`<a href="#${k[0]}" data-tab="${k[0]}">${icon(k[2], 25)}<span>${k[1]}</span><em></em></a>`
         : x.can('medewerker') && html`<button class="plus" data-act="add" aria-label="Sensor koppelen">${icon('plus', 28)}</button>`)}</nav></div>`);
     $('#pick').onchange = e => { const v = e.target.value; e.target.value = x.P.id; v === 'new' ? x.projectForm() : x.openProject(Number(v)); };
   }
   /** Titel, terugknop en de richting waarin het scherm binnenschuift. */
   function scherm(v) {
-    const hier = location.hash || '#overzicht', el = $('#view');
-    document.body.dataset.scherm = v; document.body.classList.toggle('dieper', v in TERUG);
+    const hier = location.hash || '#kaart', el = $('#view');
+    document.body.classList.toggle('dieper', v in TERUG);
     if (v in TERUG && v !== 'apparaat') $('#title').textContent = TERUG[v]; else if (v in TITEL) $('#title').textContent = TITEL[v];
     if (was && was.hier !== hier) {
       const terug = spoor.at(-1) === hier, a = DIEP[was.v] ?? 1, b = DIEP[v] ?? 1;
@@ -45,11 +44,11 @@ export function telefoon(x) {
     }
     was = { hier, v };
   }
-  const terug = () => spoor.length ? history.back() : location.hash = was?.v === 'apparaat' ? 'overzicht' : 'meer';
+  const terug = () => spoor.length ? history.back() : location.hash = was?.v === 'apparaat' ? 'kaart' : 'meer';
 
   function nav() {
     const { S, P } = x, open = S.alerts.filter(a => !a.ack_by).length, v = document.body.dataset.scherm;
-    const actief = v === 'apparaat' ? (spoor.findLast(h => /^#(kaart|meldingen|meer)$/.test(h)) ?? '#overzicht').slice(1) : v in TERUG ? 'meer' : v;
+    const actief = v === 'apparaat' ? (spoor.findLast(h => /^#(overzicht|meldingen|meer)$/.test(h)) ?? '#kaart').slice(1) : v in TERUG ? 'meer' : v;
     document.querySelectorAll('[data-tab]').forEach(a => { a.toggleAttribute('aria-current', a.dataset.tab === actief); if (a.dataset.tab === 'meldingen') $('em', a).textContent = open || ''; });
     renew($('#pname'), html`${P.none ? 'BOR-IoT' : P.name}`);
     renew($('#pick'), html`${S.projects.map(p => html`<option value="${p.id}">${p.name}</option>`)}${x.can('beheerder') && html`<option value="new">+ Nieuw project of gemeente</option>`}`);
@@ -92,25 +91,6 @@ export function telefoon(x) {
     return { update };
   }
 
-  /* ---------- kaart ---------- */
-  function kaart(el) {
-    put(el, html`<div id="map"></div><div id="mkaartje"></div>`);
-    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices }), toon = id => { gekozen = id; update(); };
-    const draw = markers(map, toon);
-    map.on('click', () => toon(null));
-    function update() {
-      const d = x.S.devices.find(y => y.id === gekozen);
-      draw(x.S.devices, true);
-      document.querySelectorAll('[data-pin]').forEach(p => p.classList.toggle('hot', Number(p.dataset.pin) === gekozen));
-      renew($('#mkaartje'), d ? html`<section class="kaartje">${beeld(d)}<div><b>${d.name}</b><small>${STATUS[d.status]}${d.last_seen ? ', ' + ago(d.last_seen) : ''}</small></div><strong class="${d.status}">${d.value === undefined ? '' : fmt(TYPES[d.type].primary, d.value)}</strong>
-        <p><a class="btn quiet" target="_blank" rel="noopener" href="${route(d)}">${icon('nav')}Route</a><button class="btn" data-act="open" data-id="${d.id}">Openen</button></p></section>` : !x.S.devices.length && html`<section class="kaartje leeg">Hier komen je sensoren te staan.</section>`);
-    }
-    if (x.S.devices.length) fit(map, x.S.devices, 60, 16);
-    const d = x.S.devices.find(y => y.id === gekozen); if (d) map.setView([d.lat, d.lng], 17, { animate: false }); else gekozen = null;
-    update();
-    return { update };
-  }
-
   /* ---------- meer ---------- */
   function meer(el) {
     const { S, P } = x, los = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -135,7 +115,7 @@ export function telefoon(x) {
       <section class="vlak"><header><h2>Verloop</h2><div class="seg small">${delen.map(([k, l]) => html`<button data-act="mduur" data-v="${k}" aria-pressed="${k === D.range}">${l}</button>`)}</div></header><div class="plot" id="mplot"></div></section>
       <section class="vlak"><dl id="mlijst2"></dl></section>`);
     view.update = () => {
-      const d = x.byId(id); if (!d) { location.hash = 'overzicht'; return; }
+      const d = x.byId(id); if (!d) { location.hash = 'kaart'; return; }
       $('#title').textContent = d.name;
       const eta = x.etaText(d);
       renew($('#mstand'), html`${beeld(d)}<div><strong>${fmt(m, d.value)}</strong>${badge(d.status)}<small>${d.last_seen ? 'Gemeten ' + ago(d.last_seen) : 'Nog geen meting'}</small>${eta && d.status !== 'crit' && html`<small class="eta">${eta[0].toUpperCase() + eta.slice(1)}</small>`}</div>`);
@@ -158,8 +138,7 @@ export function telefoon(x) {
     terug,
     mkies: e => { kies = e.dataset.v; x.view.update(); },
     mduur: e => { x.D.range = e.dataset.v; e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e)); x.view.duur(); },
-    opkaart: e => { gekozen = Number(e.dataset.id); location.hash = 'kaart'; },
     ronde: () => { const g = rulesFor(x.S.rules, 'bin', {}, 'fill').map(r => r.value); if (g.length) x.R.bin = Math.max(10, Math.min(95, Math.floor(Math.min(...g) / 5) * 5)); x.R.type = 'bin'; location.hash = 'rondes'; },
   };
-  return { shell, scherm, nav, overzicht, kaart, meer, apparaat, act };
+  return { shell, scherm, nav, overzicht, meer, apparaat, act };
 }

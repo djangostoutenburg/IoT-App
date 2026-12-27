@@ -1,5 +1,5 @@
-import { icon, html, put } from './ui.js';
-import { fmt, TYPES } from './shared/types.js';
+import { icon, html, put, share } from './ui.js';
+import { fmt, METRICS, TYPES } from './shared/types.js';
 import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 
@@ -7,7 +7,7 @@ const PRE = window.borPreview; let source;
 const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';
 
 /** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */
-export function makeMap(el, state, { all } = {}) {
+export function makeMap(el, state, { all, pad } = {}) {
   const map = L.map(el, { zoomControl: false, minZoom: 7, maxZoom: 21, maxBounds: PRE && [[50.3, 2.6], [54, 7.8]] }), pdok = state.tiles === 'pdok';
   // Leaflet geeft de kaart focus bij het indrukken; zonder dit verspringt het scherm en mist de klik.
   el.focus = () => HTMLElement.prototype.focus.call(el, { preventScroll: true });
@@ -18,7 +18,7 @@ export function makeMap(el, state, { all } = {}) {
   bar.onAdd = () => {
     const box = L.DomUtil.create('div', 'leaflet-bar'); L.DomEvent.disableClickPropagation(box);
     const btn = (ic, label, f) => { const b = L.DomUtil.create('button', 'mapbtn', box); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); put(b, icon(ic, 19)); b.onclick = () => f(b); };
-    if (all) btn('target', 'Alle plekken in beeld', () => fit(map, all()));
+    if (all) btn('target', 'Alle plekken in beeld', () => fit(map, all(), pad?.(), 16));
     if (pdok && !PRE) { let photo; btn('map', 'Luchtfoto aan of uit', b => { if (photo) { photo.remove(); photo = null; base.addTo(map); } else { photo = L.tileLayer(PHOTO, { maxNativeZoom: 21, maxZoom: 21, detectRetina: true }).addTo(map); base.remove(); } b.setAttribute('aria-pressed', !!photo); }); }
     return box;
   };
@@ -35,7 +35,8 @@ export function markers(map, onClick) {
     const ids = new Set(list.map(d => d.id));
     for (const [id, m] of have) if (!ids.has(id)) { m.remove(); have.delete(id); }
     for (const d of list) {
-      const content = String(html`<span class="pin ${d.status}" data-pin="${d.id}"><svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 1C8 1 1 8 1 17c0 11 16 26 16 26s16-15 16-26C33 8 26 1 17 1z"/><circle cx="17" cy="17" r="11"/></svg>${icon(d.type, 16)}${showValue && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
+      const pct = d.value !== undefined && METRICS[TYPES[d.type].primary].unit === '%', rond = pct && d.status !== 'offline' && showValue;
+      const content = String(html`<span class="ring ${d.status}" data-pin="${d.id}" style="--v:${share(d.type, d.value) * 100}%"><span>${rond ? Math.round(d.value) : icon(d.type, 18)}</span>${showValue && !rond && d.value !== undefined && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
       let m = have.get(d.id);
       if (!m) {
         m = L.marker([d.lat, d.lng], { icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0] }) }).addTo(map).on('click', () => onClick(d.id));
@@ -53,7 +54,7 @@ export function markers(map, onClick) {
 
 export function fit(map, pts, pad = 26, maxZoom = 15) {
   map.invalidateSize({ pan: false });
-  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { padding: [pad, pad], maxZoom, animate: false });
+  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { ...(pad.paddingTopLeft ? pad : { padding: [pad, pad] }), maxZoom, animate: false });
 }
 /** Kaart met alle projecten, met hun naam erbij. */
 export function projectPins(map, list, onClick) {

@@ -51,8 +51,8 @@ export function pc(x) {
 
   /* ---------- analyse ---------- */
   const A = { range: '30d', op: 'overvol_uur', rij: [] };
-  function analyse(el, tabbar) {
-    put(el, html`${tabbar}<div class="tools"><div class="seg small">${[['7d', 'Laatste week'], ['30d', 'Laatste maand']].map(([k, l]) => html`<button data-act="aduur" data-v="${k}" aria-pressed="${k === A.range}">${l}</button>`)}</div><p></p><button class="btn quiet small" data-act="acsv">Exporteer rapport</button><button class="btn quiet small" data-act="aprint">Afdrukken</button></div><div id="arap"></div>`);
+  function analyse(el) {
+    put(el, html`<div class="tools"><div class="seg small">${[['7d', 'Laatste week'], ['30d', 'Laatste maand']].map(([k, l]) => html`<button data-act="aduur" data-v="${k}" aria-pressed="${k === A.range}">${l}</button>`)}</div><p></p><button class="btn quiet small" data-act="acsv">Exporteer rapport</button><button class="btn quiet small" data-act="aprint">Afdrukken</button></div><div id="arap"></div>`);
     const update = async () => {
       const pid = x.P.id, range = A.range, got = await x.api('GET', `/report?project=${pid}&range=${range}`).catch(e => (toast(e.message), []));
       if (!$('#arap') || pid !== x.P.id || range !== A.range) return;

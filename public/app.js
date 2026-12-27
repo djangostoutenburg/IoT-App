@@ -6,6 +6,7 @@ import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, ST
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
 import { pc } from './pc.js';
+import { thuis } from './thuis.js';
 import { TEL, telefoon } from './mobiel.js';
 import { makeMap, markers, fit, drawRoute, pickPoint, projectPins } from './map.js';
 
@@ -48,7 +49,7 @@ function choose(id) {
   S.alerts = S.allAlerts.filter(a => S.devices.some(d => d.id === a.device));
   store.set('project', { id: P.id });
 }
-function openProject(id) { if (id !== P.id) { choose(id); filter = null; opened.clear(); } location.hash.slice(1) === 'overzicht' ? go() : location.hash = 'overzicht'; }
+function openProject(id) { if (id !== P.id) { choose(id); filter = null; } ['', 'kaart'].includes(location.hash.slice(1)) ? go() : location.hash = 'kaart'; }
 let pending;
 function refresh() { // bundel snelle opeenvolgende wijzigingen
   pending ??= setTimeout(async () => { pending = null; try { await load(); view?.update?.(); updateNav(); wizardLive(); } catch { /* volgende melding probeert opnieuw */ } }, 400);
@@ -67,66 +68,51 @@ const alertText = a => a.metric === 'offline' ? 'Geen signaal meer' : `${METRICS
 const etaText = d => d.eta && (d.type === 'bin' ? 'bijna vol ' : 'te droog ') + until(d.eta);
 
 /* ---------- schil ---------- */
-const NAV = [['projecten', 'Projecten', 'layers'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route'], ['apparaten', 'Meetwaarden', 'list'], ['analyse', 'Analyse', 'chart'], ['instellingen', 'Instellingen', 'gear']];
-const VIEWS = { overzicht, regels, meldingen, apparaten, kaart, rondes, instellingen, apparaat, projecten, analyse: el => groot.analyse(el, tabbar('analyse')), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
-// Tabbladen van de organisatie; een sensor heeft zijn eigen tabbladen.
-const TABS = [['overzicht', 'Dashboard', 'grid'], ['regels', 'Slimme regels', 'gear'], ['meldingen', 'Meldingen', 'bell'], ['apparaten', 'Meetwaarden', 'list'], ['analyse', 'Analyse', 'chart'], ['kaart', 'Locatie', 'nav']];
-const tabbar = now => html`<nav class="tabs" aria-label="Onderdelen">${TABS.map(([id, l, ic]) => html`<a href="#${id}" ${id === now && 'aria-current=page'}>${icon(ic, 18)}${l}</a>`)}
-  ${can('medewerker') && html`<button class="btn line" data-act="add">${icon('plus', 18)}Sensor koppelen</button>`}</nav>`;
-const opened = new Set(), shown = {};
+const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
+const MEER = [['apparaten', 'Meetwaarden', 'list'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['instellingen', 'Instellingen', 'gear']];
+const VIEWS = { kaart: el => home.kaart(el), overzicht, regels, meldingen, apparaten, rondes, instellingen, apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
   if (TEL.matches) return tel.shell();
-  put($('#app'), html`<div class="shell">
-    <nav class="nav" aria-label="Hoofdmenu">
-      <a class="logo" href="#overzicht">${LOGO}</a>
-      <label class="switch"><span id="pname"></span>${icon('caret', 16)}<select id="pick" aria-label="Kies een project of gemeente"></select></label>
-      <div class="scroller"><a href="#overzicht" data-nav="overzicht">${icon('grid')}<span>Dashboard</span></a><div class="tree" id="tree"></div>
-      ${NAV.map(([id, label, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic)}<span>${label}</span><em></em></a>`)}</div>
-      <div class="who"><span>${S.org.name}</span><button data-act="logout">Uitloggen</button></div>
-    </nav>
-    <div class="page"><header class="topbar"><button class="iconbtn fold" data-act="fold" aria-label="Menu in- of uitklappen">${icon('menu')}</button><h1 id="title"></h1>
-      <label class="find"><input id="find" type="search" list="names" placeholder="Zoek een plek" aria-label="Zoek een plek">${icon('search', 26)}<datalist id="names"></datalist></label>
-      <span class="avatar" title="${S.me.name}">${S.me.name.split(/[\s-]+/).slice(0, 2).map(w => w[0].toUpperCase()).join('')}</span></header>
-    <main id="view" tabindex="-1"></main></div></div>`);
+  put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="BOR-IoT, naar de kaart">${LOGO}</a>
+      <label class="switch"><span id="pname"></span>${icon('down', 18)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></div>
+    <nav class="pil" aria-label="Hoofdmenu">${NAV.map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}<span>${l}</span><em></em></a>`)}
+      <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span></summary><div class="menu2">${MEER.map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}</a>`)}<p>${S.me.name}<small>${S.org.name}</small></p>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
+      ${can('medewerker') && html`<button class="plus2" data-act="add">${icon('plus', 19)}<span>Sensor</span></button>`}</nav></header>
+    <div class="regel"><button class="iconbtn" data-act="terug" aria-label="Terug">${icon('back', 24)}</button><h1 id="title"></h1></div>
+    <main id="view" tabindex="-1"></main></div>`);
   $('#pick').onchange = e => { const v = e.target.value; e.target.value = P.id; v === 'new' ? projectForm() : openProject(Number(v)); };
-  $('#find').onchange = e => {
-    const v = e.target.value.trim().toLowerCase(), d = v && (S.devices.find(x => x.name.toLowerCase() === v) ?? S.devices.find(x => x.name.toLowerCase().includes(v)));
-    if (d) { openDevice(d.id); e.target.value = ''; } else if (v) toast('Geen plek met die naam');
-  };
 }
+document.addEventListener('click', e => { const m = $('#meer'); if (m?.open && !e.target.closest('#meer summary')) m.open = false; });
+document.addEventListener('keydown', e => { const m = $('#meer'); if (e.key === 'Escape' && m?.open) { m.open = false; $('summary', m).focus(); } });
 function updateNav() {
   if (TEL.matches) return tel.nav();
-  const now = location.hash.slice(1).split('-')[0] || 'overzicht', open = S.alerts.filter(a => !a.ack_by).length;
+  const now = document.body.dataset.scherm, open = S.alerts.filter(a => !a.ack_by).length;
   document.querySelectorAll('[data-nav]').forEach(a => {
     a.toggleAttribute('aria-current', a.dataset.nav === now);
     if (a.dataset.nav === 'meldingen') $('em', a).textContent = open || '';
   });
-  renew($('#pname'), html`<b>${P.none ? 'Nog geen project' : P.name}</b><small>${P.none ? 'Maak er een aan' : KINDS[P.kind]}</small>`);
+  $('#meer').classList.toggle('nu', MEER.some(m => m[0] === now));
+  renew($('#pname'), html`${P.none ? 'Nog geen project' : P.name}`);
   renew($('#pick'), html`${Object.entries(KINDS).map(([k, l]) => { const g = S.projects.filter(p => p.kind === k); return g.length > 0 && html`<optgroup label="${l}">${g.map(p => html`<option value="${p.id}">${p.name}</option>`)}</optgroup>`; })}${can('beheerder') && html`<option value="new">+ Nieuw project of gemeente</option>`}`);
   $('#pick').value = P.id;
-  renew($('#names'), S.devices.map(d => html`<option value="${d.name}">${TYPES[d.type].label}</option>`));
-  renew($('#tree'), present().map(t => {
-    const l = S.devices.filter(d => d.type === t), on = opened.has(t), n = shown[t] ?? 4, list = l.filter((d, i) => i < n || d.id === openId);
-    return html`<button class="group" data-act="group" data-v="${t}" aria-expanded="${on}">${icon(on ? 'folderopen' : 'folder')}<span>${TYPES[t].plural}</span>${icon('down', 18)}</button>
-      ${on && html`<ul>${list.map(d => html`<li><button data-act="open" data-id="${d.id}" ${d.id === openId && 'aria-current'}><i class="${d.status}">${icon(t, 14)}</i><span>${d.name}</span></button></li>`)}${l.length > list.length && html`<li><button data-act="more" data-v="${t}">${icon('plus', 18)}<span>Meer laden</span></button></li>`}</ul>`}`;
-  }));
 }
 const present = () => Object.keys(TYPES).filter(t => S.devices.some(d => d.type === t));
 function go() {
   if (!S) return;
-  const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (name !== 'apparaat' || byId(id)) ? name : 'overzicht';
+  const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (name !== 'apparaat' || byId(id)) ? name : 'kaart';
   if (v === 'apparaat' && byId(id).project !== P.id) choose(byId(id).project);
   map?.stop().remove(); map = null; openId = v === 'apparaat' ? Number(id) : null; document.body.classList.remove('maxed');
   $('#view').className = 'v-' + v; $('#view').onchange = null; editing = false;
-  $('#title').textContent = openId ? byId(openId).name : NAV.find(n => n[0] === v && ['projecten', 'rondes', 'instellingen'].includes(v))?.[1] ?? P.name;
-  if (openId) opened.add(byId(openId).type);
+  $('#title').textContent = openId ? byId(openId).name : [...NAV, ...MEER].find(n => n[0] === v)?.[1] ?? P.name;
+  document.body.dataset.scherm = v;
   if (TEL.matches) tel.scherm(v);
   view = VIEWS[v]($('#view')) ?? null;
   updateNav(); $('#view').scrollTop = 0;
 }
-addEventListener('hashchange', go);
+let stappen = 0;
+addEventListener('hashchange', () => { stappen++; go(); });
 
 /* ---------- dashboard ---------- */
 const RANGES = [['24h', 'Laatste dag', 1], ['7d', 'Laatste week', 7], ['30d', 'Laatste maand', 30]];
@@ -177,23 +163,16 @@ function overzicht(el) {
   if (TEL.matches) return tel.overzicht(el);
   const types = present();
   if (filter && !types.includes(filter)) filter = null;
-  if (P.none) {
-    put(el, html`<section class="widget start"><h2>Maak je eerste project of gemeente</h2><p>Daarna koppel je er je eigen sensoren aan.</p>
-      <div class="acts">${can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus')}Nieuw project of gemeente</button>`}</div></section><div class="bigmap"><div id="map"></div></div>`);
-    map = makeMap($('#map'), S); map.setZoom(8, { animate: false });
-    return { update: () => P.none || go() };
-  }
   if (!S.devices.length) {
-    put(el, html`${tabbar('overzicht')}<section class="widget start"><h2>${P.public && !PRE ? 'Sensoren worden opgehaald' : `Koppel de eerste sensor in ${P.name}`}</h2><p>${P.public && !PRE ? 'De openbare sensoren in de buurt verschijnen hier vanzelf, meestal binnen een minuut.' : 'Vul de code van je vulgraadsensor in, geef de bak een naam en prik de plek op de kaart.'}</p>
-      <div class="acts">${can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Sensor koppelen</button>`}${can('beheerder') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div></section><div class="bigmap"><div id="map"></div></div>`);
-    map = makeMap($('#map'), S);
+    put(el, html`<section class="widget start"><h2>${P.none ? 'Nog geen project' : 'Nog geen sensoren'}</h2><p>${P.none ? 'Maak eerst een project of gemeente aan.' : `Zodra je een sensor koppelt in ${P.name}, zie je hier alle cijfers.`}</p>
+      <div class="acts">${P.none ? can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus')}Project aanmaken</button>` : can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Sensor koppelen</button>`}</div></section>`);
     return { update: () => S.devices.length && go() };
   }
   const list = () => S.devices.filter(d => !filter || d.type === filter);
   const main = filter ?? (types.includes('climate') ? 'climate' : types[0]), other = !filter && types.find(t => t !== main), extra = second(main, S.devices);
   const meters = [[main, TYPES[main].primary, title(main)], other ? [other, TYPES[other].primary, title(other)] : extra && [main, extra, METRICS[extra].label]].filter(Boolean);
   const lines = [TYPES[main].primary, extra].filter(Boolean), keep = {};
-  put(el, html`${tabbar('overzicht')}${toolbar(B.range, typePick())}<div id="kpis"></div><div class="board">
+  put(el, html`${toolbar(B.range, typePick())}<div id="kpis"></div><div class="board">
     ${meters.map(([, , name], i) => widget('m-' + i, name, '', 'c3 gaugew'))}
     ${widget('chart', lines.map(m => METRICS[m].label).join(' / '), html`<div class="plot"></div>`, meters.length === 2 ? 'c6' : 'c9')}
     ${widget('alarm', 'Meldingen', html`${alarmBar()}<div id="alarms"></div>`, 'c5 flush')}
@@ -225,28 +204,10 @@ function overzicht(el) {
   return { update, resize: () => view.redraw?.(), every: chart };
 }
 
-/* ---------- locatie ---------- */
-function kaart(el) {
-  if (TEL.matches) return tel.kaart(el);
-  put(el, html`${tabbar('kaart')}<div class="tools">${typePick()}<p class="note">Klik links op een sensor om erheen te gaan, of op een plek op de kaart voor de metingen</p></div><div class="mapview"><aside class="panel"><input id="mq" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam"><ul id="mlist"></ul></aside><div class="bigmap"><div id="map"></div></div></div>`);
-  const list = () => S.devices.filter(d => !filter || d.type === filter);
-  map = makeMap($('#map'), S, { all: list });
-  const draw = markers(map, openDevice), hot = id => document.querySelectorAll('[data-pin]').forEach(p => p.classList.toggle('hot', p.dataset.pin === id));
-  const update = () => {
-    draw(list(), true);
-    const l = list().filter(d => d.name.toLowerCase().includes($('#mq').value.toLowerCase())).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (b.value ?? -1) - (a.value ?? -1));
-    renew($('#mlist'), l.length ? l.map(d => html`<li data-id="${d.id}"><button data-act="fly" data-id="${d.id}">${mini(d)}<span><b>${d.name}</b><small>${STATUS[d.status]}, ${ago(d.last_seen)}</small></span><strong>${d.value === undefined ? '' : fmt(TYPES[d.type].primary, d.value)}</strong></button><button class="iconbtn" data-act="open" data-id="${d.id}" aria-label="Open ${d.name}">${icon('next', 18)}</button></li>`) : html`<li class="empty">Geen sensoren gevonden.</li>`);
-  };
-  $('#mq').oninput = update; $('#mlist').onmouseover = e => hot(e.target.closest('li')?.dataset.id); $('#mlist').onmouseleave = () => hot();
-  $('#ftype').onchange = e => { filter = e.target.value || null; go(); };
-  update(); fit(map, list(), 60, 16);
-  return { update };
-}
-
 /* ---------- slimme regels ---------- */
 function regels(el) {
   const admin = can('beheerder');
-  put(el, html`${tabbar('regels')}<div class="settings"><section class="panel full"><h2>Wanneer krijg je een melding</h2><div class="rules">${Object.entries(TYPES).map(([k, t]) => html`<div><h3>${icon(k)}${t.plural}</h3>${S.rules.filter(r => r.type === k).map(r => html`<div class="rule">
+  put(el, html`<div class="settings"><section class="panel full"><h2>Wanneer krijg je een melding</h2><div class="rules">${Object.entries(TYPES).map(([k, t]) => html`<div><h3>${icon(k)}${t.plural}</h3>${S.rules.filter(r => r.type === k).map(r => html`<div class="rule">
       <label class="check"><input type="checkbox" data-rule="${r.id}" data-k="enabled" ${r.enabled && 'checked'} ${!admin && 'disabled'}><span>${METRICS[r.metric].label} ${r.op === '>' ? 'vanaf' : 'tot'}</span></label>
       <span class="unit"><input type="number" step="any" data-rule="${r.id}" data-k="value" value="${r.value}" aria-label="Grens ${METRICS[r.metric].label}" ${!admin && 'disabled'}>${METRICS[r.metric].unit}</span>${badge(r.severity)}</div>`)}</div>`)}</div></section></div>`);
   el.onchange = async e => {
@@ -261,7 +222,7 @@ function regels(el) {
 const q = { text: '', type: '', status: '', sort: 'status', om: false };
 const SORT = { status: (a, b) => ORDER[a.status] - ORDER[b.status], naam: (a, b) => a.name.localeCompare(b.name, 'nl'), type: (a, b) => a.type.localeCompare(b.type), stand: (a, b) => (b.value ?? -1e9) - (a.value ?? -1e9), eta: (a, b) => (a.eta ?? 9e15) - (b.eta ?? 9e15), accu: (a, b) => (a.last.battery ?? 999) - (b.last.battery ?? 999), gemeten: (a, b) => (b.last_seen ?? 0) - (a.last_seen ?? 0) };
 function apparaten(el) {
-  put(el, html`${tabbar('apparaten')}<div class="tools"><p class="note" id="count"></p><input id="q" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${q.text}">
+  put(el, html`<div class="tools"><p class="note" id="count"></p><input id="q" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${q.text}">
       <select id="qt" aria-label="Type"><option value="">Alle types</option>${Object.entries(TYPES).map(([k, t]) => html`<option value="${k}" ${q.type === k && 'selected'}>${t.plural}</option>`)}</select>
       <select id="qs" aria-label="Status"><option value="">Elke status</option>${Object.entries(STATUS).map(([k, t]) => html`<option value="${k}" ${q.status === k && 'selected'}>${t}</option>`)}</select><button class="btn quiet" data-act="export">Exporteer CSV</button></div>
     <div class="panel"><table class="devices"><thead><tr>${[['naam', 'Naam', ''], ['type', 'Type', 'wide'], ['stand', 'Stand', ''], ['status', 'Status', ''], ['eta', 'Verwachting', 'xwide'], ['accu', 'Batterij', 'wide num'], ['gemeten', 'Laatste meting', 'wide']].map(([k, l, c]) => html`<th class="${c}" data-sort="${k}"><button data-act="sorteer" data-v="${k}">${l}${icon('caret', 13)}</button></th>`)}</tr></thead><tbody id="tb"></tbody></table></div>`);
@@ -312,7 +273,7 @@ function rondes(el) {
 
 /* ---------- meldingen ---------- */
 function meldingen(el) {
-  put(el, html`${tabbar('meldingen')}<div class="duo"><section class="panel"><h2>Open</h2><div id="open"></div></section><section class="panel"><h2>Opgelost</h2><div id="hist"></div></section></div>`);
+  put(el, html`<div class="duo"><section class="panel"><h2>Open</h2><div id="open"></div></section><section class="panel"><h2>Opgelost</h2><div id="hist"></div></section></div>`);
   const item = a => { const d = byId(a.device); return d?.project === P.id && html`<li>${a.closed ? '' : badge(a.metric === 'offline' ? 'offline' : a.severity)}<button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span><b>${d.name}</b><small>${alertText(a)}</small></span></button>
     <span class="time">${a.closed ? `${when(a.opened)}, opgelost na ${until(Date.now() + a.closed - a.opened).replace('over ', '')}` : ago(a.opened)}</span>
     ${!a.closed && (a.ack_by ? html`<span class="time">Opgepakt door ${a.ack_by}</span>` : can('medewerker') && html`<button class="btn small" data-act="ack" data-id="${a.id}">Oppakken</button>`)}</li>`; };
@@ -404,7 +365,7 @@ function apparaat(el) {
     view.redraw = plot(box, meters.map((m, i) => ({ metric: m, name: byId(id)?.name ?? '', pts: got[i] })), { keep, limits: rules(meters[0]).map(r => ({ value: r.value, label: `${STATUS[r.severity]} ${fmt(meters[0], r.value)}` })) });
   }
   function update() {
-    const d = byId(id); if (!d) { location.hash = 'overzicht'; return; }
+    const d = byId(id); if (!d) { location.hash = 'kaart'; return; }
     renew($('#lead'), `${t.label}${d.last_seen ? '' : ', nog geen meting'}${pub ? ', bron: ' + pub.source : ''}`);
     $('#title').textContent = d.name;
     log();
@@ -556,16 +517,12 @@ const act = {
   open: e => openDevice(e.dataset.id), add: () => wizard(), prep: () => wizard(true), wtab: e => { W.tab = e.dataset.v; wizardStep(); },
   newproject: () => projectForm(), editproject: e => projectForm(S.projects.find(p => p.id === Number(e.dataset.id))), openproject: e => openProject(Number(e.dataset.id)),
   delproject: async e => { await api('DELETE', '/projects/' + e.dataset.id); $('#dialog').close(); await load(); toast('Project verwijderd'); location.hash.slice(1) === 'projecten' ? go() : location.hash = 'projecten'; },
-  more: e => { shown[e.dataset.v] = (shown[e.dataset.v] ?? 4) + 20; updateNav(); },
   reload: () => { left = 30; refresh(); view?.every?.(); },
   edit: () => { editing = !editing; const b = $('.board'); b.classList.toggle('edit', editing); $('#elabel').textContent = editing ? 'Klaar met bewerken' : 'Widgets bewerken'; if (!editing) saveBoard(); view.resize?.(); },
   shift: e => { const w = e.closest('.widget'), n = e.dataset.v < 0 ? w.previousElementSibling : w.nextElementSibling; if (n) { e.dataset.v < 0 ? n.before(w) : n.after(w); saveBoard(); e.focus(); } },
   hide: e => { const w = e.closest('.widget'); w.hidden = !w.hidden; saveBoard(); },
   full: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
-  group: e => { const t = e.dataset.v; opened.has(t) ? opened.delete(t) : opened.add(t); updateNav(); },
-  fold: () => { document.body.classList.toggle('folded'); setTimeout(() => dispatchEvent(new Event('resize')), 50); },
   max: e => { const w = e.closest('.widget'), on = w.classList.toggle('max'); document.body.classList.toggle('maxed', on); view.resize?.(); },
-  fly: e => { const d = byId(e.dataset.id); map.flyTo([d.lat, d.lng], 18, { duration: .8 }); },
   sorteer: e => { const k = e.dataset.v; q.om = q.sort === k && !q.om; q.sort = k; view.update(); },
   dtab: e => { D.tab = e.dataset.v; go(); },
   rtype: e => { R.type = e.dataset.v; go(); },
@@ -575,7 +532,7 @@ const act = {
   copy: async e => { try { await navigator.clipboard.writeText(e.dataset.v); toast('Gekopieerd'); } catch { toast('Kopiëren lukte niet, selecteer de tekst'); } },
   ack: async e => { await api('POST', `/alerts/${e.dataset.id}/ack`); toast('Melding opgepakt'); refresh(); },
   visit: async e => { await api('POST', `/devices/${e.dataset.id}/visit`); doneNow.add(+e.dataset.id); setTimeout(() => doneNow.delete(+e.dataset.id), 3600e3); toast('Genoteerd in het logboek'); refresh(); },
-  deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); toast('Sensor verwijderd'); location.hash = 'overzicht'; refresh(); },
+  deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); toast('Sensor verwijderd'); location.hash = 'kaart'; refresh(); },
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
   export: () => { const t = q.type || 'bin'; if (PRE) return toast('Exporteren kan alleen in de echte app');
@@ -591,7 +548,8 @@ const act = {
 };
 const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, openProject, projectForm, etaText, alertText });
 const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: () => tel.act.ronde() });
-Object.assign(act, tel.act, groot.act);
+const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, api, can, byId, go, etaText });
+Object.assign(act, tel.act, groot.act, home.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
