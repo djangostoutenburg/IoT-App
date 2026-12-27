@@ -67,6 +67,8 @@ form{display:grid;gap:14px}label,.lab{display:grid;gap:5px;font-weight:500;font-
 .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:26px 48px}.rules h3{display:flex;align-items:center;gap:8px;margin-bottom:4px}.rule{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;border-top:1px solid var(--rule);padding:6px 0}.rule .check{flex:1 1 150px}.rule .unit{width:150px}.rule .unit input{width:84px!important;min-height:38px}
 .team li{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--rule);padding:8px 0;min-height:56px}.team span{display:grid;overflow-wrap:anywhere}
 .secret{display:flex;gap:10px;align-items:center;background:var(--soft);padding:10px 12px;border-radius:6px}.secret code{flex:1}code{overflow-wrap:anywhere;font-size:14px}
+.conn{display:grid;gap:16px}.conn .two{align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}.conn:not(:has([value=sim]:checked)) .for-sim,.conn:has([value=lora]:checked) .for-board,.conn:not(:has([value=lora]:checked)) .for-lora{display:none}
+.steps{list-style:decimal;margin:0;padding-left:22px;display:grid;gap:12px;line-height:1.5}.steps li::marker{font-weight:600}.wires{width:auto;margin-top:8px}.wires th,.wires td{padding:5px 22px 5px 0;text-align:left}
 pre{overflow-x:auto;background:var(--soft);padding:14px;border-radius:6px;font-size:13px;line-height:1.5;margin:0}
 
 .log li{display:flex;justify-content:space-between;gap:14px;border-top:1px solid var(--rule);padding:7px 0;font-size:15px}.log time{color:var(--dim);white-space:nowrap}

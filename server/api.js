@@ -1,5 +1,6 @@
 import { all, get, run, tx } from './db.js';
 import { KINDS, METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
+import { linkConf, offlineAfter } from '../shared/bord.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
@@ -33,7 +34,7 @@ const view = d => ({ id: d.id, project: d.project, type: d.type, name: d.name, l
   last: JSON.parse(d.last), last_seen: d.last_seen, eta: d.eta });
 
 function config(type, c = {}) {
-  const out = { offline_h: num(c.offline_h ?? 6, 1, 720, 'Offline na (uur)') };
+  const link = linkConf(c, need), out = { offline_h: num(c.offline_h ?? offlineAfter(link), 1, 720, 'Offline na (uur)'), ...link };
   if (type === 'bin') out.depth_cm = num(c.depth_cm ?? 100, 5, 1000, 'Diepte van de bak');
   if (TYPES[type].waters) {
     const a = c.auto ?? {};

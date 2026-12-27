@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 process.env.DB_PATH = ':memory:'; process.env.PORT = '0';
 const { server } = await import('../server/index.js');
 const { planRoute, km } = await import('../shared/route.js');
+const { sketch } = await import('../shared/bord.js');
 const { forecast } = await import('../shared/forecast.js');
 const { isPublic, checkWebhook } = await import('../server/notify.js');
 const { checkOffline } = await import('../server/ingest.js');
@@ -48,6 +49,25 @@ test('koppelen, meten, melding openen, oppakken en sluiten', async () => {
   assert.equal((await state(c)).alerts.length, 1);
   await send(d.key, { fill: 69 }); assert.equal((await state(c)).alerts.length, 1, 'marge');
   await send(d.key, { fill: 5 }); assert.equal((await state(c)).alerts.length, 0);
+});
+
+test('verbinding: simkaart, wifi en LoRaWAN', async () => {
+  const c = await signup('sim@test.nl'), add = (config, more) => c('POST', '/api/devices', { type: 'bin', name: 'Bak', ...place, config, ...more });
+  const { data: d } = await add({ conn: 'sim', apn: ' iot.test ', iccid: '8931 0000 0000 0000 000', every_h: 12, vreemd: 1 });
+  const conf = async () => (await state(c)).devices.find(x => x.id === d.id).config;
+  assert.deepEqual(await conf(), { offline_h: 25, conn: 'sim', every_h: 12, apn: 'iot.test', iccid: '8931000000000000000', depth_cm: 100 });
+  for (const fout of [{ conn: 'fax' }, { conn: 'sim', apn: 'a"b' }, { conn: 'sim', iccid: '12' }, { conn: 'wifi', every_h: 0 }]) assert.equal((await add(fout)).status, 400);
+  assert.equal((await c('PATCH', `/api/devices/${d.id}`, { config: { conn: 'wifi' } })).status, 200);
+  assert.equal((await conf()).apn, undefined);
+});
+
+test('programma voor het bordje: sleutel, adres en APN staan er veilig in', () => {
+  const o = { link: 'sim', apn: 'iot.test', every_h: 4, type: 'bin', metric: 'fill', name: 'Bak\nint x; \\', key: 'pp_abc', url: 'https://bor.test/api/v1/measurements' }, s = sketch(o);
+  for (const x of ['"iot.test"', '"pp_abc"', '"https://bor.test/api/v1/measurements"', 'distance_cm', 'PPP_MODEM_SIM7070']) assert.ok(s.includes(x), x);
+  assert.ok(!/^int x/m.test(s)); assert.ok(!/\\$/m.test(s.split('\n')[0]));
+  assert.ok(sketch({ ...o, apn: 'a"b' }).includes('"a\\"b"'));
+  const w = sketch({ ...o, link: 'wifi', type: 'tree', metric: 'soil' });
+  assert.ok(w.includes('WiFi.begin') && !w.includes('PPP') && w.includes('return NAN') && !w.includes('distance_cm'));
 });
 
 test('irrigatie: opdracht ophalen, afmelden en automatisch water', async () => {

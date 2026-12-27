@@ -39,6 +39,15 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 - Bomen met waterklep krijgen in het antwoord `commands: [{"id": 7, "type": "water", "liters": 40}]`. Een opdracht wordt één keer uitgegeven. Meld hem af met `{"done": [7]}`.
 - LoRaWAN gaat via een webhook van The Things Stack naar `/api/v1/ttn`; het token maak je bij Instellingen. Een klep aansturen via LoRaWAN zit er nog niet in.
 
+### Zelfgebouwd bordje met simkaart
+
+Kies bij het toevoegen simkaart, wifi of LoRaWAN. Bij simkaart en wifi maakt de app een Arduino-programma met de sleutel, het adres en de APN er al in (`shared/bord.js`). Het is geschreven voor de LilyGO T-SIM7080G (LTE-M) en bij prullenbakken voor de afstandssensor A02YYUW: VCC op DC5, GND op GND, TX op IO18.
+
+- Nodig: Arduino-kern `esp32` 4.0 of nieuwer en de bibliotheek XPowersLib.
+- Het bordje meet, verstuurt via HTTPS en slaapt daarna. Lukt versturen niet, dan probeert het het na een uur opnieuw.
+- Voor andere typen vul je `leesSensor()` zelf in. Een waterklep bedienen zit niet in het programma.
+- Het programma compileert en linkt met kern 4.0.0, maar is nog niet op een echt bordje getest.
+
 ## Projecten en gemeentes
 
 Een organisatie verdeelt haar sensoren over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
