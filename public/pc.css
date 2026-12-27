@@ -10,7 +10,8 @@
 [data-scherm=kaart] .top{position:absolute;inset:0 0 auto}[data-scherm=kaart] .regel{display:none}[data-scherm=kaart] .merk{border-radius:24px 24px 0 0;min-height:68px;box-shadow:none}
 .paneel{left:20px;top:88px;width:372px;max-height:calc(100% - 108px);border-radius:0 0 24px 24px;box-shadow:0 14px 34px #0b2d182e}.v-kaart::before{content:"";position:absolute;z-index:1;left:20px;top:20px;width:372px;height:120px;border-radius:24px;box-shadow:0 8px 34px #0b2d182e;pointer-events:none}.paneel .tkop{padding-top:14px}.tleeg{padding-top:14px}
 #tkaart{position:absolute;z-index:2;right:20px;bottom:40px;width:350px}
-.v-kaart .leaflet-top{top:84px}.v-kaart .leaflet-right{right:10px}.v-kaart .leaflet-top.leaflet-left{left:auto;right:10px;top:178px}
+.v-kaart .leaflet-top{top:84px}.v-kaart .leaflet-right{right:10px}
+.v-kaart .leaflet-bar :is(a,button){width:44px!important;height:44px!important;line-height:44px!important;display:grid;place-items:center;padding:0}
 .leaflet-touch .leaflet-bar,.leaflet-bar{border-radius:14px;overflow:hidden;box-shadow:0 3px 12px #0b2d1833!important;border:0}
 main{background:var(--page)}main>.tools{background:none;box-shadow:none;padding:6px 28px 4px;min-height:0}.btn,.iconbtn,.picker{border-radius:12px}.btn.quiet{box-shadow:none;background:#e1e8e3}.tools .btn.quiet,.tools .picker,.tools select,.tools input{background:#fff}.picker{border-color:transparent;min-height:42px}
 input:not([type=checkbox],[type=range]),select{border-radius:12px;border-color:#bcc8c0}.seg{border-radius:14px;background:#e1e8e3}.tools .seg{background:#fff}.seg button{border-radius:11px}.seg button[aria-pressed=true]{background:#0b3d1e}

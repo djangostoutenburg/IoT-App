@@ -43,7 +43,7 @@ export function thuis(x) {
     if (project !== x.P.id) { project = x.P.id; gekozen = undefined; zoek = ''; lijnen = {}; }
     put(el, html`<div id="map"></div><section class="paneel ${lade && 'open'}" id="paneel">${tel && html`<button class="greep" data-act="tlade" aria-label="Lijst groter of kleiner"></button>`}
       ${n ? html`<div id="tkop"></div>${n > 8 && html`<label class="tzoek">${icon('search', 19)}<input id="mq" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${zoek}"></label>`}<ul id="mlist"></ul>` : leeg()}</section><div id="tkaart"></div>`);
-    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte() }), draw = markers(map, id => kies(id, false));
+    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright' }), draw = markers(map, id => kies(id, false));
     if (x.P.none) map.setZoom(8, { animate: false });
     /** Vrije ruimte op de kaart, naast of boven de panelen. */
     const ruimte = () => tel ? { paddingTopLeft: [40, 96], paddingBottomRight: [40, $('#paneel').offsetHeight + 30] } : { paddingTopLeft: [450, 110], paddingBottomRight: [innerWidth > 1300 && gekozen !== null ? 400 : 70, 70] };

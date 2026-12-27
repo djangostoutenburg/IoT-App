@@ -7,12 +7,12 @@ const PRE = window.borPreview; let source;
 const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';
 
 /** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */
-export function makeMap(el, state, { all, pad } = {}) {
+export function makeMap(el, state, { all, pad, zoom = 'topleft' } = {}) {
   const map = L.map(el, { zoomControl: false, minZoom: 7, maxZoom: 21, maxBounds: PRE && [[50.3, 2.6], [54, 7.8]] }), pdok = state.tiles === 'pdok';
   // Leaflet geeft de kaart focus bij het indrukken; zonder dit verspringt het scherm en mist de klik.
   el.focus = () => HTMLElement.prototype.focus.call(el, { preventScroll: true });
   map.attributionControl.setPrefix(false).addAttribution(pdok ? 'Kaart: Kadaster, PDOK (CC BY 4.0)' : '© OpenStreetMap contributors');
-  L.control.zoom({ position: 'topleft', zoomInTitle: 'Inzoomen', zoomOutTitle: 'Uitzoomen' }).addTo(map);
+  L.control.zoom({ position: zoom, zoomInTitle: 'Inzoomen', zoomOutTitle: 'Uitzoomen' }).addTo(map);
   map.setView([state.at.lat, state.at.lng], 14);
   const base = pdok ? vectorMap(map, PRE ? source ??= bundled(PRE.kaart) : live) : L.tileLayer(state.tiles, { maxNativeZoom: 19, maxZoom: 21 }).addTo(map), bar = L.control({ position: 'topright' });
   bar.onAdd = () => {
