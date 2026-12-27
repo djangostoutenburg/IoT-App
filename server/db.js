@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS project_skip(project INTEGER NOT NULL REFERENCES proj
 // Kolommen die later zijn toegevoegd, ook voor bestaande databases.
 const add = (table, col, def) => db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(col) || db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
+add('orgs', 'sensor', 'TEXT');
 add('devices', 'source', 'TEXT');
 add('devices', 'project', 'INTEGER REFERENCES projects ON DELETE CASCADE');
 // Organisaties van voor de projecten krijgen er één, met hun naam, startpunt en apparaten.

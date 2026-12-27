@@ -1,6 +1,51 @@
 // De BOR-IoT vulgraadsensor: LilyGO T-SIM7080G-S3 met een M5Stack ToF (VL53L0X) op het witte klikstekkertje.
 // Eén programma voor alle sensoren. Elke sensor maakt bij de eerste start zelf een code, en die koppel je in de app.
-export const LEEG = 66.5, VOL = 13.5, ELKE = 4;   // cm en uur; de afstanden horen bij de bak van 50 liter uit het 3D-ontwerp
+// Beginwaarden. De afstanden (cm) horen bij de bak van 50 liter uit het 3D-ontwerp, de APN bij een simkaart van 1NCE.
+export const BEGIN = { depth_cm: 66.5, full_cm: 13.5, every_h: 4, night: false, night_from: 22, night_to: 6, fast: false, fast_at: 70, fast_h: 1,
+  apn: 'iot.1nce.net', net: 'auto', samples: 9, retry_min: 60 };
+export const RITME = { 0.25: 'kwartier', 0.5: 'half uur', 1: 'uur', 2: '2 uur', 3: '3 uur', 4: '4 uur', 6: '6 uur', 8: '8 uur', 12: '12 uur', 24: '24 uur' };
+export const NETTEN = { auto: 'Automatisch', lte: 'Alleen LTE-M', nb: 'Alleen NB-IoT' };
+export const OPNIEUW = { 15: 'een kwartier', 30: 'een half uur', 60: 'een uur', 120: 'twee uur' };
+
+const getal = (v, min, max, heel) => Number.isFinite(v) && v >= min && v <= max && (!heel || Number.isInteger(v));
+/** Wanneer de sensor meet. Dit stuurt de server mee, dus het kan altijd nog anders. */
+export function ritme(c, need) {
+  const r = { every_h: c.every_h, night: !!c.night, night_from: c.night_from ?? BEGIN.night_from, night_to: c.night_to ?? BEGIN.night_to, fast: !!c.fast, fast_at: c.fast_at ?? BEGIN.fast_at, fast_h: c.fast_h ?? BEGIN.fast_h };
+  need(typeof r.every_h === 'number' && Object.hasOwn(RITME, r.every_h) && typeof r.fast_h === 'number' && Object.hasOwn(RITME, r.fast_h), 'Kies hoe vaak de sensor meet');
+  need(getal(r.night_from, 0, 23, true) && getal(r.night_to, 0, 23, true), 'Kies hele uren voor de nachtpauze');
+  need(!r.night || r.night_from !== r.night_to, 'Begin en einde van de nachtpauze zijn gelijk');
+  need(getal(r.fast_at, 1, 99), 'Vul bij vaker meten een vulgraad van 1 tot 99% in');
+  need(!r.fast || r.fast_h < r.every_h, 'Bij een volle bak moet de sensor vaker meten dan normaal');
+  return r;
+}
+/** Wat vast in het programma komt: zonder dit kan de sensor geen verbinding maken. */
+export function vast(c, need) {
+  const r = { apn: String(c.apn ?? BEGIN.apn).trim(), net: c.net ?? BEGIN.net, samples: c.samples ?? BEGIN.samples, retry_min: c.retry_min ?? BEGIN.retry_min };
+  need(/^[A-Za-z0-9._-]{1,63}$/.test(r.apn), 'De APN klopt niet: alleen letters, cijfers, punten en streepjes');
+  need(Object.hasOwn(NETTEN, r.net), 'Kies een netwerk');
+  need(getal(r.samples, 3, 15, true), 'Kies 3 tot 15 metingen per keer');
+  need(Object.hasOwn(OPNIEUW, r.retry_min), 'Kies wanneer hij het opnieuw probeert');
+  return r;
+}
+export function afstanden(c, need) {
+  const r = { depth_cm: c.depth_cm, full_cm: c.full_cm };
+  need(getal(r.depth_cm, 5, 1000) && getal(r.full_cm, 0, 1000), 'Vul de afstanden bij een lege en een volle bak in');
+  need(r.depth_cm - r.full_cm >= 5, 'De afstand bij een lege bak moet minstens 5 cm groter zijn dan bij een volle bak');
+  return r;
+}
+const nacht = c => c.night ? (c.night_to - c.night_from + 24) % 24 : 0;
+/** Uren zonder bericht voor er een melding komt. Eén gemiste meting mag, en de nachtpauze telt niet mee. */
+export const offlineAfter = (c, wens) => wens > c.every_h + nacht(c) ? wens : Math.max(6, Math.ceil(c.every_h * 2 + 1 + nacht(c)));
+
+const klok = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+/** Hoeveel minuten de sensor nu mag slapen, met Nederlandse tijd. */
+export function slaapMinuten(c, fill, now = Date.now()) {
+  const min = (c.fast && fill >= c.fast_at ? Math.min(c.fast_h, c.every_h) : c.every_h) * 60;
+  if (!c.night) return min;
+  const deel = Object.fromEntries(klok.formatToParts(now + min * 60e3).map(p => [p.type, +p.value])), dan = deel.hour * 60 + deel.minute;
+  const inNacht = (dan - c.night_from * 60 + 1440) % 1440 < nacht(c) * 60;
+  return inNacht ? min + (c.night_to * 60 - dan + 1440) % 1440 : min;
+}
 
 const TEKENS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // zonder I, L, O en U, die lijken te veel op iets anders
 const controle = c => TEKENS[[...c].reduce((s, t, i) => s + (2 * i + 1) * TEKENS.indexOf(t), 0) % 32];
@@ -10,10 +55,10 @@ export function leesCode(v) {
   return c.length === 16 && [...c].every(t => TEKENS.includes(t)) && controle(c.slice(0, 15)) === c[15] ? c : null;
 }
 export const maakCode = willekeurig => { const c = [...willekeurig].slice(0, 15).map(b => TEKENS[b % 32]).join(''); return c + controle(c); };
-/** Eén gemiste meting mag: pas na twee keer niets horen volgt een melding. */
-export const offlineAfter = every => Math.max(6, every * 2 + 1);
 
-export const sketch = url => `// BOR-IoT vulgraadsensor. Zet dit programma op elke sensor, je hoeft niets aan te passen.
+/** s: de instellingen uit de app, plus eventueel pin (simkaart) en test (slaaptest). Die twee worden nergens bewaard. */
+export const sketch = (url, s = BEGIN) => `// BOR-IoT vulgraadsensor. De instellingen hieronder heb je in de app gekozen.
+// Je kunt dit programma op al je sensoren zetten.
 // Bibliotheken: XPowersLib en VL53L0X (van Pololu)
 #define XPOWERS_CHIP_AXP2101
 #include <XPowersLib.h>
@@ -25,13 +70,17 @@ export const sketch = url => `// BOR-IoT vulgraadsensor. Zet dit programma op el
 #include <bootloader_random.h>
 
 const char* ADRES = ${JSON.stringify(url)};
-const char* APN   = "iot.1nce.net";   // simkaart van 1NCE
-const bool SLAAPTEST = false;         // true: radio uit en meteen slapen, om het stroomverbruik te meten
+const char* APN   = ${JSON.stringify(s.apn)};
+const char* PIN   = ${JSON.stringify(s.pin ?? '')};      // pincode van de simkaart, leeg als er geen is
+const int NETWERK  = ${{ auto: 0, lte: 1, nb: 2 }[s.net]};     // 0 = automatisch, 1 = alleen LTE-M, 2 = alleen NB-IoT
+const int METINGEN = ${s.samples};     // per keer, de middelste telt
+const int OPNIEUW  = ${s.retry_min};    // minuten wachten als versturen mislukt
+const bool SLAAPTEST = ${!!s.test};  // true: radio uit en meteen slapen, om het stroomverbruik te meten
 
 XPowersPMU accu;
 VL53L0X oog;
 String code;
-RTC_DATA_ATTR int elkeUur = ${ELKE};      // stel je in de app in
+RTC_DATA_ATTR int slaapMin = ${s.every_h * 60};   // de app past dit na elke meting aan
 RTC_DATA_ATTR int netwerk = 1;       // 1 = LTE-M, 2 = NB-IoT
 RTC_DATA_ATTR int mislukt = 0;
 
@@ -75,13 +124,13 @@ bool zoekOog() {
   }
   return false;
 }
-float meetMm() {   // de middelste van hooguit 9 metingen, zodat een uitschieter niet meetelt
-  int goed[9], n = 0;
-  for (int i = 0; i < 15 && n < 9; i++) {
+float meetMm() {   // de middelste, zodat een uitschieter niet meetelt
+  int goed[METINGEN], n = 0;
+  for (int i = 0; i < METINGEN + 6 && n < METINGEN; i++) {
     int mm = oog.readRangeSingleMillimeters();
     if (!oog.timeoutOccurred() && mm > 0 && mm < 2000) goed[n++] = mm;
   }
-  if (n < 3) return NAN;
+  if (n < min(3, METINGEN)) return NAN;
   std::sort(goed, goed + n);
   return goed[n / 2];
 }
@@ -107,12 +156,13 @@ bool verbind(bool eersteKeer) {
   digitalWrite(41, LOW); delay(100); digitalWrite(41, HIGH); delay(1100); digitalWrite(41, LOW);
   delay(5000);
   PPP.setApn(APN);
+  if (strlen(PIN)) PPP.setPin(PIN);
   PPP.setPins(5, 4);
   PPP.sendAtBurst(true);
   if (!PPP.begin(PPP_MODEM_SIM7070)) { Serial.println("Simkaart of radio reageert niet. Zit de kaart er goed in?"); return false; }
   unsigned long wacht = eersteKeer ? 300000 : 120000;   // de allereerste keer kan lang duren
-  int eerst = netwerk;
-  if (!zoekNetwerk(eerst, wacht) && !zoekNetwerk(3 - eerst, wacht)) return false;
+  int eerst = NETWERK ? NETWERK : netwerk;
+  if (!zoekNetwerk(eerst, wacht) && (NETWERK || !zoekNetwerk(3 - eerst, wacht))) return false;
   PPP.mode(ESP_MODEM_MODE_DATA);
   if (!PPP.waitStatusBits(ESP_NETIF_HAS_IP_BIT, 60000)) { Serial.println("Wel netwerk, geen internet. Staat de simkaart aan bij 1NCE?"); return false; }
   return true;
@@ -130,8 +180,8 @@ int verstuur(const String& tekst) {
   http.addHeader("X-Device-Key", code);
   int antwoord = http.POST(tekst);
   if (antwoord == 200) {
-    String t = http.getString(); int i = t.indexOf("\\"every_h\\":");
-    if (i >= 0) elkeUur = constrain(t.substring(i + 10).toInt(), 1, 24);
+    String t = http.getString(); int i = t.indexOf("\\"sleep_min\\":");
+    if (i >= 0) slaapMin = constrain(t.substring(i + 12).toInt(), 10, 2880);
   }
   http.end();
   return antwoord;
@@ -184,8 +234,8 @@ void setup() {
     }
   }
   verbreek();
-  if (antwoord == 200) { mislukt = 0; Serial.println("Gelukt: de meting staat in BOR-IoT"); slaap(elkeUur * 60); }
-  slaap(++mislukt <= 12 ? 60 : 240);   // mislukt: elk uur, na een halve dag spaarzamer
+  if (antwoord == 200) { mislukt = 0; Serial.println("Gelukt: de meting staat in BOR-IoT"); slaap(slaapMin); }
+  slaap(++mislukt <= 12 ? OPNIEUW : max(OPNIEUW, 240));   // na twaalf keer spaarzamer
 }
 
 void loop() {}

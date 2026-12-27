@@ -19,15 +19,16 @@ npm run preview   # de app zonder server: begint leeg, bewaart in de browser
 
 De app hoort bij één sensor: de vulgraadsensor uit het 3D-ontwerp. Onderdelen: LilyGO T-SIM7080G-S3 (H606), M5Stack ToF Unit U010 (VL53L0X), Molicel M35A en een simkaart van 1NCE.
 
-1. Zet het programma op de sensor. De app toont het bij *Sensor koppelen*, met het adres van de server er al in (`shared/bord.js`). Het is voor alle sensoren gelijk.
+1. Kies bij *Sensor koppelen*, tabblad *Instellen*, hoe de sensor moet werken en zet het programma op de sensor (`shared/bord.js`).
 2. De sensor maakt zelf een sensorcode van 16 tekens en toont die in de seriële monitor.
 3. Vul de code in de app in, geef de bak een naam en prik de plek. De sensor probeert het na het aanzetten tien minuten lang elke 20 seconden.
-4. Kies bij een lege bak *De bak is nu leeg*. Meetritme en afstanden stel je in de app in, niet in het programma.
+4. Kies bij een lege bak *De bak is nu leeg*.
 
 - Nodig in Arduino: kern `esp32` 4.0 of nieuwer, XPowersLib en VL53L0X van Pololu.
 - De maker vermeldt niet op welke pinnen het klikstekkertje zit. Het programma zoekt de sensor daarom zelf op.
 - Het programma compileert en linkt met kern 4.0.0, maar is nog niet op een echt bord getest.
-- Voor de stroommeting zet je `SLAAPTEST` op `true`.
+- Ritme, vaker meten bij een volle bak, nachtpauze en afstanden kun je later per sensor in de app wijzigen. De server stuurt na elke meting `sleep_min` terug: zo lang slaapt de sensor.
+- APN, pincode, netwerk, metingen per keer en slaaptest staan vast in het programma. De pincode wordt niet bewaard.
 
 ## Andere apparaten via de API
 

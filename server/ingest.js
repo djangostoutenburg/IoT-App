@@ -1,6 +1,7 @@
 import { all, get, run, tx } from './db.js';
 import { METRICS, TYPES, fmt, rulesFor, violates } from '../shared/types.js';
 import { forecast } from '../shared/forecast.js';
+import { slaapMinuten } from '../shared/bord.js';
 import { postWebhook } from './notify.js';
 import { EventEmitter } from 'node:events';
 
@@ -110,8 +111,8 @@ export function ingest(device, body, { quiet = false } = {}) {
     return q.map(c => ({ id: c.id, type: 'water', liters: c.liters }));
   });
   if (!quiet) { for (const a of fresh) notify(device, a); changed(device.org); }
-  const every_h = JSON.parse(device.config).every_h; // de sensor past zijn ritme hierop aan
-  return { ok: true, stored: values, commands, ...(every_h && { every_h }) };
+  const conf = JSON.parse(device.config); // de sensor slaapt zo lang als hier staat
+  return { ok: true, stored: values, commands, ...(conf.every_h && { sleep_min: slaapMinuten(conf, values.fill, now) }) };
 }
 
 function estimate(device, ts) {

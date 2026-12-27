@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 process.env.DB_PATH = ':memory:'; process.env.PORT = '0';
 const { server } = await import('../server/index.js');
 const { planRoute, km } = await import('../shared/route.js');
-const { sketch, leesCode, maakCode } = await import('../shared/bord.js');
+const { BEGIN, sketch, leesCode, maakCode, slaapMinuten, offlineAfter } = await import('../shared/bord.js');
 const { forecast } = await import('../shared/forecast.js');
 const { isPublic, checkWebhook } = await import('../server/notify.js');
 const { checkOffline } = await import('../server/ingest.js');
@@ -59,7 +59,7 @@ test('vulgraadsensor: koppelen met de sensorcode, afstand van leeg tot vol en ei
   const { status, data: d } = await add(mooi);
   assert.equal(status, 200); assert.equal(d.key, undefined);
   const { data: r } = await send(code, { battery: 90, distance_mm: 400 });
-  assert.equal(r.stored.fill, 50); assert.equal(r.every_h, 4);
+  assert.equal(r.stored.fill, 50); assert.equal(r.sleep_min, 240);
   assert.equal((await send(code, { distance_mm: 665 })).data.stored.fill, 0);
   assert.equal((await send(code, { distance_mm: 90 })).data.stored.fill, 100);
   const dev = async () => (await state(c)).devices.find(x => x.id === d.id);
@@ -71,6 +71,29 @@ test('vulgraadsensor: koppelen met de sensorcode, afstand van leeg tot vol en ei
   assert.equal((await c('PATCH', `/api/devices/${d.id}`, { code: nieuw, config: { depth_cm: 80 } })).status, 200);
   assert.equal((await send(code, { distance_mm: 400 })).status, 401, 'oude sensor telt niet meer mee');
   assert.equal((await send(nieuw, { distance_mm: 135 })).data.stored.fill, 100);
+});
+
+test('ritme: vaker bij een volle bak, nachtpauze in Nederlandse tijd', () => {
+  const c = { ...BEGIN, every_h: 4, fast: true, fast_at: 70, fast_h: 0.5, night: true, night_from: 22, night_to: 6 }, om = t => Date.parse(t);
+  assert.equal(slaapMinuten({ ...c, night: false }, 69), 240); assert.equal(slaapMinuten({ ...c, night: false }, 70), 30); assert.equal(slaapMinuten({ ...c, night: false }, undefined), 240);
+  assert.equal(slaapMinuten(c, 10, om('2026-01-10T11:00:00Z')), 240, '12 uur, volgende om 16 uur');
+  assert.equal(slaapMinuten(c, 10, om('2026-01-10T19:00:00Z')), 600, 'winter: 20 uur, door naar 6 uur');
+  assert.equal(slaapMinuten(c, 10, om('2026-07-10T18:00:00Z')), 600, 'zomer: ook 20 uur');
+  assert.equal(slaapMinuten(c, 90, om('2026-01-10T20:30:00Z')), 510, '21:30, 22:00 valt al in de pauze');
+  assert.equal(slaapMinuten(c, 90, om('2026-01-11T04:30:00Z')), 30, '5:30, 6:00 mag weer');
+  assert.equal(offlineAfter(c), 17); assert.equal(offlineAfter(c, 12), 17, 'te krap, zou elke nacht een melding geven'); assert.equal(offlineAfter(c, 48), 48);
+});
+
+test('instellingen voor het programma worden bewaard en gecontroleerd', async () => {
+  const c = client(), put = b => c('PUT', '/api/org/sensor', b);
+  assert.equal((await c('POST', '/api/login', { email: 'code@test.nl', password: 'lang-genoeg-1' })).status, 200);
+  assert.deepEqual((await state(c)).org.sensor, BEGIN);
+  assert.equal((await put({ ...BEGIN, every_h: 0.5, apn: 'iot.test', pin: '1234' })).status, 200);
+  const s = (await state(c)).org.sensor; assert.equal(s.every_h, 0.5); assert.equal(s.apn, 'iot.test'); assert.equal(s.pin, undefined);
+  for (const fout of [{ apn: 'a";' }, { every_h: 5 }, { every_h: '4' }, { net: 'x' }, { samples: 2 }, { retry_min: 1 }, { night: true, night_from: 3, night_to: 3 }, { fast: true, fast_h: 6 }, { depth_cm: 10, full_cm: 9 }])
+    assert.equal((await put({ ...BEGIN, ...fout })).status, 400, JSON.stringify(fout));
+  const p = sketch('https://bor.test', { ...BEGIN, every_h: 0.5, net: 'nb', pin: '1234', samples: 5, retry_min: 15, test: true });
+  for (const x of ['slaapMin = 30;', 'NETWERK  = 2;', 'PIN   = "1234"', 'METINGEN = 5;', 'OPNIEUW  = 15;', 'SLAAPTEST = true;', 'APN   = "iot.1nce.net"']) assert.ok(p.includes(x), x);
 });
 
 test('sensorcode: elke typefout in één teken valt op', () => {

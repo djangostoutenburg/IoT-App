@@ -1,6 +1,6 @@
 import { all, get, run, tx } from './db.js';
 import { KINDS, METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
-import { leesCode, offlineAfter } from '../shared/bord.js';
+import { BEGIN, afstanden, leesCode, offlineAfter, ritme, vast } from '../shared/bord.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
@@ -34,13 +34,10 @@ const view = d => ({ id: d.id, project: d.project, type: d.type, name: d.name, l
   last: JSON.parse(d.last), last_seen: d.last_seen, eta: d.eta });
 
 function config(type, c = {}) {
-  const every = c.every_h === undefined ? undefined : num(c.every_h, 1, 24, 'Meten om de (uur)');
-  need(every === undefined || Number.isInteger(every), 'Vul bij meten om de een heel aantal uur in');
-  const out = { offline_h: num(c.offline_h ?? (every ? offlineAfter(every) : 6), 1, 720, 'Offline na (uur)'), ...(every && { every_h: every }) };
+  const r = c.every_h === undefined ? null : ritme(c, need), wens = c.offline_h === undefined ? undefined : num(c.offline_h, 1, 720, 'Offline na (uur)');
+  const out = { offline_h: r ? offlineAfter(r, wens) : wens ?? 6, ...r };
   if (type === 'bin') {
-    out.depth_cm = num(c.depth_cm ?? 100, 5, 1000, 'Afstand bij een lege bak');
-    out.full_cm = num(c.full_cm ?? 0, 0, 1000, 'Afstand bij een volle bak');
-    need(out.depth_cm - out.full_cm >= 5, 'De afstand bij een lege bak moet minstens 5 cm groter zijn dan bij een volle bak');
+    Object.assign(out, afstanden({ depth_cm: c.depth_cm ?? 100, full_cm: c.full_cm ?? 0 }, need));
   }
   if (TYPES[type].waters) {
     const a = c.auto ?? {};
@@ -111,7 +108,7 @@ export const routes = [
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org);
     return {
       now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role },
-      org: { name: o.name, plan: o.plan, demo: o.demo === 1, has_token: !!o.token_hash,
+      org: { name: o.name, plan: o.plan, demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
       projects: all('SELECT id, kind, name, lat, lng, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
@@ -241,6 +238,13 @@ export const routes = [
     const hook = body.webhook_url ? str(body.webhook_url, 'een webhook', 1000) : null;
     if (hook) { const e = checkWebhook(hook); need(!e, e); }
     run('UPDATE orgs SET name = ?, webhook_url = ? WHERE id = ?', str(body.name, 'een naam'), hook, user.org);
+    changed(user.org);
+    return { ok: true };
+  }],
+  // Beginwaarden voor nieuwe sensoren, gekozen voor het programma naar Arduino gaat.
+  ['PUT', '/api/org/sensor', 'medewerker', ({ user, body }) => {
+    const c = { ...BEGIN, ...body };
+    run('UPDATE orgs SET sensor = ? WHERE id = ?', JSON.stringify({ ...afstanden(c, need), ...ritme(c, need), ...vast(c, need) }), user.org);
     changed(user.org);
     return { ok: true };
   }],

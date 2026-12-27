@@ -1,6 +1,6 @@
 import { KINDS, TYPES, METRICS, PLANS, ROLES, fmt, rulesFor } from './shared/types.js';
 import { planRoute } from './shared/route.js';
-import { LEEG, VOL, ELKE, leesCode, offlineAfter, sketch } from './shared/bord.js';
+import { BEGIN, NETTEN, OPNIEUW, RITME, afstanden, leesCode, offlineAfter, ritme, sketch, vast } from './shared/bord.js';
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, STATUS } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
@@ -350,10 +350,10 @@ function apparaat(el) {
     : html`<section class="widget start"><form data-form="device"><label>Naam<input name="name" value="${d.name}" required></label>
       <div class="two"><label>Breedtegraad<input name="lat" type="number" step="any" value="${d.lat}" required></label><label>Lengtegraad<input name="lng" type="number" step="any" value="${d.lng}" required></label></div>
       ${extra(d.type, d.config, d.last.distance_cm)}<label>Melding bij geen signaal na<span class="unit"><input name="offline_h" type="number" min="1" max="720" value="${d.config.offline_h ?? 6}">uur</span></label>
-      ${d.type === 'bin' && html`<label>Meten om de<span class="unit"><input name="every_h" type="number" min="1" max="24" value="${d.config.every_h ?? ELKE}">uur</span><small>Vaker meten kost meer batterij. De sensor neemt dit over bij zijn volgende bericht.</small></label>
+      ${d.type === 'bin' && html`${ritmeFields(d.config)}<small>De sensor neemt een ander ritme over bij zijn volgende bericht. Je hoeft er niet mee naar Arduino.</small>
       <label>Andere sensor op deze plek<input name="code" placeholder="Nieuwe sensorcode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>Alleen invullen als je de sensor hebt vervangen. De metingen van deze plek blijven bewaard.</small></label>`}<button class="btn">Opslaan</button></form>
       ${can('beheerder') && html`<div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder sensor</button></div>`}</section>
-      ${d.type === 'bin' && html`<section class="widget start"><h2>Sensor klaarmaken</h2>${boardHelp()}</section>`}`}`);
+      ${d.type === 'bin' && html`<section class="widget start"><h2>Programma voor Arduino</h2><p>Simkaart, netwerk en nauwkeurigheid staan vast in het programma. Wil je die wijzigen, zet dan een nieuw programma op de sensor. De sensorcode blijft gelijk.</p><div class="acts"><button class="btn quiet" data-act="prep">Instellen en programma maken</button></div></section>`}`}`);
   let draw; const keep = {};
   if (D.tab === 'dashboard') {
     arrange();
@@ -399,7 +399,7 @@ function apparaat(el) {
   update(); chart();
   return { update, resize: () => view.redraw?.(), every: chart };
 }
-const extra = (type, c = {}, last) => type === 'bin' ? html`<div class="two"><label>Afstand bij een lege bak<span class="unit"><input name="depth_cm" type="number" step="any" min="5" max="200" value="${c.depth_cm ?? LEEG}">cm</span></label><label>Afstand bij een volle bak<span class="unit"><input name="full_cm" type="number" step="any" min="0" max="195" value="${c.full_cm ?? (last === undefined && c.depth_cm === undefined ? VOL : 0)}">cm</span></label></div>
+const extra = (type, c = {}, last) => type === 'bin' ? html`<div class="two"><label>Afstand bij een lege bak<span class="unit"><input name="depth_cm" type="number" step="any" min="5" max="200" value="${c.depth_cm ?? BEGIN.depth_cm}">cm</span></label><label>Afstand bij een volle bak<span class="unit"><input name="full_cm" type="number" step="any" min="0" max="195" value="${c.full_cm ?? 0}">cm</span></label></div>
   ${last !== undefined && html`<div class="acts"><button type="button" class="btn quiet small" data-act="isempty" data-v="${last}">De bak is nu leeg: gebruik ${nl(last, 1)} cm</button></div>`}`
   : TYPES[type].waters ? html`<fieldset><legend>Automatisch water geven</legend><label class="check"><input type="checkbox" name="auto_on" ${c.auto?.on && 'checked'}><span>Aan, hooguit één keer per 6 uur</span></label>
     <div class="two"><label>Bij bodemvocht tot<span class="unit"><input name="auto_below" type="number" min="0" max="100" value="${c.auto?.below ?? 20}">%</span></label><label>Hoeveelheid<span class="unit"><input name="auto_liters" type="number" min="1" max="500" value="${c.auto?.liters ?? 40}">liter</span></label></div></fieldset>` : '';
@@ -409,22 +409,27 @@ const codeOf = (v, must) => {
   const c = leesCode(v); if (!c) throw new Error('Deze sensorcode klopt niet, kijk hem nog eens na');
   return c;
 };
-/** Eén keer per sensor, op de computer. Het programma is voor alle sensoren gelijk. */
-function boardHelp() {
-  const code = sketch(origin() + '/api/v1/measurements');
-  return html`${PRE && html`<p class="note">Let op: dit programma werkt pas echt als BOR-IoT op een server staat. Het adres erin is nu nog een voorbeeld.</p>`}<ol class="steps">
-    <li>Sluit antenne, simkaart en afstandssensor aan zoals in de bouwstappen <q>Klikken 1 tot en met 7</q> van je 3D-ontwerp. Zet de simkaart aan bij 1NCE.</li>
-    <li>Installeer op je computer Arduino IDE. Zoek bij de bordenbeheerder <q>esp32</q> van Espressif, versie 4.0 of nieuwer, en bij de bibliotheken <q>XPowersLib</q> en <q>VL53L0X</q> van Pololu.</li>
-    <li>Kies het bord <q>ESP32S3 Dev Module</q> en zet <q>USB CDC On Boot</q> op Enabled, <q>Flash Size</q> op 16MB en <q>Partition Scheme</q> op 16M Flash (3MB APP/9.9MB FATFS).</li>
-    <li>Kopieer het programma, plak het in een leeg project en klik op uploaden. Lukt dat niet, houd dan BOOT ingedrukt, druk kort op RST en probeer het opnieuw.</li>
-    <li>Open de seriële monitor op 115200 en druk op RST. Daar staat de <b>sensorcode</b>. Schrijf hem ook op het etiket.</li></ol>
-    <div class="acts"><button type="button" class="btn quiet" data-act="copy" data-v="${code}">Kopieer programma</button></div>
-    <details><summary>Bekijk het programma</summary><pre>${code}</pre></details>`;
-}
-// Wie minder vaak meet, krijgt pas later een melding dat er geen signaal is.
-const confOf = f => ({ ...(f.offline_h && { offline_h: f.every_h && +f.offline_h <= +f.every_h ? offlineAfter(+f.every_h) : +f.offline_h }), ...(f.every_h && { every_h: +f.every_h }),
-  ...(f.depth_cm && { depth_cm: +f.depth_cm, full_cm: +f.full_cm }), ...(f.auto_below && { auto: { on: !!f.auto_on, below: +f.auto_below, liters: +f.auto_liters } }) });
-const span = f => { if (f.depth_cm && f.depth_cm - f.full_cm < 5) throw new Error('De afstand bij een lege bak moet minstens 5 cm groter zijn dan bij een volle bak'); };
+const opts = (o, now) => Object.entries(o).sort((a, b) => a[0] - b[0] || 0).map(([k, l]) => html`<option value="${k}" ${k === String(now) && 'selected'}>${l}</option>`);
+const HOURS = Object.fromEntries([...Array(24).keys()].map(h => [h, `${h}:00`]));
+const ritmeFields = c => { c = { ...BEGIN, ...c }; return html`<fieldset><legend>Hoe vaak meten?</legend>
+  <label>Normaal om de<select name="every_h">${opts(RITME, c.every_h)}</select><small>Vaker meten kost meer batterij en data.</small></label>
+  <div class="opt"><label class="check"><input type="checkbox" name="fast" ${c.fast && 'checked'}><span>Vaker meten als de bak vol raakt</span></label>
+    <div class="two"><label>Vanaf een vulgraad van<span class="unit"><input name="fast_at" type="number" min="1" max="99" value="${c.fast_at}">%</span></label><label>Dan om de<select name="fast_h">${opts(RITME, c.fast_h)}</select></label></div></div>
+  <div class="opt"><label class="check"><input type="checkbox" name="night" ${c.night && 'checked'}><span>'s Nachts niet meten</span></label>
+    <div class="two"><label>Van<select name="night_from">${opts(HOURS, c.night_from)}</select></label><label>Tot<select name="night_to">${opts(HOURS, c.night_to)}</select></label></div></div></fieldset>`; };
+const stop = (ok, msg) => { if (!ok) throw new Error(msg); };
+/** Zet de velden uit een formulier om naar instellingen, en houdt fouten tegen. */
+const ritmeOf = f => ritme({ every_h: +f.every_h, night: !!f.night, night_from: +f.night_from, night_to: +f.night_to, fast: !!f.fast, fast_at: +f.fast_at, fast_h: +f.fast_h }, stop);
+const prepOf = f => {
+  stop(!f.pin || /^\d{4,8}$/.test(f.pin), 'Een pincode heeft 4 tot 8 cijfers');
+  return { save: { ...afstanden({ depth_cm: +f.depth_cm, full_cm: +f.full_cm }, stop), ...ritmeOf(f), ...vast({ apn: f.apn, net: f.net, samples: +f.samples, retry_min: +f.retry_min }, stop) }, once: { pin: f.pin, test: !!f.test } };
+};
+const program = el => { const { save, once } = prepOf(Object.fromEntries(new FormData(el))); return { save, code: sketch(origin() + '/api/v1/measurements', { ...save, ...once }) }; };
+const confOf = f => {
+  const r = f.every_h && ritmeOf(f);
+  return { ...r, ...(f.offline_h && { offline_h: r ? offlineAfter(r, +f.offline_h) : +f.offline_h }), ...(f.depth_cm && afstanden({ depth_cm: +f.depth_cm, full_cm: +f.full_cm }, stop)),
+    ...(f.auto_below && { auto: { on: !!f.auto_on, below: +f.auto_below, liters: +f.auto_liters } }) };
+};
 
 /* ---------- projecten ---------- */
 function projecten(el) {
@@ -468,29 +473,55 @@ async function projectForm(p) {
 
 /* ---------- koppelen ---------- */
 let W = null;
-function wizard() {
+function wizard(prep) {
   if (P.none) return projectForm();
-  W = { type: 'bin', ...S.at };
+  // Wie nog geen sensor heeft, begint bij het instellen.
+  W = { type: 'bin', tab: prep === true || !S.all.some(d => d.type === 'bin' && !d.config.public) ? 'prep' : 'pair', ...S.at };
   $('#dialog').showModal(); wizardStep();
 }
 function wizardStep() {
   const el = $('#dialog'), x = html`<button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button>`;
-  W.map?.remove(); W.map = null;
-  if (!W.id) {
-    put(el, html`<header><h2>Vulgraadsensor koppelen</h2>${x}</header><form data-form="add">
-      <label>Sensorcode<input name="code" class="code" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>16 tekens, staan op het etiket van de sensor.</small></label>
-      <label>Naam van de bak<input name="name" placeholder="Bijvoorbeeld Marktplein noord" required maxlength="120"></label>
-      <div><span class="lab">Klik op de plek op de kaart</span><div id="wmap"></div><div class="acts"><span id="wpos" class="note">${nl(W.lat, 5)}, ${nl(W.lng, 5)}</span>${!PRE && html`<button type="button" class="btn quiet small" data-act="here">Gebruik mijn locatie</button>`}</div></div>
-      <div class="acts"><button class="btn">Koppelen</button></div></form>
-      <details><summary>Nog geen sensorcode? Maak je sensor klaar</summary>${boardHelp()}</details>`);
-    W.map = makeMap($('#wmap'), S);
-    W.set = pickPoint(W.map, W, p => { Object.assign(W, p); $('#wpos').textContent = `${nl(p.lat, 5)}, ${nl(p.lng, 5)}`; });
-    return $('input', el).focus();
-  }
-  put(el, html`<header><h2>${W.name} is gekoppeld</h2>${x}</header>
+  W.map?.remove(); W.map = null; el.scrollTop = 0;
+  const tabs = html`<div class="seg">${[['prep', '1. Instellen'], ['pair', '2. Koppelen']].map(([k, l]) => html`<button type="button" data-act="wtab" data-v="${k}" aria-pressed="${k === W.tab}">${l}</button>`)}</div>`;
+  if (W.id) return put(el, html`<header><h2>${W.name} is gekoppeld</h2>${x}</header>
     <p class="wait" id="wait">${PRE ? 'Echte metingen komen pas binnen als BOR-IoT op een server staat.' : 'Wacht op de eerste meting. Zet de sensor aan of druk op RST, dan stuurt hij meteen.'}</p>
-    <h3>Als hij in de bak hangt</h3><p>Open de sensor in BOR-IoT terwijl de bak leeg is en kies bij Instellingen <q>De bak is nu leeg</q>. Dan klopt de vulgraad voor jouw bak. Tot die tijd rekent hij met een bak van ongeveer 50 liter.</p>
+    <h3>Als hij in de bak hangt</h3><p>Open de sensor in BOR-IoT terwijl de bak leeg is en kies bij Instellingen <q>De bak is nu leeg</q>. Dan klopt de vulgraad voor jouw bak.</p>
     <div class="acts"><button class="btn" data-act="wclose">Klaar</button></div>`);
+  if (W.tab === 'prep') return prepare(el, x, tabs);
+  put(el, html`<header><h2>Vulgraadsensor koppelen</h2>${x}</header>${tabs}<form data-form="add">
+    <label>Sensorcode<input name="code" class="code" placeholder="XXXX-XXXX-XXXX-XXXX" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>16 tekens, staan op het etiket van de sensor. Nog geen code? Begin bij Instellen.</small></label>
+    <label>Naam van de bak<input name="name" placeholder="Bijvoorbeeld Marktplein noord" required maxlength="120"></label>
+    <div><span class="lab">Klik op de plek op de kaart</span><div id="wmap"></div><div class="acts"><span id="wpos" class="note">${nl(W.lat, 5)}, ${nl(W.lng, 5)}</span>${!PRE && html`<button type="button" class="btn quiet small" data-act="here">Gebruik mijn locatie</button>`}</div></div>
+    <div class="acts"><button class="btn">Koppelen</button></div></form>`);
+  W.map = makeMap($('#wmap'), S);
+  W.set = pickPoint(W.map, W, p => { Object.assign(W, p); $('#wpos').textContent = `${nl(p.lat, 5)}, ${nl(p.lng, 5)}`; });
+  $('input', el).focus();
+}
+/** Alles wat je kiest voor het programma naar Arduino gaat. Het programma eronder verandert meteen mee. */
+function prepare(el, x, tabs) {
+  const c = S.org.sensor;
+  put(el, html`<header><h2>Sensor instellen</h2>${x}</header>${tabs}
+    <form data-form="prep" id="prep">${ritmeFields(c)}
+      <fieldset><legend>De bak</legend>${extra('bin', c)}<small>Gemeten vanaf de sensor. Weet je dit nog niet, laat het dan zo staan. Je kunt het later per bak aanpassen.</small></fieldset>
+      <fieldset><legend>Simkaart</legend><div class="two"><label>APN<input name="apn" value="${c.apn}" required maxlength="63" autocapitalize="off" autocomplete="off" spellcheck="false"></label><label>Netwerk<select name="net">${opts(NETTEN, c.net)}</select></label></div>
+        <label>Pincode<input name="pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Leeg als er geen is"><small>Komt alleen in het programma en wordt niet bewaard.</small></label></fieldset>
+      <fieldset><legend>Meten en versturen</legend><div class="two"><label>Metingen per keer<input name="samples" type="number" min="3" max="15" value="${c.samples}" required><small>De middelste telt. Meer is nauwkeuriger.</small></label><label>Versturen mislukt? Opnieuw na<select name="retry_min">${opts(OPNIEUW, c.retry_min)}</select></label></div>
+        <label class="check"><input type="checkbox" name="test"><span>Slaaptest<br><small>Radio uit, om het stroomverbruik te meten (Testen 7). Maak daarna een programma zonder slaaptest.</small></span></label></fieldset>
+      ${PRE && html`<p class="note">Dit programma werkt pas echt als BOR-IoT op een server staat. Het adres erin is nu nog een voorbeeld.</p>`}
+      <p class="err" id="perr" role="alert" hidden></p>
+      <div class="acts"><button class="btn">Bewaar en kopieer programma</button></div></form>
+    <details><summary>Bekijk het programma</summary><pre id="pcode"></pre></details>
+    <h3>Op de sensor zetten</h3><ol class="steps">
+      <li>Sluit antenne, simkaart en afstandssensor aan zoals in de bouwstappen <q>Klikken 1 tot en met 7</q> van je 3D-ontwerp. Zet de simkaart aan bij je provider.</li>
+      <li>Installeer op je computer Arduino IDE. Zoek bij de bordenbeheerder <q>esp32</q> van Espressif, versie 4.0 of nieuwer, en bij de bibliotheken <q>XPowersLib</q> en <q>VL53L0X</q> van Pololu.</li>
+      <li>Kies het bord <q>ESP32S3 Dev Module</q> en zet <q>USB CDC On Boot</q> op Enabled, <q>Flash Size</q> op 16MB en <q>Partition Scheme</q> op 16M Flash (3MB APP/9.9MB FATFS).</li>
+      <li>Plak het programma in een leeg project en klik op uploaden. Lukt dat niet, houd dan BOOT ingedrukt, druk kort op RST en probeer het opnieuw.</li>
+      <li>Open de seriële monitor op 115200 en druk op RST. Daar staat de <b>sensorcode</b>. Schrijf hem op het etiket en ga naar Koppelen.</li></ol>`);
+  const f = $('#prep'), show = () => {
+    let err = ''; try { $('#pcode').textContent = program(f).code; } catch (e) { err = e.message; }
+    $('#perr').textContent = err; $('#perr').hidden = !err;
+  };
+  f.oninput = show; show();
 }
 function wizardLive() {
   const d = W?.id && byId(W.id), w = $('#wait');
@@ -500,7 +531,7 @@ $('#dialog').addEventListener('close', () => { W?.map?.remove(); W = null; });
 
 /* ---------- acties ---------- */
 const act = {
-  open: e => openDevice(e.dataset.id), add: wizard,
+  open: e => openDevice(e.dataset.id), add: () => wizard(), prep: () => wizard(true), wtab: e => { W.tab = e.dataset.v; wizardStep(); },
   newproject: () => projectForm(), editproject: e => projectForm(S.projects.find(p => p.id === Number(e.dataset.id))), openproject: e => openProject(Number(e.dataset.id)),
   delproject: async e => { await api('DELETE', '/projects/' + e.dataset.id); $('#dialog').close(); await load(); toast('Project verwijderd'); location.hash.slice(1) === 'projecten' ? go() : location.hash = 'projecten'; },
   more: e => { shown[e.dataset.v] = (shown[e.dataset.v] ?? 4) + 20; updateNav(); },
@@ -555,10 +586,19 @@ const form = {
     $('#dialog').close(); await load(); toast(id ? 'Opgeslagen' : `${name} is aangemaakt`);
     if (id) { choose(P.id); go(); } else openProject(got.id);
   },
-  device: async f => { span(f); await api('PATCH', '/devices/' + openId, { name: f.name, lat: +f.lat, lng: +f.lng, code: codeOf(f.code), config: confOf(f) }); toast('Opgeslagen'); await load(); go(); },
+  device: async f => { await api('PATCH', '/devices/' + openId, { name: f.name, lat: +f.lat, lng: +f.lng, code: codeOf(f.code), config: confOf(f) }); toast('Opgeslagen'); await load(); go(); },
   add: async f => {
-    const r = await api('POST', '/devices', { project: P.id, type: W.type, code: codeOf(f.code, true), name: f.name, lat: W.lat, lng: W.lng, config: { depth_cm: LEEG, full_cm: VOL, every_h: ELKE, offline_h: offlineAfter(ELKE) } });
-    Object.assign(W, { id: r.id, name: f.name }); wizardStep(); refresh();
+    const { depth_cm, full_cm, ...c } = S.org.sensor, r = ritme(c, stop);
+    const got = await api('POST', '/devices', { project: P.id, type: W.type, code: codeOf(f.code, true), name: f.name, lat: W.lat, lng: W.lng, config: { depth_cm, full_cm, ...r, offline_h: offlineAfter(r) } });
+    Object.assign(W, { id: got.id, name: f.name }); wizardStep(); refresh();
+  },
+  prep: async (f, el) => {
+    const { save, code } = program(el);
+    // Eerst kopiëren: sommige browsers staan dat alleen direct na de klik toe.
+    const copied = await navigator.clipboard.writeText(code).then(() => true, () => false);
+    await api('PUT', '/org/sensor', save); S.org.sensor = save;
+    if (!copied) el.parentElement.querySelector('details').open = true;
+    toast(copied ? 'Bewaard en programma gekopieerd' : 'Bewaard. Kopiëren lukte niet, selecteer het programma hieronder');
   },
 };
 document.addEventListener('submit', async ev => {
