@@ -12,6 +12,9 @@ export const PRINTERS = {
   x1c: { naam: 'X1 Carbon', bed: [256, 256], toren: [165, 217], raster: [4, 3], profiel: X, pla: X, petg: X, asa: X + NA },
   h2s: { naam: 'H2S', bed: [340, 320], toren: [165, 281], raster: [6, 4], profiel: 'H2S', pla: 'H2S', petg: 'H2S', asa: 'H2S' },
 };
+/** Voor andere printers (STL): alleen de maat van de printplaat telt. */
+export const PLATEN = { klein: { naam: '18 bij 18 cm', bed: [180, 180], raster: [3, 2] }, gewoon: { naam: '22 bij 22 cm of groter', bed: [220, 220], raster: [4, 3] }, groot: { naam: '30 bij 30 cm of groter', bed: [300, 300], raster: [5, 4] } };
+const bedVan = k => PRINTERS[k] ?? PLATEN[k];
 export const STOF = { petg: 'PETG', asa: 'ASA', pla: 'PLA' };
 const FILAMENT = { petg: 'Bambu PETG Basic', asa: 'Bambu ASA', pla: 'Bambu PLA Basic' }, KLEUR = ['#FFFFFF', '#161616'], LAAG = .2;
 
@@ -39,10 +42,10 @@ export function instellingen(printer, stof, ams) {
 }
 const TUSSEN = 4, xml = t => String(t).replace(/[\u0000-\u001f\ufffe\uffff]/g, ' ').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 /** Zoveel plaatjes passen er op één printplaat. */
-export const past = printer => { const [k, r] = PRINTERS[printer].raster; return k * r; };
+export const past = printer => { const [k, r] = bedVan(printer).raster; return k * r; };
 /** De hoek linksvoor van elk plaatje, het midden van het bed eerst. Achterop blijft plek voor het afveegtorentje. Eén plaatje ligt precies in het midden. */
 export function plekken(printer, n) {
-  const { bed: [b, h], raster: [k, r] } = PRINTERS[printer], x0 = (b - k * MAAT.b - (k - 1) * TUSSEN) / 2; if (n > k * r) throw new Error(`Er passen ${k * r} plaatjes op deze printer`); if (n === 1) return [[(b - MAAT.b) / 2, (h - MAAT.h) / 2]];
+  const { bed: [b, h], raster: [k, r] } = bedVan(printer), x0 = (b - k * MAAT.b - (k - 1) * TUSSEN) / 2; if (n > k * r) throw new Error(`Er passen ${k * r} plaatjes op deze printer`); if (n === 1) return [[(b - MAAT.b) / 2, (h - MAAT.h) / 2]];
   const ver = ([x, y]) => Math.hypot(x + MAAT.b / 2 - b / 2, y + MAAT.h / 2 - h / 2); return Array.from({ length: k * r }, (_, i) => [x0 + i % k * (MAAT.b + TUSSEN), 4 + Math.floor(i / k) * (MAAT.h + TUSSEN)]).sort((p, q) => ver(p) - ver(q)).slice(0, n);
 }
 /** Het project, met een lijst van plaatjes en de naam van hun asset. Met AMS wisselt de printer zelf van kleur en stopt hij één keer, voor de tag. Zonder AMS stopt hij nog een keer, voor het zwart. */

@@ -75,10 +75,13 @@ export function plaatje({ qr, boven, onder, tag = 25 }) {
   laag(wit, [], 0, h0); laag(wit, [holte], h0, ver, h1); laag(wit, [], h1, T);
   return { wit, zwart, stop: rond(T - h0), wissel: T };
 }
+/** Schuift een deel over het printbed. */
+export const schuif = ({ p, d }, [dx, dy]) => ({ d, p: p.map(([x, y, z]) => [rond(x + dx), rond(y + dy), z]) });
 /** Alles samen in één STL. Elk printprogramma kan dit lezen. */
 export function stl(...delen) {
-  const l = delen.flatMap(({ p, d }) => d.map(t => t.map(i => p[i]))), b = new DataView(new ArrayBuffer(84 + 50 * l.length)); b.setUint32(80, l.length, true);
-  for (const [n, [q, r, s]] of l.entries()) {
+  const aantal = delen.reduce((s, { d }) => s + d.length, 0), b = new DataView(new ArrayBuffer(84 + 50 * aantal)); b.setUint32(80, aantal, true); let n = -1;
+  for (const { p, d } of delen) for (const t of d) {
+    n++; const [q, r, s] = t.map(i => p[i]);
     const u = r.map((v, i) => v - q[i]), w = s.map((v, i) => v - q[i]), k = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], m = Math.hypot(...k) || 1;
     [...k.map(v => v / m), ...q, ...r, ...s].forEach((v, i) => b.setFloat32(84 + n * 50 + i * 4, v, true));
   }
