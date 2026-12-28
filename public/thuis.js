@@ -2,6 +2,7 @@
 import { TYPES, fmt, rulesFor } from './shared/types.js';
 import { html, put, renew, raw, $, icon, ago, share, STATUS } from './ui.js';
 import { makeMap, markers, fit, randkleur } from './map.js';
+import { zoeker } from './zoek.js';
 
 const DAG = 864e5, ORDE = { crit: 0, warn: 1, offline: 2, ok: 3, new: 4 };
 const waarde = d => d.value === undefined ? '' : fmt(TYPES[d.type].primary, d.value);
@@ -48,7 +49,7 @@ export function thuis(x) {
     put(el, html`<div id="map"></div><button class="tklap ${!n && 'eerst'}" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel">${n ? '' : html`<span>${leegkop()}</span>${icon('down', 18)}`}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${tel && html`<button class="greep" data-act="tlade" aria-label="Lijst groter of kleiner"></button>`}
       ${n ? html`<div id="tkop"></div>${n > 8 && html`<label class="tzoek">${icon('search', 19)}<input id="mq" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${zoek}"></label>`}<ul id="mlist"></ul>` : leeg()}</section><div id="tkaart"></div>`);
-    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright' }), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map);
+    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright', zoek: () => zoekt() }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map);
     // Bij het openen de hele stad in beeld; inzoomen doe je zelf.
     const begin = tel ? 12 : 13;
     map.setZoom(x.P.none ? 8 : begin, { animate: false });

@@ -96,3 +96,4 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,
 body[data-scherm=navigeer]{--rand:#f8f6f2}
 /* Het scherm zelf staat vast; alleen lijsten schuiven. */
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}html{touch-action:pan-x pan-y}#app{height:100%}.tel{height:100%}.login{height:100%;overflow-y:auto;overscroll-behavior:none}
+.szoek{top:calc(12px + var(--boven));left:12px;right:12px;border-radius:26px}.szoek .iconbtn{width:46px;height:46px}.szoek li button{min-height:52px}

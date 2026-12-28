@@ -69,7 +69,7 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 
 ## Projecten en gemeentes
 
-Navigeren gebeurt in de app zelf (`shared/weg.js`, `public/navi.js`): de route komt uit het Nationaal Wegenbestand van Rijkswaterstaat via PDOK en wordt op het toestel berekend, zodat er geen locatie naar een routedienst gaat. Afslagverboden en afsluitingen staan niet in die bron. Rondes (`public/ronde.js`) gebruiken dezelfde wegen: eerst een volgorde op afstand, daarna op reistijd, beginnend bij je eigen plek en zonder terugrit.
+Navigeren gebeurt in de app zelf (`shared/weg.js`, `public/navi.js`): de route komt uit het Nationaal Wegenbestand van Rijkswaterstaat via PDOK en wordt op het toestel berekend, zodat er geen locatie naar een routedienst gaat. Afslagverboden en afsluitingen staan niet in die bron. Rondes (`public/ronde.js`) gebruiken dezelfde wegen: eerst een volgorde op afstand, daarna op reistijd, beginnend bij je eigen plek en zonder terugrit. Straten zoeken (`public/zoek.js`) gaat via de PDOK Locatieserver: die krijgt de zoektekst en het midden van de kaart, afgerond op ongeveer 100 meter.
 
 Voor demonstraties op Firebase kunnen de accounts in `DEMO` (`public/cloud.js`, een SHA-256 van het e-mailadres) een demosensor maken. Die heeft een eigen sensorcode en stuurt hetzelfde bericht als een echte sensor; je kiest zelf de vulgraad. Hij kan ook een jonge boom nadoen: dan is `mm` het bodemvocht in tienden van procenten. Een echte bodemvochtsensor koppelen kan op Firebase nog niet.
 
