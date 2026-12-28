@@ -99,3 +99,4 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}html{touch-action
 .szoek{top:calc(12px + var(--boven));left:12px;right:12px;border-radius:26px}.szoek .iconbtn{width:46px;height:46px}.szoek li button{min-height:52px}
 .gezond button{grid-template-columns:1fr 1fr;gap:12px 16px}.gn{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}.gn b{overflow:hidden;text-overflow:ellipsis}.gv:last-child{grid-column:1/-1}.plan{grid-template-columns:1fr}.keus{grid-template-columns:1fr 1fr}.keus.groot{grid-template-columns:1fr}textarea{font-size:16px}#mhero .ritten li{background:#fff}
 :is(.v-planning,.v-sensoren){padding-inline:16px!important}.v-sensoren>.tools{padding-inline:0}
+[data-scherm=navigeer] #toast{bottom:auto;top:calc(var(--boven,0px) + 128px)}

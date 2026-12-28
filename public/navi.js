@@ -1,6 +1,7 @@
 // Navigeren van je eigen plek naar een sensor: route, gesproken aanwijzingen en een kaart die meebeweegt.
-import { TYPES } from './shared/types.js';
-import { html, put, renew, raw, $, icon, nl, toast } from './ui.js';
+import { TYPES, fmt } from './shared/types.js';
+import { km, volgorde } from './shared/route.js';
+import { html, put, renew, raw, $, icon, nl, ago, toast } from './ui.js';
 import { makeMap } from './map.js';
 import { VERVOER, meter, opLijn, wegennet, zoekRoute } from './shared/weg.js';
 
@@ -24,23 +25,63 @@ function pijl(s) {
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function navigatie(x) {
-  let stem = lees('bor-stem') !== 'uit', meedraaien = lees('bor-draai') !== 'uit', nu = null, rit = [], doorrijden = false;
+  let stem = lees('bor-stem') !== 'uit', meedraaien = lees('bor-draai') !== 'uit', nu = null, rit = []; const af = new Map(), benen = new Map(); // rit: alle stops, af: wat al klaar ('leeg') of overgeslagen ('over') is
   const spreek = t => { if (!stem || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith('nl')) ?? null; speechSynthesis.speak(u); };
 
   function scherm(el, id) {
-    if (!rit.includes(id)) rit = [];
-    const nr = rit.indexOf(id), straks = rit[nr + 1], direct = doorrijden; doorrijden = false;
-    const doel = x.byId(id), n = nu = { id, fase: 'plek', wat: vervoer(), plek: null, route: null, langs: 0, los: 0, gezegd: new Set(), volg: true, dood: false, beurt: 0, lijst: false };
+    if (!rit.includes(id)) { rit = []; af.clear(); }
+    let doel = x.byId(id), direct = false;
+    const n = nu = { fase: 'plek', wat: vervoer(), plek: null, route: null, langs: 0, los: 0, gezegd: new Set(), volg: true, dood: false, beurt: 0, lijst: false };
     put(el, html`<div id="map"></div><section class="nboven" id="nboven" aria-live="polite"></section><button class="btn nmidden" id="nmidden" data-act="nmidden" hidden>${icon('target', 20)}Volg mij</button><button class="nkompas" id="nkompas" data-act="ndraai" hidden></button><section class="nonder" id="nonder"></section>`);
     const map = x.map = makeMap($('#map'), x.S, { zoom: 'topright' });
     map.setView([doel.lat, doel.lng], 15, { animate: false });
     // De knoppen horen niet mee te draaien met de kaart.
     const knoppen = document.createElement('div'); knoppen.className = 'leaflet-container leaflet-touch nknoppen'; knoppen.append($('.leaflet-control-container', $('#map'))); $('#map').after(knoppen);
-    L.marker([doel.lat, doel.lng], { zIndexOffset: 500, title: doel.name, icon: L.divIcon({ className: 'pinwrap', html: String(html`<span class="ndoel">${icon(doel.type, 22)}</span>`), iconSize: [0, 0] }) }).addTo(map);
-    const lagen = L.layerGroup().addTo(map), wit = L.polyline([], { className: 'm-rand', interactive: false }).addTo(lagen), weg = L.polyline([], { className: 'm-weg', interactive: false }).addTo(lagen), voet = L.polyline([], { className: 'm-voet', interactive: false }).addTo(lagen);
+    const pinnen = L.layerGroup().addTo(map), later = L.layerGroup().addTo(map), lagen = L.layerGroup().addTo(map), wit = L.polyline([], { className: 'm-rand', interactive: false }).addTo(lagen), weg = L.polyline([], { className: 'm-weg', interactive: false }).addTo(lagen), voet = L.polyline([], { className: 'm-voet', interactive: false }).addTo(lagen);
     let ik = null, waker = null, wacht = null, laatst = 0;
 
     const meetlat = new ResizeObserver(() => el.style.setProperty('--laag', $('#nonder')?.offsetHeight + 'px') ?? (n.draait && maat())); meetlat.observe($('#nonder'));
+
+    /* ---------- van bak naar bak ---------- */
+    const komt = () => rit.filter(i => i !== id && !af.has(i) && x.byId(i)), mag = d => TYPES[d.type].visit && !d.config.public && x.can('medewerker');
+    const klaarMet = d => af.get(d.id) === 'leeg' || x.doneNow.has(d.id), soort = k => k === 1 ? { bin: 'bak', tree: 'boom' }[doel.type] ?? 'plek' : TYPES[doel.type].plural.toLowerCase();
+    const vol = d => d.type === doel.type && d.value !== undefined && !d.config.public && !af.has(d.id) && !klaarMet(d) && (d.type === 'bin' ? d.value >= x.R.bin : d.type === 'tree' && d.value <= x.R.tree);
+    const ookVol = () => x.S.devices.filter(d => d.id !== id && vol(d)).sort((a, b) => km(doel, a) - km(doel, b));
+    /** Alle bakken op de kaart. De stops hebben een nummer, en elke bak kun je aantikken. */
+    function pins() {
+      const l = x.S.devices.filter(d => d.id === id || rit.includes(d.id) || d.type === doel.type && !d.config.public), sleutel = id + l.map(d => [d.id, d.lat, d.lng, d.status, Math.round(d.value), klaarMet(d), af.get(d.id), rit.indexOf(d.id)]).join(';');
+      if (sleutel === n.pins) return; n.pins = sleutel; pinnen.clearLayers();
+      for (const d of l) {
+        const k = rit.indexOf(d.id), klaar = klaarMet(d), h = d.id === id ? html`<span class="ndoel">${icon(d.type, 22)}</span>` : html`<span class="nbak ${klaar ? 'klaar' : k >= 0 && !af.has(d.id) ? 'stop' : 'los'} ${d.status ?? ''}">${klaar ? icon('check', 17) : k >= 0 && !af.has(d.id) ? k + 1 : icon(d.type, 16)}</span>`;
+        L.marker([d.lat, d.lng], { zIndexOffset: d.id === id ? 500 : k >= 0 ? 300 : 0, title: d.name, alt: d.name, icon: L.divIcon({ className: 'pinwrap', html: String(h), iconSize: [0, 0] }) }).on('click', () => { n.bak = d.id; toon(); }).addTo(pinnen);
+      }
+    }
+    /** De straten langs de stops die nog komen, en hoe lang de hele ronde nog duurt. */
+    async function vooruit() {
+      const beurt = n.vooruit = (n.vooruit ?? 0) + 1, l = [doel, ...komt().map(x.byId)], wat = n.wat; n.rest = null; later.clearLayers(); let sec = 0, heelBekend = true;
+      for (let i = 1; i < l.length; i++) {
+        const [a, b] = [l[i - 1], l[i]], k = [a.lat, a.lng, b.lat, b.lng, wat].join();
+        try { if (!benen.has(k)) benen.set(k, await zoekRoute(net, a, b, wat)); } catch { heelBekend = false; continue; } finally { if (n.dood || beurt !== n.vooruit) return; }
+        const w = benen.get(k); sec += w.sec; L.polyline(w.punten.map(q => [q[1], q[0]]), { className: 'm-straks', interactive: false }).addTo(later);
+      }
+      if (l.length > 1 && heelBekend) n.rest = sec; toon();
+    }
+    function naar(nieuw, meteen) {
+      id = nieuw; doel = x.byId(id); direct = meteen; Object.assign(n, { bak: null, lijst: false, dichtbij: false, volg: true }); history.replaceState(null, '', '#navigeer-' + id);
+      if (n.draait) draaiUit(); pins(); n.plek ? reken() : zoekPlek();
+    }
+    function verder() {
+      const k = komt()[0]; n.bak = null; if (k !== undefined) return naar(k, true);
+      if (n.draait) draaiUit(); n.beurt++; n.fase = 'af'; [wit, weg, voet].forEach(y => y.setLatLngs([])); later.clearLayers(); n.vooruit = (n.vooruit ?? 0) + 1; n.tip = ookVol()[0]; klaar(); window.speechSynthesis?.cancel(); if (!rit.length && !n.tip) return sluit(); if (rit.length) spreek('De ronde is klaar'); pins(); toon();
+    }
+    function leeg(i) {
+      const d = x.byId(i); af.set(i, 'leeg');
+      x.visit({ dataset: { id: i } }).then(pins, err => { af.delete(i); if (!n.dood) { pins(); toon(); } toast(`${d.name} is niet opgeslagen. Tik de bak aan en probeer het nog eens. ${err.message}`); });
+      n.bak = null; pins(); if (i === id && n.fase !== 'af') verder(); else { vooruit(); toon(); }
+    }
+    function sla(i) { af.set(i, 'over'); n.bak = null; pins(); if (i === id) verder(); else { vooruit(); toon(); } }
+    const bakkaart = d => { const inRit = rit.includes(d.id) && !af.has(d.id), klaar = klaarMet(d), p = TYPES[d.type].primary; return html`<header><div><small class="nstop">${d.id === id && n.fase !== 'af' ? 'Hier ga je nu heen' : inRit ? `Stop ${rit.indexOf(d.id) + 1} van ${rit.length}` : n.plek ? `${afstand(km(n.plek, d) * 1000).replace('Nu', 'Vlakbij')} hiervandaan` : ''}</small><h2>${d.name}</h2><p>${klaar ? html`<b>${TYPES[d.type].visit}</b>` : d.value === undefined ? 'Nog niet gemeten' : html`${d.type === 'bin' ? 'Vol voor' : 'Bodemvocht'} ${fmt(p, d.value)}, gemeten ${ago(d.last_seen)}`}</p></div><button class="iconbtn" data-act="nbdicht" aria-label="Sluiten">${icon('x', 24)}</button></header>
+      <div class="nacts vol">${mag(d) && !klaar && html`<button class="btn" data-act="nleeg" data-id="${d.id}">${icon('check')}${TYPES[d.type].visit}</button>`}${(d.id !== id || n.fase === 'af') && !klaar && html`<button class="btn quiet" data-act="neerst" data-id="${d.id}">${icon('nav', 19)}${rit.length ? 'Hier eerst heen' : 'Hierheen'}</button>`}${inRit && html`<button class="btn quiet" data-act="nsla" data-id="${d.id}">Overslaan</button>`}${x.can('medewerker') && html`<button class="btn quiet" data-act="pnieuw" data-id="${d.id}">Probleem melden</button>`}</div>`; };
 
     /* ---------- tekenen ---------- */
     const rest = () => n.route.meters - n.langs, tijd = () => n.route.sec * Math.max(0, rest()) / Math.max(1, n.route.meters);
@@ -53,12 +94,15 @@ export function navigatie(x) {
       el.dataset.fase = n.fase;
       const r = n.route, s = r && volgende();
       renew($('#nboven'), n.fase === 'rijden' ? html`<div class="nbord">${pijl(s)}<div><strong>${afstand(s.op - n.langs)}</strong><p>${s.tekst}</p></div></div>${(() => { const na = r.stappen[r.stappen.indexOf(s) + 1]; return na && na.op - s.op < 120 && na.soort !== 'doel' && html`<div class="ndan">Daarna ${pijl(na)}${na.tekst}</div>`; })()}` : '');
-      const kop = html`<header><div>${rit.length > 1 && html`<small class="nstop">Stop ${nr + 1} van ${rit.length}</small>`}<h2>${doel.name}</h2><p>${n.fase === 'plek' ? 'Je locatie wordt gezocht' : n.fase === 'reken' ? 'De route wordt berekend' : r ? html`<b>${duur(tijd())}</b>, ${afstand(rest())}, aankomst ${klok(tijd())}` : ''}</p></div><button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header>`;
-      renew($('#nonder'), n.fase === 'er' ? html`<header><div><h2>Je bent er</h2><p>${r?.voet > 25 && !n.dichtbij ? `Loop de laatste ${afstand(r.voet)} naar ${doel.name}` : doel.name}</p></div><button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header>
-          <div class="nacts">${TYPES[doel.type].visit && !doel.config.public && x.can('medewerker') && html`<button class="btn" data-act="nleeg" data-id="${id}">${icon('check')}${TYPES[doel.type].visit}${straks && doel.type === 'bin' ? ' en door' : ''}</button>`}${straks ? html`<button class="btn quiet" data-act="nvolgende">Overslaan</button>` : html`<button class="btn quiet" data-act="nstop">Klaar</button>`}</div>`
+      const kop = html`<header><div>${rit.length > 1 && html`<small class="nstop">Stop ${rit.indexOf(id) + 1} van ${rit.length}${r && n.rest ? `, hele ronde nog ${duur(tijd() + n.rest)} rijden` : ''}</small>`}<h2>${doel.name}</h2><p>${n.fase === 'plek' ? 'Je locatie wordt gezocht' : n.fase === 'reken' ? 'De route wordt berekend' : r ? html`<b>${duur(tijd())}</b>, ${afstand(rest())}, aankomst ${klok(tijd())}` : ''}</p></div><button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header>`;
+      const open = n.bak && x.byId(n.bak), straks = x.byId(komt()[0]), erbij = !rit.length && r && n.fase === 'kijk' ? ookVol().length : 0;
+      renew($('#nonder'), open ? bakkaart(open)
+        : n.fase === 'af' ? html`<header><div><h2>${rit.length ? 'De ronde is klaar' : `${doel.name} is klaar`}</h2><p>${rit.length ? (() => { const a = [...af.values()], g = a.filter(v => v === 'leeg').length, o = a.length - g; return `${g} ${soort(g)} gedaan${o ? `, ${o} overgeslagen` : ''}`; })() : ''}${n.tip ? html`${rit.length ? '. ' : ''}Vlakbij: ${n.tip.name}, ${fmt(TYPES[n.tip.type].primary, n.tip.value)}` : ''}</p></div><button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header><div class="nacts">${n.tip && html`<button class="btn" data-act="neerst" data-id="${n.tip.id}">${icon('nav', 19)}Rijd erheen</button>`}<button class="btn ${n.tip && 'quiet'}" data-act="nstop">Klaar</button></div>`
+        : n.fase === 'er' ? html`<header><div><h2>Je bent er</h2><p>${r?.voet > 25 && !n.dichtbij ? `Loop de laatste ${afstand(r.voet)} naar ${doel.name}` : doel.name}</p></div><button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header>
+          <div class="nacts">${mag(doel) && html`<button class="btn" data-act="nleeg" data-id="${id}">${icon('check')}${TYPES[doel.type].visit}${straks ? ' en door' : ''}</button>`}${straks ? html`<button class="btn quiet" data-act="nsla" data-id="${id}">Overslaan</button>` : html`<button class="btn quiet" data-act="nstop">Klaar</button>`}</div>${straks && html`<p class="note">Hierna: ${straks.name}</p>`}`
         : n.fase === 'rijden' ? html`${kop}<div class="nacts"><button class="btn quiet" data-act="nstem" aria-pressed="${stem}">${icon(stem ? 'volume' : 'stil', 21)}${stem ? 'Stem aan' : 'Stem uit'}</button><button class="btn quiet" data-act="nlijst">${n.lijst ? 'Verberg stappen' : 'Alle stappen'}</button></div>${n.lijst && html`<ol class="nstappen">${r.stappen.filter(y => y.op > n.langs + 4).map(regel)}</ol>`}`
         : n.fase === 'fout' ? html`${kop}<p class="nfout" role="alert">${n.fout}</p>${n.tik ? html`<p>Je kunt ook op de kaart aanwijzen waar je bent.</p>` : ''}<div class="nacts"><button class="btn" data-act="nopnieuw">Probeer opnieuw</button>${buiten()}</div>`
-        : html`${kop}${keuze()}${r ? html`<div class="nacts">${n.vast ? '' : html`<button class="btn" data-act="nstart">${icon('nav', 20)}Start navigatie</button>`}</div>${n.vast && html`<p class="note">Je hebt je plek zelf aangewezen. Zet je locatie aan om mee te rijden met de route.</p>`}<ol class="nstappen">${r.stappen.map(regel)}</ol><p class="note">Bron: Nationaal Wegenbestand. Kijk altijd naar de borden: afsluitingen en afslagverboden staan er niet in.</p>` : html`<div class="nlaad"><i></i></div>`}`);
+        : html`${kop}${keuze()}${r ? html`<div class="nacts">${n.vast ? '' : html`<button class="btn" data-act="nstart">${icon('nav', 20)}${rit.length > 1 ? 'Start de ronde' : 'Start navigatie'}</button>`}${erbij > 0 && html`<button class="btn quiet" data-act="nallemaal">${icon('route', 19)}Neem ${erbij === 1 ? 'nog 1' : erbij > 24 ? 'de 24 dichtste' : `nog ${erbij}`} ${doel.type === 'bin' ? `${erbij === 1 ? 'bak' : 'bakken'} vanaf ${x.R.bin}%` : (erbij === 1 ? 'droge boom' : 'droge bomen')} mee</button>`}</div>${n.vast && html`<p class="note">Je hebt je plek zelf aangewezen. Zet je locatie aan om mee te rijden met de route.</p>`}<ol class="nstappen">${r.stappen.map(regel)}</ol><p class="note">Bron: Nationaal Wegenbestand. Kijk altijd naar de borden: afsluitingen en afslagverboden staan er niet in.</p>` : html`<div class="nlaad"><i></i></div>`}`);
       $('#nmidden').hidden = n.fase !== 'rijden' || n.volg;
       const k = $('#nkompas'); k.hidden = n.fase !== 'rijden'; k.setAttribute('aria-pressed', meedraaien); k.title = meedraaien ? 'Noorden boven zetten' : 'Kaart laten meedraaien'; k.setAttribute('aria-label', k.title); if (!k.firstChild) put(k, icon('kompas', 26));
     }
@@ -67,7 +111,7 @@ export function navigatie(x) {
       voet.setLatLngs(r.voet > 12 ? [p.at(-1), [doel.lat, doel.lng]] : []);
     }
     const ruimte = () => { const o = $('#nonder').getBoundingClientRect(), k = $('#map').getBoundingClientRect(); return x.tel() ? { paddingTopLeft: [40, 90], paddingBottomRight: [40, Math.min(k.height * .6, k.bottom - o.top) + 30] } : { paddingTopLeft: [o.right - k.left + 50, 110], paddingBottomRight: [90, 60] }; };
-    const heel = () => map.fitBounds(L.latLngBounds([...n.route.punten.map(q => [q[1], q[0]]), [doel.lat, doel.lng]]), { ...ruimte(), maxZoom: 17, animate: false });
+    const heel = () => map.fitBounds(L.latLngBounds([...n.route.punten.map(q => [q[1], q[0]]), [doel.lat, doel.lng], ...komt().map(x.byId).map(d => [d.lat, d.lng])]), { ...ruimte(), maxZoom: 17, animate: false });
     function zetIk(koers) {
       const p = [n.plek.lat, n.plek.lng], h = String(html`<span class="nik ${koers === null ? '' : 'wijst'}" style="--k:${Math.round(koers ?? 0)}deg"></span>`), ic = () => L.divIcon({ className: 'pinwrap', html: h, iconSize: [0, 0] });
       if (!ik) ik = L.marker(p, { icon: ic(), zIndexOffset: 900, interactive: false }).addTo(map); else { ik.setLatLng(p); const e = $('.nik', ik.getElement()); e.classList.toggle('wijst', koers !== null); if (koers !== null) e.style.setProperty('--k', Math.round(koers) + 'deg'); }
@@ -113,7 +157,7 @@ export function navigatie(x) {
         const r = await zoekRoute(net, n.plek, doel, n.wat);
         if (n.dood || beurt !== n.beurt) return;
         n.route = r; n.langs = 0; n.los = 0; n.gezegd.clear(); teken();
-        if (stil) { spreek('Nieuwe route. ' + r.stappen[0].tekst); meet(); } else { n.fase = 'kijk'; toon(); heel(); if (direct && !n.vast) n.start(); }
+        if (stil) { spreek('Nieuwe route. ' + r.stappen[0].tekst); meet(); } else { n.fase = 'kijk'; vooruit(); if (direct && !n.vast) n.start(); else { toon(); heel(); } direct = false; }
       } catch (e) { if (n.dood || beurt !== n.beurt) return; if (stil) return toast('Nieuwe route lukt nu niet, we proberen het zo weer'); fout(e instanceof TypeError ? 'De wegenkaart is niet bereikbaar. Controleer je verbinding.' : e.message); }
       toon();
     }
@@ -145,7 +189,7 @@ export function navigatie(x) {
       if (n.dood) return;
       const c = g.coords, p = { lat: c.latitude, lng: c.longitude, nauw: c.accuracy }, eerst = !n.plek || n.vast;
       if (eerst && c.accuracy > 2500 && !n.grof) { n.grof = setTimeout(() => !n.plek && start(p), 6000); return; } // wacht even op een betere plek
-      if (n.fase === 'er') return;
+      if (n.fase === 'er' || n.fase === 'af') { n.plek = p; n.vast = false; zetIk(null); return; }
       n.plek = p; n.vast = false; if (eerst) { clearTimeout(n.grof); return start(p); }
       if (n.fase === 'rijden') meet();
       const rijdt = c.speed > 1 && Number.isFinite(c.heading) ? c.heading : n.fase === 'rijden' && !n.los ? n.koers ?? null : null;
@@ -164,24 +208,23 @@ export function navigatie(x) {
     map.on('unload', () => { n.dood = true; meetlat.disconnect(); clearTimeout(n.grof); if (wacht !== null) navigator.geolocation.clearWatch(wacht); klaar(); document.removeEventListener('visibilitychange', wakker); window.speechSynthesis?.cancel(); });
 
     Object.assign(n, {
-      straks,
+      leeg, sla, eerst(i) { af.delete(i); if (rit.length && !rit.includes(i)) rit.splice(Math.max(0, rit.indexOf(id)) + (af.has(id) ? 1 : 0), 0, i); naar(i, true); }, dicht() { n.bak = null; toon(); },
+      allemaal() { const l = [doel, ...ookVol().slice(0, 24)]; af.clear(); rit = [id, ...volgorde(l.map(a => l.map(b => km(a, b)))).map(k => l[k].id)]; pins(); toon(); vooruit(); heel(); },
       start() { n.fase = 'rijden'; n.volg = true; n.lijst = false; const [een, twee] = n.route.stappen, snel = twee.soort !== 'doel' && twee.op < VOORAF[n.wat][0];
-        if (snel) n.gezegd.add('1v').add('1n'); spreek(een.tekst + (snel ? `. Over ${zeg(twee.op)}: ${twee.tekst}` : '')); meet(); if (n.fase === 'rijden') { wakker(); toon(); n.kijk = n.koers ?? 0; zetIk(n.kijk); volgMij(); } else toon(); },
+        if (snel) n.gezegd.add('1v').add('1n'); spreek((rit.length > 1 ? `${af.size ? 'Volgende stop' : 'Eerste stop'}: ${doel.name}. ` : '') + een.tekst + (snel ? `. Over ${zeg(twee.op)}: ${twee.tekst}` : '')); meet(); if (n.fase === 'rijden') { wakker(); toon(); n.kijk = n.koers ?? 0; zetIk(n.kijk); volgMij(); } else toon(); },
       draai() { meedraaien = !meedraaien; schrijf('bor-draai', meedraaien ? 'aan' : 'uit'); n.volg = true; if (!meedraaien) draaiUit(); volgMij(); toon(); },
       kies(v) { n.wat = v; schrijf(KEUS, v); n.plek ? reken() : toon(); },
       opnieuw() { n.plek && !n.vast ? reken() : zoekPlek(); }, midden() { n.volg = true; volgMij(); toon(); }, toon,
     });
-    zoekPlek();
-    return { update() {}, resize() { if (n.fase === 'kijk') heel(); else if (n.draait) maat(); } };
+    pins(); zoekPlek();
+    return { update() { pins(); if (n.bak || n.fase === 'er') toon(); }, resize() { if (n.fase === 'kijk') heel(); else if (n.draait) maat(); } };
   }
-  const weg = () => history.length > 1 ? history.back() : location.hash = 'kaart';
-  /** Naar de volgende stop van de ronde, zonder tussenstap. */
-  const volgendeStop = () => { if (!nu.straks) return weg(); doorrijden = true; location.replace('#navigeer-' + nu.straks); };
+  const sluit = () => history.length > 1 ? history.back() : location.hash = 'kaart';
   const act = {
-    nvolgende: volgendeStop,
-    navigeer: e => { rit = []; location.hash = 'navigeer-' + e.dataset.id; }, nstop: weg, nstart: () => nu.start(), nwat: e => nu.kies(e.dataset.v), nopnieuw: () => nu.opnieuw(), nmidden: () => nu.midden(), ndraai: () => nu.draai(),
+    nsla: e => nu.sla(+e.dataset.id), neerst: e => nu.eerst(+e.dataset.id), nbdicht: () => nu.dicht(), nallemaal: () => nu.allemaal(),
+    navigeer: e => { rit = []; af.clear(); location.hash = 'navigeer-' + e.dataset.id; }, nstop: sluit, nstart: () => nu.start(), nwat: e => nu.kies(e.dataset.v), nopnieuw: () => nu.opnieuw(), nmidden: () => nu.midden(), ndraai: () => nu.draai(),
     nlijst: () => { nu.lijst = !nu.lijst; nu.toon(); }, nstem: () => { stem = !stem; schrijf('bor-stem', stem ? 'aan' : 'uit'); stem ? spreek('Stem aan') : window.speechSynthesis?.cancel(); nu.toon(); },
-    nleeg: e => { x.visit(e).catch(err => toast(err.message)); volgendeStop(); },
+    nleeg: e => nu.leeg(+e.dataset.id),
   };
-  return { scherm, act, ronde: ids => { rit = ids; location.hash = 'navigeer-' + ids[0]; } };
+  return { scherm, act, ronde: ids => { rit = [...ids]; af.clear(); location.hash = 'navigeer-' + ids[0]; } };
 }
