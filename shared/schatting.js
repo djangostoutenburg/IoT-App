@@ -13,10 +13,14 @@ export const VERS = 26 * UUR;
 /** Zoveel legingen na elkaar zijn nodig als niemand heeft opgegeven hoe snel de bak vult. */
 const NODIG = 2;
 
-/** Alleen de legingen, op volgorde. Een tweede tik binnen een uur is een verbetering van de eerste. kijk: iemand vulde de stand in zonder te legen. */
+/** Alleen de legingen, op volgorde. Een tweede tik binnen een uur is een verbetering van de eerste, behalve als iemand ertussen een stand invulde: dan is de bak echt nog een keer geleegd. kijk: iemand vulde de stand in zonder te legen. tik: de laatste keer dat er getikt is. */
 export function opVolgorde(lijst) {
-  const uit = [];
-  for (const l of lijst.filter(x => !x.kijk).sort((a, b) => a.ts - b.ts)) { const v = uit.at(-1); if (v && l.ts - v.ts < UUR) { if (l.vol != null) uit[uit.length - 1] = { ...l, ts: v.ts }; } else uit.push(l); }
+  const uit = []; let gevuld = false;
+  for (const l of [...lijst].sort((a, b) => a.ts - b.ts)) {
+    if (l.kijk) { gevuld ||= l.vol > 0; continue; }
+    const v = uit.at(-1); if (v && !gevuld && l.ts - v.ts < UUR) uit[uit.length - 1] = { ...(l.vol != null ? l : v), ts: v.ts, tik: l.ts }; else uit.push({ ...l, tik: l.ts });
+    gevuld = false;
+  }
   return uit;
 }
 /** Van leeg tot het beste dat we daarna weten: de eerste keer vol, anders de stand bij het legen, anders de laatst ingevulde stand. */
@@ -57,8 +61,8 @@ export function leer(lijst, vol_dagen, now = Date.now()) {
 export function bekijkBak(d, { legingen = [], gemeld = [], rules }, now = Date.now()) {
   const alle = legingen.filter(x => x.ts <= now + UUR), leeg = opVolgorde(alle), mijn = rulesFor(rules, 'bin', {}, 'fill'), grens = mijn.find(r => r.severity === 'crit')?.value ?? 85;
   // begin: hoe vol de bak daarna is. vol: hoe vol hij op dat moment bleek.
-  const l = [...leeg.map(x => ({ ts: x.ts, begin: 0, vol: x.vol })), ...alle.filter(x => x.kijk).map(x => ({ ts: x.ts, begin: x.vol, vol: x.vol, kijk: true }))].sort((a, b) => a.ts - b.ts), laatst = l.at(-1);
-  const { tempo, nodig } = leer(alle, d.config.vol_dagen, laatst?.ts ?? now), vol = Math.min(...gemeld.filter(t => t > (laatst?.ts ?? 0))), isGemeld = Number.isFinite(vol);
+  const l = [...leeg.map(x => ({ ts: x.ts, tik: x.tik, begin: 0, vol: x.vol })), ...alle.filter(x => x.kijk).map(x => ({ ts: x.ts, begin: x.vol, vol: x.vol, kijk: true }))].sort((a, b) => a.ts - b.ts), laatst = l.at(-1);
+  const { tempo, nodig } = leer(alle, d.config.vol_dagen, laatst?.ts ?? now), vol = Math.min(...gemeld.filter(t => t > (laatst?.tik ?? laatst?.ts ?? 0))), isGemeld = Number.isFinite(vol);
   // Zonder voorspelling geldt wat iemand zag nog een dag. Een (bijna) volle bak blijft vol tot iemand hem leegt.
   const blijft = laatst && !tempo && (laatst.begin >= Math.min(grens, ...mijn.map(r => r.value)) || now - laatst.ts < DAG);
   const punten = [], zet = (t, v) => punten.push({ t, values: { fill: Math.round(v * 10) / 10 } }), stap = 3 * UUR;

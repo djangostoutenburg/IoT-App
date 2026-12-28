@@ -74,6 +74,14 @@ test('ochtendbericht noemt de bakken die waarschijnlijk vol zijn', async () => {
 test('een maand begint om middernacht in Nederland', () => {
   assert.equal(new Date(maandBegin(2026, 12)).toISOString(), '2026-11-30T23:00:00.000Z'); assert.equal(new Date(maandBegin(2026, 7)).toISOString(), '2026-06-30T22:00:00.000Z'); assert.equal(maandBegin(2026, 13), maandBegin(2027, 1));
 });
+test('na legen staat de bak op leeg, ook als iemand binnen een uur al eerder leegde en een stand invulde', () => {
+  const M = 6e4, nu = Date.now(), d = { id: 1, config: {} }, stand = (legingen, x = {}) => bekijkBak(d, { legingen, rules, ...x }, nu).d.last.fill, op = (min, vol, kijk) => ({ ts: nu - min * M, vol, ...(kijk && { kijk }) });
+  assert.equal(stand([op(30, 75), op(20, 50, true), op(10, 50)]), 0); assert.equal(stand([op(30, 75), op(20, 50, true), op(10, null)]), 0, 'weet ik niet meer');
+  assert.equal(stand([op(30, 75), op(20, 50, true)]), 50); assert.equal(stand([op(30, 75), op(10, 100)], { gemeld: [nu - 20 * M] }), 0, 'melding van ertussen');
+  assert.equal(legingRapport([op(30, 75), op(10, 100)], nu - 864e5, nu).legingen.length, 1, 'verbetering'); assert.equal(legingRapport([op(30, 75), op(20, 50, true), op(10, 50)], nu - 864e5, nu).legingen.length, 2);
+  assert.ok(bekijkBak({ id: 1, config: { vol_dagen: 4 } }, { legingen: [op(30, 75), op(20, 50, true), op(10, 50)], rules }, nu).d.last.fill < 1, 'ook met een voorspelling');
+});
+
 test('voortgang van een ronde telt alleen legingen van na het uitzetten', () => {
   assert.deepEqual(voortgang({ stops: [1, 2, 3], ts: 100 }, [{ device: 1, ts: 50 }, { device: 2, ts: 150 }]), { klaar: [2], over: [1, 3] });
 });
