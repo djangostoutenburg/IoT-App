@@ -3,7 +3,7 @@ import * as F from './vendor/firebase.js';
 import { FIREBASE } from './shared/firebase.js';
 import { METRICS, PLANS, ROLES, TYPES, isAsset } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
-import { KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
+import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
 import { LEER, VERS, bekijkBak, isVol } from './shared/schatting.js';
 import { duid, meldingen, opgepakt, vakken, verwacht } from './shared/toets.js';
 
@@ -290,11 +290,11 @@ const zonder = { // werkt ook als je niet bent ingelogd
 /** De pagina achter de QR-code op een asset. Een bewoner heeft geen account. */
 const bordRoute = {
   GET: async code => {
-    const b = await wacht(F.getDoc(F.doc(db, 'borden', code))); need(b.exists(), 'Deze code is niet meer in gebruik');
+    const b = await wacht(F.getDoc(F.doc(db, 'borden', code))); need(b.exists(), 'Deze code is niet meer in gebruik'); need(!b.data().blok, GEBLOKKEERD);
     const s = (await wacht(F.getDoc(F.doc(db, 'stijl', b.data().org)))).data(); return { type: b.data().soort ?? 'bin', org: s?.naam ?? '', kleur: s?.kleur ?? KLEUR, logo: s?.logo ?? '' };
   },
   POST: async (code, body) => {
-    const v = bewonerMelding(body), ref = F.doc(db, 'borden', code), b = (await wacht(F.getDoc(ref))).data(), id = String(nieuwId()), batch = F.writeBatch(db); need(b, 'Deze code is niet meer in gebruik');
+    const v = bewonerMelding(body), ref = F.doc(db, 'borden', code), b = (await wacht(F.getDoc(ref))).data(), id = String(nieuwId()), batch = F.writeBatch(db); need(b, 'Deze code is niet meer in gebruik'); need(!b.blok, GEBLOKKEERD);
     batch.set(F.doc(db, 'bewoners', id), { ...v, org: b.org, bord: code, device: b.device, ts: F.serverTimestamp(), status: 'open' }); batch.update(ref, { gezien: F.serverTimestamp(), laatste: id });
     try { await wacht(batch.commit()); } catch (e) { throw e.code === 'permission-denied' ? new Error('Er is net al iets gemeld over deze plek. Probeer het over een minuut opnieuw.') : e; } return ok;
   },

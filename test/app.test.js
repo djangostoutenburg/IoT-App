@@ -287,6 +287,9 @@ test('asset zonder sensor: plaatsen, aan de beurt, gedaan en melden', async () =
   for (const slecht of [{ dagen: 0 }, { taak: 'x' }, { staat: 'x' }, { jaar: 12 }, { laatst: Date.now() + 9 * DAG }]) assert.equal((await maak('bank', slecht)).status, 400, JSON.stringify(slecht));
   assert.ok(!('naam' in (await client()('GET', '/api/bord/' + g.bord)).data), 'een bewoner ziet geen naam of nummer');
   assert.deepEqual([(await client()('GET', '/api/bord/' + g.bord)).data.type, (await client()('POST', '/api/bord/' + g.bord, { soort: 'gevaar' })).status], ['speeltoestel', 200]);
+  const blok = aan => c('POST', `/api/borden/${g.id}/blok`, { aan }), scan = async () => [(await client()('GET', '/api/bord/' + g.bord)).status, (await client()('POST', '/api/bord/' + g.bord, { soort: 'vies' })).status];
+  assert.equal((await client()('POST', `/api/borden/${g.id}/blok`, { aan: true })).status, 401); assert.equal((await blok(true)).status, 200); assert.deepEqual(await scan(), [403, 403], 'geblokkeerde code'); assert.ok((await state(c)).geblokkeerd.includes(g.id));
+  assert.equal((await blok(false)).status, 200); assert.equal((await scan())[0], 200, 'weer aangezet');
   const m = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Amsterdam' }).slice(0, 7); assert.deepEqual((await c('GET', `/api/maand?project=${p}&maand=${m}`)).data.werk, [{ type: 'speeltoestel', taak: 'schoon', aantal: 1, assets: 1 }]);
 });
 

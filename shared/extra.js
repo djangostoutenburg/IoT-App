@@ -41,11 +41,13 @@ export async function opruimen(k) {
 }
 export const voortgang = (rit, visits) => { const klaar = rit.stops.filter(id => visits.some(v => v.device === id && v.ts >= rit.ts)); return { klaar, over: rit.stops.filter(id => !klaar.includes(id)) }; };
 
+/** Wat iemand ziet die een geblokkeerde QR-code scant. */
+export const GEBLOKKEERD = 'Deze QR-code is geblokkeerd en werkt niet meer.';
 /** Wat er in de toestand bij komt. */
 export function extraStand(k, visits) {
   const eigen = k.open('problemen'), bewoner = k.open('bewoners').flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
   return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), visits: visits.filter(v => !v.kijk),
-    borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])) };
+    borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])), geblokkeerd: k.open('borden').filter(b => b.blok).map(b => b.device) };
 }
 
 /** [methode, pad, rol, afhandeling(kast, id, invoer, vraag)] */
@@ -83,6 +85,9 @@ export const extraRoutes = [
     const heb = new Set(k.open('borden').map(x => x.device)), nodig = k.devices().filter(d => (b.devices ?? []).includes(d.id) && !heb.has(d.id));
     for (const d of nodig) await k.zet('borden', nieuwBord(), { device: d.id, naam: TYPES[d.type].label, soort: d.type });
     return { nieuw: nodig.length };
+  }],
+  ['POST', /^\/borden\/(\d+)\/blok$/, 'beheerder', async (k, id, b) => { // een misbruikte of verdwenen sticker: scannen doet niets meer, tot de beheerder hem weer aanzet
+    const x = k.open('borden').find(y => y.device === Number(id)); need(x, 'Deze asset heeft nog geen QR-code'); await k.wijzig('borden', x.id, { blok: !!b?.aan }); return { ok: true };
   }],
   ['PUT', /^\/stijl$/, 'beheerder', async (k, _, b) => { await k.stijl(stijlVan(b)); return { ok: true }; }],
 

@@ -59,6 +59,7 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 
 - `shared/extra.js` bevat de afhandeling voor alle drie de versies. `public/werk.js` heeft de schermen voor buiten (problemen, planning, uitgezette rondes, scannen), `public/beheer.js` die voor de beheerder (stickers, huisstijl, push, maandrapport).
 - **QR-sticker:** opent `/?b=code`. Wie hem met de gewone camera scant, gaat eerst akkoord en meldt dan anoniem wat er is met alleen die asset, ook als hij is ingelogd; dat kan één keer per minuut per asset en we bewaren niet wie het was. Een medewerker scant in de app zelf: die ziet de stand en open problemen, meldt het werk klaar en kan door naar route, gegevens, aanpassen en sticker.
+- **Blokkeren:** een beheerder zet bij de sticker van een asset de QR-code uit (`blok` in `borden`). Scannen werkt dan nergens meer en de Firestore-regels weigeren meldingen, tot hij weer aan staat.
 - **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.
 - **Zonder internet** bewaart de telefoon gedaan werk, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
 

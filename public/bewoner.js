@@ -8,7 +8,7 @@ import { kleed } from './beheer.js';
 export async function bewoner(code, api) {
   const app = $('#app'), foot = html`<p class="bvoet">Werk je hier? Open de BOR-IoT app en scan de sticker daar. Dan kun je meer.</p>`;
   document.body.dataset.scherm = 'bewoner';
-  let b; try { b = await api('GET', '/bord/' + code); } catch (e) { put(app, html`<div class="bew"><h1>Dat lukt niet</h1><p>${e.message}</p>${foot}</div>`); return; }
+  let b; try { b = await api('GET', '/bord/' + code); } catch (e) { put(app, html`<div class="bew"><h1>Dat lukt niet</h1><p>${e.message}</p></div>`); return; }
   kleed(b); const t = TYPES[b.type] ?? TYPES.overig;
   const wie = b.org || 'de beheerder van deze plek', kop = html`${b.logo ? html`<img src="${b.logo}" alt="${b.org}">` : b.org && html`<p class="borg">${b.org}</p>`}<span class="bsoort">${icon(TYPES[b.type] ? b.type : 'overig', 34)}</span><h1 tabindex="-1">${b.type === 'overig' ? 'Deze plek' : t.label}</h1>`;
   const privacy = html`<details class="bprivacy"><summary>Wat gebeurt er met je melding?</summary><p>Je melding gaat naar ${wie}. Die gebruikt hem alleen om het probleem op te lossen.</p><p>We bewaren over welke plek het gaat, wat je kiest, je toelichting en het tijdstip. We vragen geen naam en geen locatie. Om de melding te versturen, verwerkt de server net als bij elke website je IP-adres; dat komt niet bij de melding te staan.</p><p>Een opgeloste melding wordt na 12 maanden verwijderd. Heb je een vraag of wil je dat je melding weg gaat? Neem dan contact op met ${b.org || 'de beheerder'}.</p></details>`;

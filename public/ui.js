@@ -112,7 +112,7 @@ export const aanBeurt = (d, dagen) => d.beurt ? !!d.beurt.dagen && (!d.eta || no
 export function feiten(d) {
   const c = d.config, t = TYPES[d.type], b = d.beurt;
   return [['Soort', t.label], ...(b ? [['Taak', b.dagen ? `${taak(d)}, ${elke(b.dagen)}` : taak(d)], ['Laatste keer', b.vorige ? ago(b.vorige) : 'nog niet'], ['Volgende keer', d.eta && new Date(d.eta).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })]] : []),
-    ['Staat', STAAT[c.staat]], ['Nummer', c.nummer], [t.merk ?? 'Merk of type', c.merk], [t.groep === 'groen' ? 'Geplant in' : 'Geplaatst in', c.jaar], ['Notitie', c.notitie]].filter(x => x[1]);
+    ['Staat', STAAT[c.staat]], ['Nummer', c.nummer], [t.merk ?? 'Merk of type', c.merk], [t.groep === 'groen' ? 'Geplant in' : 'Geplaatst in', c.jaar], ['Notitie', c.notitie], ['QR-code', d.blok && 'Geblokkeerd']].filter(x => x[1]);
 }
 const beurtStand = d => { if (!d.eta) return ''; const n = nogDagen(d); return n < 0 ? `${termijn(-n)} te laat` : n === 0 ? 'Vandaag' : n === 1 ? 'Morgen' : termijn(n); };
 const beurtHerkomst = d => d.beurt.taak === 'geen' ? (d.beurt.vorige ? `Laatst bezocht ${ago(d.beurt.vorige)}` : 'Alleen bijhouden') : `${taak(d)}, ${d.beurt.vorige ? `laatst ${ago(d.beurt.vorige)}` : 'nog niet gedaan'}`;

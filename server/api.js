@@ -4,7 +4,7 @@ import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { opgepakt, vakken } from '../shared/toets.js';
 import { LEER, VERS, bekijkBak, isVol } from '../shared/schatting.js';
 import { BEGIN, afstanden, leesCode, meetwijze, offlineAfter, ritme, vast } from '../shared/bord.js';
-import { KLEUR, bewonerMelding, extraRoutes, extraStand, geleegd, leesBord, nieuwBord, volGemeld } from '../shared/extra.js';
+import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoutes, extraStand, geleegd, leesBord, nieuwBord, volGemeld } from '../shared/extra.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
@@ -76,7 +76,7 @@ const kast = user => ({
   klaar: s => all("SELECT * FROM zaken WHERE org = ? AND soort = ? AND status = 'klaar' ORDER BY ts DESC LIMIT 50", user.org, s).map(zaak),
   tussen: (s, van, tot) => all('SELECT * FROM zaken WHERE org = ? AND soort = ? AND ts >= ? AND ts < ?', user.org, s, van, tot).map(zaak),
   zet: (s, id, o) => { o = vul(o); run('INSERT INTO zaken(soort,id,org,ts,status,data) VALUES(?,?,?,?,?,?)', s, String(id), user.org, o.ts ?? Date.now(), o.status ?? null, JSON.stringify(o)); changed(user.org); },
-  wijzig: (s, id, o) => { const r = get("SELECT * FROM zaken WHERE soort = ? AND id = ? AND org = ? AND status = 'open'", s, String(id), user.org) ?? need(false, 'Niet gevonden', 404), v = { ...JSON.parse(r.data), ...vul(o) }; run('UPDATE zaken SET data = ?, status = ? WHERE soort = ? AND id = ?', JSON.stringify(v), v.status, s, r.id); changed(user.org); },
+  wijzig: (s, id, o) => { const r = get("SELECT * FROM zaken WHERE soort = ? AND id = ? AND org = ? AND (status IS NULL OR status = 'open')", s, String(id), user.org) ?? need(false, 'Niet gevonden', 404), v = { ...JSON.parse(r.data), ...vul(o) }; run('UPDATE zaken SET data = ?, status = ? WHERE soort = ? AND id = ?', JSON.stringify(v), v.status ?? r.status, s, r.id); changed(user.org); },
   weg: (s, id) => { run('DELETE FROM zaken WHERE soort = ? AND id = ? AND org = ?', s, String(id), user.org); changed(user.org); },
   foto: id => JSON.parse((get("SELECT data FROM zaken WHERE soort = 'fotos' AND id = ? AND org = ?", String(id), user.org) ?? need(false, 'Deze foto is er niet meer', 404)).data).data,
   stijl: o => { run('UPDATE orgs SET stijl = ? WHERE id = ?', JSON.stringify(o), user.org); changed(user.org); },
@@ -90,13 +90,15 @@ function schat(org, k, lijst) {
   return new Map(lijst.filter(schatbaar).map(d => { const r = d.type !== 'bin' ? bekijkBeurt(view(d), { bezoeken: v.filter(x => x.device === d.id) }) : bekijkBak(view(d), { legingen: v.filter(x => x.device === d.id), gemeld: volGemeld(k, d.id), rules }); return [d.id, { ...r, alerts: r.alerts.map(a => opgepakt(a, acks)) }]; }));
 }
 const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.type FROM zaken z JOIN orgs o ON o.id = z.org JOIN devices d ON d.id = json_extract(z.data, '$.device') WHERE z.soort = 'borden' AND z.id = ?", leesBord(code) ?? '') ?? need(false, 'Deze code is niet meer in gebruik', 404);
+/** Voor wie de sticker scant. */
+const open = code => { const b = bord(code); need(!JSON.parse(b.data).blok, GEBLOKKEERD, 403); return b; };
 
 // [methode, pad, minimale rol (null = openbaar), afhandeling]
 export const routes = [
   ...extraRoutes.map(([m, re, rol, fn]) => [m, re, rol, async ({ user, id, body, query }) => { try { return await fn(kast(user), id, body, query); } catch (e) { throw e instanceof Fail || e.constructor !== Error ? e : new Fail(400, e.message); } }]),
-  ['GET', /^\/bord\/(\w+)$/, null, ({ id, ip }) => { need(!limited('bord:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const b = bord(id); return { type: b.type, org: b.org_naam, kleur: KLEUR, logo: '', ...JSON.parse(b.stijl ?? '{}') }; }],
+  ['GET', /^\/bord\/(\w+)$/, null, ({ id, ip }) => { need(!limited('bord:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const b = open(id); return { type: b.type, org: b.org_naam, kleur: KLEUR, logo: '', ...JSON.parse(b.stijl ?? '{}') }; }],
   ['POST', /^\/bord\/(\w+)$/, null, ({ id, ip, body }) => {
-    need(!limited('meld:' + ip, 10, 600e3), 'Te veel meldingen, probeer het later opnieuw', 429); const b = bord(id); let v; try { v = bewonerMelding(body); } catch (e) { need(false, e.message); }
+    need(!limited('meld:' + ip, 10, 600e3), 'Te veel meldingen, probeer het later opnieuw', 429); const b = open(id); let v; try { v = bewonerMelding(body); } catch (e) { need(false, e.message); }
     need(!limited('bord1:' + b.id, 1, 60e3), 'Er is net al iets gemeld over deze plek. Probeer het over een minuut opnieuw.', 429);
     run('INSERT INTO zaken(soort,id,org,ts,status,data) VALUES(?,?,?,?,?,?)', 'bewoners', String(kast({}).id()), b.org, Date.now(), 'open', JSON.stringify({ ...v, bord: b.id, device: JSON.parse(b.data).device, ts: Date.now(), status: 'open' })); changed(b.org);
     return { ok: true };

@@ -11,7 +11,7 @@ let next = keep.next ?? 1, ping = () => {};
 const zaken = keep.zaken ?? {}, NU = Symbol('nu'), vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? Date.now() : v])), lijst = s => zaken[s] ?? [];
 Object.assign(S.org, { kleur: KLEUR, logo: '' }, keep.stijl);
 const kast = { NU, me: S.me, id: () => next++, devices: () => S.devices, projects: () => S.projects, open: s => lijst(s).filter(x => x.status !== 'klaar'), klaar: async s => lijst(s).filter(x => x.status === 'klaar'),
-  tussen: async (s, van, tot) => lijst(s).filter(x => x.ts >= van && x.ts < tot), zet: async (s, id, o) => { (zaken[s] ??= []).push({ ...vul(o), id }); }, wijzig: async (s, id, o) => { Object.assign(lijst(s).find(x => x.id === +id), vul(o)); },
+  tussen: async (s, van, tot) => lijst(s).filter(x => x.ts >= van && x.ts < tot), zet: async (s, id, o) => { (zaken[s] ??= []).push({ ...vul(o), id }); }, wijzig: async (s, id, o) => { Object.assign(lijst(s).find(x => String(x.id) === String(id)), vul(o)); },
   weg: async (s, id) => { zaken[s] = lijst(s).filter(x => String(x.id) !== String(id)); }, foto: async id => lijst('fotos').find(x => x.id === +id)?.data, bezoeken: async () => bezoeken(), stijl: async o => { Object.assign(S.org, o); } };
 const bezoeken = () => Object.entries(visits).flatMap(([d, l]) => l.map(v => ({ device: +d, ...v }))).sort((a, b) => a.ts - b.ts);
 const need = (ok, msg) => { if (!ok) throw new Error(msg); }, conf = (type, c) => ({ ...(type === 'bin' && { vol_dagen: c.vol_dagen ?? null }), ...gegevens(type, c, need) });

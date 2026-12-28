@@ -138,7 +138,7 @@ export function werk(x) {
 
   /* ---------- een asset scannen ---------- */
   function stopCamera() { if (!camera) return; camera.stop = true; camera.stream?.getTracks().forEach(t => t.stop()); camera = null; }
-  const naarBak = code => { const id = Object.entries(x.S.borden ?? {}).find(([, c]) => c === code)?.[0]; if (!id || !x.byId(id)) throw new Error('Deze sticker hoort niet bij een asset van jouw organisatie'); gescand(+id).catch(e => toast(e.message)); };
+  const naarBak = code => { const id = Object.entries(x.S.borden ?? {}).find(([, c]) => c === code)?.[0]; if (!id || !x.byId(id)) throw new Error('Deze sticker hoort niet bij een asset van jouw organisatie'); if (x.byId(id).blok) throw new Error(`De QR-code van ${x.byId(id).name} is geblokkeerd`); gescand(+id).catch(e => toast(e.message)); };
   async function scan() {
     open(html`${kop('Scan een asset')}<div class="scan"><video id="svid" playsinline muted></video><i></i></div><p class="note" id="sstand" role="status">Richt de camera op de QR-sticker</p>
       <label>Sticker kapot of weg? Kies de asset<select id="skies"><option value="">Kies een asset</option>${[...x.S.devices].filter(d => !d.config.public).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => html`<option value="${d.id}">${d.name}</option>`)}</select></label>`);

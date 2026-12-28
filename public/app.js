@@ -40,6 +40,7 @@ async function load() {
     d.value = d.last[primair(d)];
     d.status = d.value === undefined ? 'new' : a.some(x => x.severity === 'crit') ? 'crit' : a.length ? 'warn' : 'ok';
   }
+  for (const d of s.devices) d.blok = !!s.geblokkeerd?.includes(d.id);
   s.all = s.devices; s.allAlerts = s.alerts;
   S = s; kleed(S.org); choose(P?.id ?? store.get('project').id);
 }
