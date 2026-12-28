@@ -154,7 +154,8 @@ export function werk(x) {
     const kijk = () => {
       if (c.stop) return;
       if (video.videoWidth) {
-        const s = Math.min(1, ((c.beurt = !c.beurt) ? 640 : 400) / video.videoWidth); // om en om: van dichtbij storen kleine naadjes in een geprinte code op het grote formaat doek.width = video.videoWidth * s; doek.height = video.videoHeight * s; ctx.drawImage(video, 0, 0, doek.width, doek.height);
+        // Om en om op twee formaten: van dichtbij storen kleine naadjes in een geprinte code op het grote formaat.
+        const s = Math.min(1, ((c.beurt = !c.beurt) ? 640 : 400) / video.videoWidth); doek.width = video.videoWidth * s; doek.height = video.videoHeight * s; ctx.drawImage(video, 0, 0, doek.width, doek.height);
         const r = jsQR(ctx.getImageData(0, 0, doek.width, doek.height).data, doek.width, doek.height, { inversionAttempts: 'dontInvert' });
         if (r) { let code; try { code = leesBord(new URL(r.data).searchParams.get('b')); } catch { /* geen adres */ } try { if (!code) throw new Error('Dit is geen sticker van BOR-IoT'); return naarBak(code); } catch (e) { $('#sstand').textContent = e.message; } }
       }
