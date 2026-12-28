@@ -548,18 +548,15 @@ function login(mode = 'login') {
     ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}
     ${pub.demo && html`<button class="btn quiet" data-act="demo">Bekijk de demo</button>`}</div></div>`);
 }
-let bord = leesBord(new URLSearchParams(location.search).get('b'));
+const bord = leesBord(new URLSearchParams(location.search).get('b'));
 async function start() {
+  // De sticker met de gewone camera gescand: alleen anoniem melden over deze ene asset, ook voor wie is ingelogd. Meer kan door in de app te scannen.
+  if (bord) return (await import('./bewoner.js')).bewoner(bord, api);
   try { await load(); } catch (e) {
-    if (bord) return (await import('./bewoner.js')).bewoner(bord, api, async () => { pub = await api('GET', '/public').catch(() => ({})); login(); });
     pub = await api('GET', '/public').catch(() => ({}));
     return login();
   }
-  if (bord) { // een medewerker die een sticker scant, gaat meteen naar de asset
-    const id = Object.entries(S.borden ?? {}).find(([, c]) => c === bord)?.[0]; history.replaceState(null, '', location.pathname + (id ? '#apparaat-' + id : '#kaart'));
-    const gescand = id; if (!id) { const b = bord; bord = null; return (await import('./bewoner.js')).bewoner(b, api, () => location.reload()); }
-    bord = null; shell(); go(); if (can('medewerker')) straat.gescand(+gescand);
-  } else { shell(); go(); }
+  shell(); go();
   if (!S.bewaard) live(); net();
 }
 /** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */

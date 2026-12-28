@@ -5,8 +5,8 @@ Plaats en bewaak alles wat er in de buitenruimte staat: prullenbakken, bomen, sp
 ## Hoe het werkt
 
 1. *Asset plaatsen*: kies de soort, geef een naam en prik de plek op de kaart. De sticker is meteen klaar om af te drukken.
-2. Een medewerker scant de sticker en tikt aan dat het werk gedaan is. Bij een prullenbak vraagt de app hoe vol hij was.
-3. Een bewoner meldt met dezelfde sticker dat er iets mis is, zonder account.
+2. Een medewerker scant de sticker in de app en tikt aan dat het werk gedaan is. Bij een prullenbak vraagt de app hoe vol hij was.
+3. Een bewoner scant dezelfde sticker met de camera van zijn telefoon en meldt anoniem dat er iets mis is, zonder account.
 4. Rondes, planning, navigatie, meldingen en maandrapport rekenen daarmee.
 
 ### Soorten, taken en termijnen
@@ -58,7 +58,7 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 ## Problemen, rondes, stickers en rapport
 
 - `shared/extra.js` bevat de afhandeling voor alle drie de versies. `public/werk.js` heeft de schermen voor buiten (problemen, planning, uitgezette rondes, scannen), `public/beheer.js` die voor de beheerder (stickers, huisstijl, push, maandrapport).
-- **QR-sticker:** opent `/?b=code`. Een bewoner meldt zonder account wat er is; dat kan één keer per minuut per asset en we bewaren niet wie het was. Een ingelogde medewerker krijgt meteen de vraag of het werk gedaan is, of hoe vol de bak was.
+- **QR-sticker:** opent `/?b=code`. Wie hem met de gewone camera scant, gaat eerst akkoord en meldt dan anoniem wat er is met alleen die asset, ook als hij is ingelogd; dat kan één keer per minuut per asset en we bewaren niet wie het was. Een medewerker scant in de app zelf: die ziet de stand en open problemen, meldt het werk klaar en kan door naar route, gegevens, aanpassen en sticker.
 - **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.
 - **Zonder internet** bewaart de telefoon gedaan werk, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
 

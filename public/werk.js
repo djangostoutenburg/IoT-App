@@ -1,6 +1,6 @@
 // Voor de mensen buiten: problemen met foto, planning, uitgezette rondes en het scannen van een asset.
 import { PROBLEEM, FOTO_MAX, leesBord, problemenVan, voortgang } from './shared/extra.js';
-import { TAKEN } from './shared/types.js';
+import { TAKEN, TYPES } from './shared/types.js';
 import { gedaan } from './shared/beurt.js';
 import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
@@ -29,20 +29,26 @@ export function werk(x) {
   const VRAAG = { leeg: ['Hoe vol was de bak toen je hem leegde?', 'Daarna staat de bak weer op leeg. Een schatting is genoeg.'], kijk: ['Hoe vol is de bak nu?', 'De app zet de bak op deze stand en rekent vanaf hier verder.'] };
   let wijze = 'leeg';
   const zetWijze = w => { wijze = w; dlg.querySelectorAll('[data-act=volwijze]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === w)); $('#vvraag').textContent = VRAAG[w][0]; $('#vuitleg').textContent = VRAAG[w][1]; $('#vweet').hidden = w === 'kijk'; };
+  /** Bovenaan na het scannen: hoe staat de asset ervoor en wat is er al over gemeld. */
+  const standVan = d => html`<div class="sstand"><div class="tstand ${d.status}">${d.type === 'bin' ? tekenBak(d.value, d.status, 'klein') : icon(d.type, 28)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong></span>`}</div><p>${TYPES[d.type].label}<small>${herkomst(d)}</small></p></div>
+    ${(x.S.problemen ?? []).filter(p => p.device === d.id).map(p => html`<div class="smeld">${icon(p.bewoner ? 'mensen' : 'let', 20)}<span><b>${PROBLEEM[p.soort]}</b><small>${p.tekst ? p.tekst + '. ' : ''}${p.bewoner ? 'Bewoner' : p.by}, ${ago(p.ts)}</small></span><button class="btn quiet small" data-act="pklaar" data-id="${p.id}">Opgelost</button></div>`)}`;
+  /** Alles wat een medewerker verder kan na het scannen in de app. */
+  const meerVan = d => html`<div class="smeer">${[['pnieuw', 'let', 'Probleem'], ['navigeer', 'nav', 'Route'], ['opkaart', 'map', 'Kaart'], ['bekijk', 'chart', 'Gegevens'], ['aanpassen', 'gear', 'Aanpassen'], ['stickers', 'qr', 'Sticker']].map(([a, i, l]) => html`<button data-act="${a}" data-id="${d.id}">${icon(i, 22)}${l}</button>`)}</div>`;
+  dlg.addEventListener('click', e => { if (e.target.closest('.smeer [data-act=navigeer],.smeer [data-act=opkaart]')) dlg.close(); });
   /** Vraagt hoe vol de bak is of was. Geeft { vol, kijk }: vol is 0 tot 100 of null voor 'weet ik niet', kijk betekent niet geleegd. Undefined als iemand het venster sluit. */
   function vraag(id, { gescand, kijk, rijdt } = {}) {
     const d = x.byId(id);
-    open(html`${kop(d.name)}<div class="hoevol">${gescand && html`<p class="note">${herkomst(d)}</p>`}
+    open(html`${kop(d.name)}<div class="hoevol">${gescand && standVan(d)}
       ${!rijdt && html`<div class="seg"><button data-act="volwijze" data-v="leeg">Geleegd</button><button data-act="volwijze" data-v="kijk">Niet geleegd</button></div>`}<h3 id="vvraag"></h3>
       <div class="volkeus">${Object.entries(VOL).map(([k, l]) => html`<button data-act="vol" data-v="${k}">${tekenBak(+k, k === '100' ? 'crit' : k === '75' ? 'warn' : 'ok')}<b>${l}</b></button>`)}</div>
       <p class="note" id="vuitleg"></p>
-      <div class="acts"><button class="btn quiet" id="vweet" data-act="vol" data-v="">Geleegd, weet ik niet meer</button>${gescand && html`<button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let', 19)}Probleem melden</button><button class="btn quiet" data-act="bekijk" data-id="${id}">Bak bekijken</button>`}</div></div>`);
+      <div class="acts"><button class="btn quiet" id="vweet" data-act="vol" data-v="">Geleegd, weet ik niet meer</button></div>${gescand && meerVan(d)}</div>`);
     zetWijze(kijk ? 'kijk' : 'leeg'); return new Promise(klaar => { antwoord = klaar; });
   }
   /** Een boom, bank of speeltoestel: is het werk gedaan? Geeft true, of undefined als iemand het venster sluit. */
   function vraagKlaar(d) {
-    open(html`${kop(d.name)}<div class="klaarvraag"><span class="rond ${d.status}">${icon(d.type, 40)}</span><h3>${TAKEN[d.beurt?.taak]?.[2] ?? 'Ben je langs geweest?'}</h3><p class="note">${herkomst(d)}</p>
-      <div class="acts"><button class="btn" data-act="klaarja">${icon('check', 20)}${gedaan(d) ?? 'Bezocht'}</button><button class="btn quiet" data-act="pnieuw" data-id="${d.id}">${icon('let', 19)}Er is iets mis</button><button class="btn quiet" data-act="bekijk" data-id="${d.id}">Asset bekijken</button></div></div>`);
+    open(html`${kop(d.name)}<div class="klaarvraag">${standVan(d)}<h3>${TAKEN[d.beurt?.taak]?.[2] ?? 'Ben je langs geweest?'}</h3>
+      <div class="acts"><button class="btn" data-act="klaarja">${icon('check', 20)}${gedaan(d) ?? 'Bezocht'}</button></div>${meerVan(d)}</div>`);
     return new Promise(klaar => { antwoord = klaar; });
   }
   /** Na het scannen meteen de vraag; wie alleen wil kijken, kiest bekijken. */
@@ -164,7 +170,7 @@ export function werk(x) {
       volwijze: e => zetWijze(e.dataset.v),
       pfoto: async e => { const { data } = await x.api('GET', `/problemen/${e.dataset.id}/foto`); if (!/^data:image\/jpeg;base64,/.test(data)) throw new Error('Deze foto kan niet getoond worden'); open(html`${kop('Foto')}<img class="groot" src="${data}" alt="Foto bij het probleem">`); },
       pkaart: e => { const p = vind(e.dataset.id); if (!p) return; if (p.device) return x.opKaart(p.device); location.hash = 'kaart'; setTimeout(() => x.map?.setView([p.lat, p.lng], 18), 80); },
-      pklaar: async e => { const p = vind(e.dataset.id); await x.api('POST', `/problemen/${e.dataset.id}/klaar`, { bewoner: !!p?.bewoner }); x.S.problemen = x.S.problemen.filter(y => y !== p); toast('Opgelost'); x.view?.update?.(); x.refresh(); },
+      pklaar: async e => { const p = vind(e.dataset.id); await x.api('POST', `/problemen/${e.dataset.id}/klaar`, { bewoner: !!p?.bewoner }); x.S.problemen = x.S.problemen.filter(y => y !== p); e.closest('.smeld')?.remove(); toast('Opgelost'); x.view?.update?.(); x.refresh(); },
       pweg: async e => { await x.api('DELETE', `/problemen/${e.dataset.id}${e.dataset.v ? '?bewoner=1' : ''}`); toast('Verwijderd'); x.view.oud?.(); },
       planronde: e => { x.R.keuze = e.dataset.v.split(',').map(Number); x.R.type = x.R.keuze.every(id => x.byId(id)?.type === 'bin') ? 'bin' : 'alles'; location.hash = 'rondes'; },
       ritstart: e => { const r = rit(e.dataset.id), { over } = voortgang(r, x.S.visits ?? []); x.rijd(over.filter(id => x.byId(id))); },
