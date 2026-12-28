@@ -74,3 +74,20 @@ export function pickPoint(map, at, cb) {
   m.on('dragend', () => set(m.getLatLng())); map.on('click', e => set(e.latlng));
   return set;
 }
+
+/** Houdt --rand gelijk aan de kleur die het meest voorkomt langs de bovenrand van de kaart. Het vlak achter de klok neemt die over. */
+export function randkleur(map) {
+  const klein = Object.assign(document.createElement('canvas'), { width: 48, height: 1 }), ctx = klein.getContext('2d', { willReadFrequently: true }); let wekker;
+  const kijk = () => {
+    const vak = map.getContainer().getBoundingClientRect(), doeken = [...map.getPane('tilePane').querySelectorAll('canvas')].map(c => [c, c.getBoundingClientRect()]).filter(([c, r]) => c.width && r.top <= vak.top + 1 && r.bottom > vak.top + 1 && r.right > vak.left && r.left < vak.right);
+    if (!doeken.length) return map.getPane('tilePane').querySelector('img') && zet('#3c463f'); // luchtfoto
+    ctx.clearRect(0, 0, 48, 1); ctx.imageSmoothingEnabled = false;
+    for (const [c, r] of doeken) { const k = 48 / vak.width; ctx.drawImage(c, 0, (vak.top + 1 - r.top) / r.height * c.height, c.width, 1, (r.left - vak.left) * k, 0, r.width * k, 1); }
+    const p = ctx.getImageData(0, 0, 48, 1).data, tel = new Map();
+    for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 250) { const kl = `rgb(${p[i]},${p[i + 1]},${p[i + 2]})`; tel.set(kl, (tel.get(kl) ?? 0) + 1); }
+    const top = [...tel].sort((a, b) => b[1] - a[1])[0]; if (top) zet(top[0]);
+  };
+  const zet = k => document.documentElement.style.setProperty('--rand', k), straks = () => { clearTimeout(wekker); wekker = setTimeout(kijk, 120); };
+  const volg = l => l instanceof L.GridLayer && l.on('load tileload', straks);
+  map.eachLayer(volg); map.on('layeradd', e => { volg(e.layer); straks(); }); map.on('moveend resize', straks); map.on('unload', () => clearTimeout(wekker));
+}

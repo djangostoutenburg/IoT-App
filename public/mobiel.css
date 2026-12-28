@@ -80,8 +80,12 @@ dialog .acts .btn:not(.small){flex:1 1 auto}#wmap{border-radius:16px;overflow:hi
 [data-scherm=navigeer] .balk,[data-scherm=navigeer] .kop{display:none}main.v-navigeer{background:none;padding-bottom:0!important}.nboven{left:12px;right:12px;top:calc(12px + var(--boven))}.nonder{left:0;right:0;bottom:0;border-radius:26px 26px 0 0;padding-bottom:calc(18px + var(--onder));max-height:56%}.v-navigeer .leaflet-top{top:calc(2px + var(--boven))}.v-navigeer[data-fase=rijden] .leaflet-top{top:calc(150px + var(--boven))}.v-navigeer .leaflet-bottom{bottom:var(--laag,200px)}.nmidden{left:50%;transform:translateX(-50%)!important;bottom:calc(var(--laag,200px) + 26px)}
 .nkompas{right:10px;top:calc(230px + var(--boven))}
 
-/* Een vaste, dichte balk achter de klok. Zonder zo'n balk legt iOS zelf een waas over de bovenkant van het scherm. */
-#boven{display:block;position:fixed;top:0;left:0;right:0;height:var(--boven);background-color:var(--page);z-index:900}
+/* iOS legt een waas over de bovenrand, behalve als daar een vaste balk ligt van meer dan 10 px hoog over de volle breedte: dan krijgt
+   het vlak achter de klok de kleur van die balk. Op de kaart is de balk zelf onzichtbaar (background-clip) en volgt --rand de kaart. */
+#boven{display:block;position:fixed;top:0;left:0;right:0;height:max(12px,var(--boven));background-color:var(--page);z-index:900;pointer-events:none}
+[data-scherm=kaart] #boven,[data-scherm=navigeer] #boven{background-color:var(--rand,#f8f6f2);-webkit-background-clip:text;background-clip:text}
+.v-kaart::before,.v-navigeer::before{content:"";position:absolute;z-index:2;top:0;left:0;right:0;height:calc(14px + var(--boven));background:linear-gradient(var(--rand,#f8f6f2) calc(1px + var(--boven)),transparent);pointer-events:none}
+html{background:var(--page)}
 #net{bottom:calc(72px + var(--onder))}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,pre,.code,.secret{-webkit-user-select:text;user-select:text}
 /* Meldingen: één compacte rij per melding, met de knop ernaast */
@@ -89,3 +93,4 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,
 .alerts li:has(.badge.warn) .icon{background:#fff1df;color:#b35c00}.alerts li:has(.badge.crit) .icon{background:#fdecec;color:var(--crit)}.alerts li:has(.badge.offline) .icon{background:#e9ecea;color:#5d6861}
 .alerts .badge{grid-area:2/1;margin-left:56px;font-size:13px;padding:2px 7px}.alerts .time{grid-area:2/2;font-size:14px;align-self:center}.alerts li:not(:has(.badge)) .time{grid-area:2/1/3/4;margin-left:56px}.alerts .time~.time{grid-area:3/1/4/4!important;margin-left:56px}.alerts .btn{grid-area:1/3/3/4;align-self:center}
 [data-scherm=kaart] #net{bottom:calc(148px + var(--onder))}
+body[data-scherm=navigeer]{--rand:#f8f6f2}
