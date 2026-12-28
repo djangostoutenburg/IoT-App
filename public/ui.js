@@ -39,6 +39,8 @@ const P = {
   calendar: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', copy: '<path d="M8 8h12v12H8zM4 16V4h12"/>',
   chart: '<path d="M4 20V4M4 20h16M8.500 16v-5M13 16V7M17.500 16v-7"/>',
   back: '<path d="m15 5-7 7 7 7"/>', next: '<path d="m9 5 7 7-7 7"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', home: '<path d="M4 11 12 4l8 7v9h-5.500v-5.500h-5V20H4z"/>', phone: '<path d="M7 3h10v18H7zM11 18h2"/>',
+  let: '<path d="M12 4 2.500 20h19zM12 10v4.500M12 17.300v.01"/>', foto: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>', print: '<path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/>',
+  qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2"/>', mensen: '<circle cx="12" cy="8" r="3.500"/><path d="M5 20c0-4 3-6.500 7-6.500s7 2.500 7 6.500"/>', accu: '<path d="M3 8h15v8H3zM21 11v2M6 11v2M9 11v2"/>',
   dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
 };

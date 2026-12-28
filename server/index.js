@@ -19,11 +19,11 @@ const HEADERS = {
   'content-security-policy': `default-src 'self'; img-src 'self' data: ${tileHost}; connect-src 'self' https://api.pdok.nl; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin',
 };
-const table = routes.map(([method, path, role, fn]) => ({ method, role, fn, re: new RegExp('^' + path.replaceAll('.', '\\.').replace(':id', '(\\d{1,12})') + '$') }));
+const table = routes.map(([method, path, role, fn]) => ({ method, role, fn, re: path instanceof RegExp ? new RegExp('^\\/api' + path.source.slice(1)) : new RegExp('^' + path.replaceAll('.', '\\.').replace(':id', '(\\d{1,12})') + '$') }));
 
-async function readBody(req) {
+async function readBody(req, max = 64 * 1024) {
   let size = 0; const parts = [];
-  for await (const c of req) { if ((size += c.length) > 64 * 1024) throw new Fail(413, 'Bericht is te groot'); parts.push(c); }
+  for await (const c of req) { if ((size += c.length) > max) throw new Fail(413, 'Bericht is te groot'); parts.push(c); }
   if (!size) return {};
   // Een kruisverzoek vanaf een andere site kan geen JSON sturen zonder toestemming (CORS).
   if (!/^application\/json/i.test(req.headers['content-type'] ?? '')) throw new Fail(415, 'Stuur JSON met content-type application/json');
@@ -77,7 +77,7 @@ export const server = http.createServer(async (req, res) => {
       if (!user) throw new Fail(401, 'Log eerst in');
       if (ROLES[user.role] < ROLES[r.role]) throw new Fail(403, 'Hiervoor heb je geen rechten');
     }
-    const body = req.method === 'GET' ? {} : await readBody(req);
+    const body = req.method === 'GET' ? {} : await readBody(req, user && url.pathname === '/api/problemen' ? 600e3 : undefined); // een foto mag groter zijn
     // Achter een eigen proxy staat het echte adres achteraan in x-forwarded-for.
     const ip = process.env.TRUST_PROXY === '1' ? (req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() : req.socket.remoteAddress;
     const out = await r.fn({ req, res, user, body, ip, id: r.re.exec(url.pathname)[1], query: url.searchParams, setCookie: c => res.setHeader('set-cookie', c) });

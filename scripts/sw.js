@@ -16,6 +16,9 @@ async function kaart(e) {
   if (r.ok) e.waitUntil(c.put(e.request, r.clone()).then(async () => { if (Math.random() < .05) { const l = await c.keys(); await Promise.all(l.slice(0, Math.max(0, l.length - MAX)).map(k => c.delete(k))); } }).catch(() => {}));
   return r;
 }
+// Pushberichten van functions/. Tikken opent het goede scherm.
+self.addEventListener('push', e => { let b = {}; try { b = e.data.json(); } catch { /* leeg bericht */ } e.waitUntil(self.registration.showNotification(b.titel || 'BOR-IoT', { body: b.tekst || 'Er is een nieuwe melding', tag: b.tag, icon: 'icon-192.png', badge: 'icon-192.png', data: { naar: /^#[\w-]+$/.test(b.naar ?? '') ? b.naar : '#meldingen' } })); });
+self.addEventListener('notificationclick', e => { e.notification.close(); const naar = './' + e.notification.data.naar; e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async l => { const c = l[0]; if (!c) return self.clients.openWindow(naar); await c.focus(); return c.navigate(naar); })); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET') return;
   if (u.origin === location.origin && !u.pathname.startsWith('/__/')) e.respondWith(vers(e.request));

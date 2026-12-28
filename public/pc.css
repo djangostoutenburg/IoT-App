@@ -33,3 +33,4 @@ dialog{border-radius:24px}.kinds span{border-radius:20px}.login .btn{min-height:
 @media(max-height:760px){.v-rondes .side,.v-rondes #rb{gap:8px}.v-rondes .side{padding-block:12px}.v-rondes .rstart{min-height:42px}.v-rondes .figs dd{font-size:22px}.v-rondes .stops li{padding:5px 0}}
 @media(max-height:620px){.v-rondes .side{display:block;overflow:auto}.v-rondes #rb{display:grid}.v-rondes #rb>.stops{overflow:visible}}
 .szoek{top:88px;right:76px;width:380px}
+:is(.v-planning,.v-sensoren){padding-inline:28px!important}.plan{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}

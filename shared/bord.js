@@ -18,13 +18,18 @@ export function ritme(c, need) {
   need(!r.fast || r.fast_h < r.every_h, 'Bij een volle bak moet de sensor vaker meten dan normaal');
   return r;
 }
-/** Wat vast in het programma komt: zonder dit kan de sensor geen verbinding maken. */
-export function vast(c, need) {
-  const r = { apn: String(c.apn ?? BEGIN.apn).trim(), net: c.net ?? BEGIN.net, samples: c.samples ?? BEGIN.samples, retry_min: c.retry_min ?? BEGIN.retry_min };
-  need(/^[A-Za-z0-9._-]{1,63}$/.test(r.apn), 'De APN klopt niet: alleen letters, cijfers, punten en streepjes');
-  need(Object.hasOwn(NETTEN, r.net), 'Kies een netwerk');
+/** Nauwkeurigheid en opnieuw proberen. Staat in het programma en kan daarna vanuit de app veranderen. */
+export function meetwijze(c, need) {
+  const r = { samples: c.samples ?? BEGIN.samples, retry_min: c.retry_min ?? BEGIN.retry_min };
   need(getal(r.samples, 3, 15, true), 'Kies 3 tot 15 metingen per keer');
   need(Object.hasOwn(OPNIEUW, r.retry_min), 'Kies wanneer hij het opnieuw probeert');
+  return r;
+}
+/** Wat vast in het programma komt: zonder dit kan de sensor geen verbinding maken. */
+export function vast(c, need) {
+  const r = { apn: String(c.apn ?? BEGIN.apn).trim(), net: c.net ?? BEGIN.net, ...meetwijze(c, need) };
+  need(/^[A-Za-z0-9._-]{1,63}$/.test(r.apn), 'De APN klopt niet: alleen letters, cijfers, punten en streepjes');
+  need(Object.hasOwn(NETTEN, r.net), 'Kies een netwerk');
   return r;
 }
 export function afstanden(c, need) {
@@ -58,7 +63,7 @@ export const maakCode = willekeurig => { const c = [...willekeurig].slice(0, 15)
 
 /** De instellingen die de sensor bij Firebase ophaalt, als één regel getallen (minuten, % en mm). */
 export const ritmeRegel = c => [c.every_h * 60, +!!c.fast, Math.round(c.fast_at ?? BEGIN.fast_at), (c.fast_h ?? BEGIN.fast_h) * 60, +!!c.night, c.night_from ?? BEGIN.night_from, c.night_to ?? BEGIN.night_to,
-  Math.round(c.depth_cm * 10), Math.round(c.full_cm * 10)].join(',');
+  Math.round((c.depth_cm ?? BEGIN.depth_cm) * 10), Math.round((c.full_cm ?? BEGIN.full_cm) * 10), c.samples ?? BEGIN.samples, c.retry_min ?? BEGIN.retry_min].join(',');
 /** Eén meting voor Firestore. De tijd zet Google erbij. */
 export const bericht = (project, code, id, velden, namen) => {
   const plek = `projects/${project}/databases/(default)/documents/sensoren/${code}`, tijd = f => `"updateTransforms":[{"fieldPath":"${f}","setToServerValue":"REQUEST_TIME"}]`;
@@ -87,8 +92,10 @@ const viaServer = url => ({ adres: `const char* ADRES = ${JSON.stringify(url)};`
 }` });
 const viaFirebase = project => ({ adres: `const char* FIRESTORE = "https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents";`, code: `// Hoeveel minuten slapen, uit de instellingen van de app en de Nederlandse tijd.
 int slaapUit(const char* ritme, float mm, time_t nu) {
-  int elke, vaker, vanaf, dan, nacht, van, tot, leeg, vol;
-  if (sscanf(ritme, "%d,%d,%d,%d,%d,%d,%d,%d,%d", &elke, &vaker, &vanaf, &dan, &nacht, &van, &tot, &leeg, &vol) != 9) return 0;
+  int elke, vaker, vanaf, dan, nacht, van, tot, leeg, vol, keren, opnieuw;
+  int n = sscanf(ritme, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &elke, &vaker, &vanaf, &dan, &nacht, &van, &tot, &leeg, &vol, &keren, &opnieuw);
+  if (n < 9) return 0;
+  if (n >= 11) { METINGEN = constrain(keren, 3, 15); OPNIEUW = constrain(opnieuw, 15, 240); }   // vanuit de app
   int minuten = elke;
   if (vaker && !isnan(mm) && leeg > vol && (leeg - mm) / (leeg - vol) * 100 >= vanaf - 0.05 && dan < elke) minuten = dan;
   if (!nacht) return minuten;
@@ -127,8 +134,9 @@ int verstuur(float mm, int lading) {
   String velden;
   if (!isnan(mm)) velden = "\\"mm\\":{\\"integerValue\\":\\"" + String(mm, 0) + "\\"}";
   if (lading >= 0) velden += String(velden.length() ? "," : "") + "\\"accu\\":{\\"integerValue\\":\\"" + String(lading) + "\\"}";
-  String tekst = velden.length() ? R"B(${bericht(project, 'CODE', 'NUMMER', 'VELDEN', '"mm","accu",')})B"
-    : R"B(${bericht(project, 'CODE', 'NUMMER', '', '"mm","accu",')})B";
+  if (signaal >= 0) velden += String(velden.length() ? "," : "") + "\\"signaal\\":{\\"integerValue\\":\\"" + String(signaal) + "\\"}";
+  String tekst = velden.length() ? R"B(${bericht(project, 'CODE', 'NUMMER', 'VELDEN', '"mm","accu","signaal",')})B"
+    : R"B(${bericht(project, 'CODE', 'NUMMER', '', '"mm","accu","signaal",')})B";
   tekst.replace("CODE", code); tekst.replace("NUMMER", id); tekst.replace("VELDEN", velden);
   if (!http.begin(String(FIRESTORE) + ":commit")) return -1;
   http.addHeader("Content-Type", "application/json");
@@ -160,8 +168,8 @@ ${weg.adres}
 const char* APN   = ${JSON.stringify(s.apn)};
 const char* PIN   = ${JSON.stringify(s.pin ?? '')};      // pincode van de simkaart, leeg als er geen is
 const int NETWERK  = ${{ auto: 0, lte: 1, nb: 2 }[s.net]};     // 0 = automatisch, 1 = alleen LTE-M, 2 = alleen NB-IoT
-const int METINGEN = ${s.samples};     // per keer, de middelste telt
-const int OPNIEUW  = ${s.retry_min};    // minuten wachten als versturen mislukt
+RTC_DATA_ATTR int METINGEN = ${s.samples};     // per keer, de middelste telt. De app kan dit later aanpassen
+RTC_DATA_ATTR int OPNIEUW  = ${s.retry_min};    // minuten wachten als versturen mislukt. Ook aan te passen in de app
 const bool SLAAPTEST = ${!!s.test};  // true: radio uit en meteen slapen, om het stroomverbruik te meten
 
 XPowersPMU accu;
@@ -170,6 +178,7 @@ String code;
 RTC_DATA_ATTR int slaapMin = ${s.every_h * 60};   // de app past dit na elke meting aan
 RTC_DATA_ATTR int netwerk = 1;       // 1 = LTE-M, 2 = NB-IoT
 RTC_DATA_ATTR int mislukt = 0;
+int signaal = -1;                    // 0 (slecht) tot 31 (goed)
 
 // ---------- sensorcode ----------
 void laadCode() {
@@ -212,7 +221,7 @@ bool zoekOog() {
   return false;
 }
 float meetMm() {   // de middelste, zodat een uitschieter niet meetelt
-  int goed[METINGEN], n = 0;
+  int goed[15], n = 0;
   for (int i = 0; i < METINGEN + 6 && n < METINGEN; i++) {
     int mm = oog.readRangeSingleMillimeters();
     if (!oog.timeoutOccurred() && mm > 0 && mm < 2000) goed[n++] = mm;
@@ -231,7 +240,7 @@ bool zoekNetwerk(int soort, unsigned long wacht) {
   PPP.cmd(String("AT+CGDCONT=1,\\"IP\\",\\"") + APN + "\\"", 5000);
   PPP.cmd("AT+CFUN=1", 10000);
   for (unsigned long start = millis(); millis() - start < wacht; delay(1000)) {
-    if (PPP.attached()) { Serial.printf(" gevonden, signaal %d\\n", PPP.RSSI()); netwerk = soort; return true; }
+    if (PPP.attached()) { signaal = PPP.RSSI(); if (signaal > 31) signaal = -1; Serial.printf(" gevonden, signaal %d\\n", signaal); netwerk = soort; return true; }
     Serial.print(".");
   }
   Serial.println(" niet gevonden");

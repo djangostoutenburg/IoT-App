@@ -1,0 +1,150 @@
+// Voor de mensen buiten: problemen met foto, planning, uitgezette rondes en het scannen van een bak.
+import { fmt } from './shared/types.js';
+import { PROBLEEM, FOTO_MAX, leesBord, voortgang } from './shared/extra.js';
+import { nlTijd } from './shared/toets.js';
+import { html, put, renew, $, icon, ago, toast, when, nl } from './ui.js';
+import { makeMap, pickPoint } from './map.js';
+
+const DAG = 864e5, L = window.L;
+/** Verkleint een foto tot wat in de database past. */
+async function klein(bestand) {
+  const b = await createImageBitmap(bestand).catch(() => { throw new Error('Deze foto kan niet geopend worden'); });
+  for (let max = 1280, kwal = .72; ; max *= .8, kwal -= .05) {
+    const s = Math.min(1, max / Math.max(b.width, b.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(b.width * s), height: Math.round(b.height * s) });
+    c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); const uit = c.toDataURL('image/jpeg', kwal);
+    if (uit.length <= FOTO_MAX || max < 500) return uit;
+  }
+}
+const kop = t => html`<header><h2>${t}</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
+
+/** x geeft toegang tot de toestand en functies van app.js. */
+export function werk(x) {
+  const dlg = $('#dialog'), hier = l => (l ?? []).filter(p => p.project === x.P.id); let N = null, camera = null;
+  const open = h => { put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
+  dlg.addEventListener('close', () => { N?.map?.remove(); N = null; stopCamera(); });
+
+  /* ---------- problemen ---------- */
+  const naamVan = p => x.byId(p.device)?.name ?? 'Plek op de kaart';
+  const regel = (p, klaar) => html`<li class="prob"><i class="${p.bewoner ? 'vanbew' : ''}">${icon(p.bewoner ? 'mensen' : 'let', 21)}</i><div><b>${PROBLEEM[p.soort]}</b><span>${naamVan(p)}</span>${p.tekst && html`<p>${p.tekst}</p>`}
+      <small>${klaar ? `Opgelost door ${p.klaar_by}, ${ago(p.klaar_ts)}` : `${p.bewoner ? 'Gemeld door een bewoner' : 'Gemeld door ' + p.by}, ${ago(p.ts)}`}</small>
+      <div class="acts">${p.foto && html`<button class="btn quiet small" data-act="pfoto" data-id="${p.id}">${icon('foto', 17)}Foto</button>`}${!klaar && html`<button class="btn quiet small" data-act="pkaart" data-id="${p.id}">${icon('map', 17)}Kaart</button>`}${!klaar && x.can('medewerker') && html`<button class="btn small" data-act="pklaar" data-id="${p.id}">${icon('check', 17)}Opgelost</button>`}${klaar && x.can('beheerder') && html`<button class="btn quiet small" data-act="pweg" data-sure data-id="${p.id}" data-v="${p.bewoner ? 'b' : ''}">Verwijder</button>`}</div></div></li>`;
+  function problemen(el) {
+    put(el, html`<div class="tools"><p class="note" id="ptel"></p>${x.can('medewerker') && html`<button class="btn" data-act="pnieuw">${icon('plus', 18)}Probleem melden</button>`}</div>
+      <div class="duo"><section class="panel"><h2>Open</h2><ul class="probs" id="popen"></ul></section><section class="panel"><h2>Opgelost</h2><ul class="probs" id="pklaar"></ul></section></div>`);
+    let was;
+    const oud = () => x.api('GET', '/problemen/klaar').then(l => { l = hier(l); if ($('#pklaar')) renew($('#pklaar'), l.length ? l.map(p => regel(p, true)) : html`<li class="empty">Nog niets opgelost.</li>`); }).catch(e => $('#pklaar') && put($('#pklaar'), html`<li class="empty">${e.message}</li>`));
+    const update = () => {
+      const l = hier(x.S.problemen), b = l.filter(p => p.bewoner).length;
+      $('#ptel').textContent = l.length ? `${l.length} open${b ? `, waarvan ${b} van bewoners` : ''}` : 'Geen open problemen';
+      renew($('#popen'), l.length ? l.map(p => regel(p)) : html`<li class="empty">Kapotte bak, graffiti of afval ernaast? Meld het hier met een foto. Meldingen van bewoners via de QR-sticker komen hier ook.</li>`);
+      if (was !== l.map(p => p.id).join()) { was = l.map(p => p.id).join(); oud(); }
+    };
+    update(); return { update, oud };
+  }
+  function meld(id) {
+    const d = id && x.byId(id); N = { device: d?.id, foto: '', at: d ? null : { ...x.S.at } };
+    open(html`${kop('Probleem melden')}<form data-form="probleem">
+      <fieldset class="keus"><legend>Wat is er aan de hand?</legend>${Object.entries(PROBLEEM).map(([k, l]) => html`<label><input type="radio" name="soort" value="${k}" required><span>${l}</span></label>`)}</fieldset>
+      ${d ? html`<p class="note">${icon('pin', 17)} ${d.name}</p>` : html`<label>Waar?<select name="device"><option value="">Kies de plek op de kaart</option>${[...x.S.devices].filter(y => !y.config.public).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(y => html`<option value="${y.id}">${y.name}</option>`)}</select></label><div id="pmap" class="kleinkaart"></div>`}
+      <label>Toelichting<textarea name="tekst" rows="3" maxlength="300" placeholder="Bijvoorbeeld: deksel hangt los"></textarea></label>
+      <div class="fotovak"><label class="btn quiet">${icon('foto', 19)}<span id="ptxt">Foto toevoegen</span><input type="file" accept="image/*" id="pfile" hidden></label><img id="pimg" alt="Gekozen foto" hidden></div>
+      <button class="btn">Melden</button></form>`);
+    $('#pfile').onchange = async e => {
+      const f = e.target.files[0]; if (!f || !N) return; $('#ptxt').textContent = 'Foto wordt verkleind';
+      try { const v = await klein(f); if (!N) return; N.foto = v; Object.assign($('#pimg'), { src: v, hidden: false }); $('#ptxt').textContent = 'Andere foto'; } catch (err) { toast(err.message); if ($('#ptxt')) $('#ptxt').textContent = 'Foto toevoegen'; }
+    };
+    if (d) return;
+    N.map = makeMap($('#pmap'), x.S); N.map.setView([N.at.lat, N.at.lng], 15); const zet = pickPoint(N.map, N.at, p => { Object.assign(N.at, p); });
+    navigator.geolocation?.getCurrentPosition(g => { const p = { lat: g.coords.latitude, lng: g.coords.longitude }; if (N?.map) { Object.assign(N.at, p); zet(p); N.map.setView(p, 17); } }, () => {}, { maximumAge: 6e4, timeout: 8000 });
+    $('[name=device]', dlg).onchange = e => { $('#pmap').hidden = !!e.target.value; };
+  }
+  /** Open problemen als driehoekje op de kaart. */
+  function opKaart(map) {
+    let laag = null, was;
+    return () => {
+      const l = hier(x.S.problemen).filter(p => p.lat != null), k = JSON.stringify(l.map(p => [p.id, p.lat, p.lng])); if (k === was) return; was = k;
+      laag?.remove(); laag = L.layerGroup(l.map(p => L.marker([p.lat, p.lng], { zIndexOffset: 500, title: `${PROBLEEM[p.soort]}, ${naamVan(p)}`, icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0], html: String(html`<span class="ppin ${p.device && 'bij'}">${icon('let', 17)}</span>`) }) }).on('click', () => { location.hash = 'problemen'; }))).addTo(map);
+    };
+  }
+
+  /* ---------- planning ---------- */
+  const datum = t => nlTijd(t).datum, dagnaam = t => new Date(t).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
+  function planning(el) {
+    const update = () => {
+      const grens = x.S.rules.find(r => r.type === 'bin' && r.metric === 'fill' && r.severity === 'crit')?.value ?? 85, bak = x.S.devices.filter(d => d.type === 'bin' && !d.config.public);
+      const nu = bak.filter(d => d.value >= grens), rest = bak.filter(d => !nu.includes(d) && d.eta), zonder = bak.filter(d => !nu.includes(d) && !d.eta);
+      const dagen = Array.from({ length: 7 }, (_, i) => { const t = Date.now() + i * DAG; return { t, l: rest.filter(d => datum(Math.max(d.eta, Date.now())) === datum(t)).sort((a, b) => a.eta - b.eta) }; }), later = rest.filter(d => !dagen.some(y => y.l.includes(d)));
+      let mee = [...nu]; const rij = (d, r) => html`<li><button class="link" data-act="open" data-id="${d.id}">${icon('bin', 18)}<span><b>${d.name}</b><small>${r}</small></span></button><strong>${fmt('fill', d.value)}</strong></li>`;
+      const vak = (kopje, l, r, extra) => html`<section class="panel plandag ${!l.length && 'leeg'}"><header><h2>${kopje}</h2>${extra}</header>${l.length ? html`<ul>${l.map(d => rij(d, r(d)))}</ul>` : html`<p class="note">Geen bak wordt vol</p>`}</section>`;
+      const uur = d => 'rond ' + new Date(d.eta).toLocaleTimeString('nl-NL', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Amsterdam' }).replace(/:\d\d$/, ':00');
+      renew(el, !bak.length ? html`<section class="widget start"><h2>Nog geen bakken</h2><p>Zodra je sensor meet, zie je hier wanneer elke bak vol raakt.</p></section>` : html`<p class="note">Een bak telt als vol vanaf ${nl(grens)}%. De app leert per bak op welke dagen hij het snelst vult. Dat begint na twee weken meten; tot die tijd kijkt hij naar de laatste vier dagen. Een ronde neemt ook de bakken mee die eerder vol raken.</p>
+        <div class="plan">${nu.length > 0 && vak('Nu vol', nu, d => `gemeten ${ago(d.last_seen)}`, html`<button class="btn small" data-act="planronde" data-v="${nu.map(d => d.id).join()}">${icon('route', 17)}Ronde</button>`)}
+        ${dagen.map(({ t, l }, i) => { mee = [...mee, ...l]; return vak(i === 0 ? 'Vandaag' : i === 1 ? 'Morgen' : dagnaam(t), l, uur, l.length > 0 && html`<button class="btn quiet small" data-act="planronde" data-v="${mee.map(d => d.id).join()}">${icon('route', 17)}Ronde met ${mee.length} ${mee.length === 1 ? 'bak' : 'bakken'}</button>`); })}</div>
+        ${later.length > 0 && html`<p class="note">Later aan de beurt: ${later.map(d => d.name).join(', ')}.</p>`}${zonder.length > 0 && html`<p class="note">Nog geen voorspelling, omdat er te weinig is gemeten of de bak niet voller wordt: ${zonder.map(d => d.name).join(', ')}.</p>`}`);
+    };
+    update(); return { update };
+  }
+
+  /* ---------- uitgezette rondes ---------- */
+  const mijn = r => String(r.voor) === String(x.S.me.id);
+  function ritten(alleenMijn) {
+    const l = hier(x.S.ritten).filter(r => !alleenMijn || mijn(r)); if (!l.length) return '';
+    return html`<ul class="ritten">${l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? []), n = r.stops.length, laatste = (x.S.visits ?? []).filter(v => klaar.includes(v.device) && v.ts >= r.ts).at(-1);
+      return html`<li><div><b>${r.naam}</b><small>${mijn(r) ? 'Voor jou' : 'Voor ' + r.voor_naam}, ${klaar.length} van ${n} klaar${laatste ? `, laatste ${ago(laatste.ts)}` : ''}</small><span class="meter"><i style="width:${klaar.length / n * 100}%"></i></span></div>
+        ${x.can('medewerker') && (over.length ? html`<button class="btn small" data-act="ritstart" data-id="${r.id}">${klaar.length ? 'Verder' : 'Start'}</button>` : html`<button class="btn small" data-act="ritklaar" data-id="${r.id}">Afronden</button>`)}${over.length > 0 && !mijn(r) && x.can('beheerder') && html`<button class="iconbtn" data-act="ritklaar" data-sure data-id="${r.id}" aria-label="Ronde intrekken">${icon('x', 18)}</button>`}</li>`; })}</ul>`;
+  }
+  async function geef(ids) {
+    if (!ids.length) throw new Error('Er zijn geen stops om te geven');
+    const team = x.can('beheerder') ? (await x.api('GET', '/users')).filter(u => u.role !== 'kijker') : [x.S.me]; N = { stops: ids };
+    open(html`${kop('Ronde uitzetten')}<form data-form="rit"><p>${ids.length} ${ids.length === 1 ? 'stop' : 'stops'} in de volgorde van de route. Iedereen ziet live welke al klaar zijn.</p>
+      <label>Naam<input name="naam" maxlength="80" required value="Ronde ${new Date().toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' })}"></label>
+      <label>Voor wie?<select name="voor">${team.map(u => html`<option value="${u.id}" ${String(u.id) === String(x.S.me.id) && 'selected'}>${u.name}${String(u.id) === String(x.S.me.id) ? ' (jij)' : ''}</option>`)}</select>${!x.can('beheerder') && html`<small>Alleen een beheerder kan een ronde aan een ander geven.</small>`}</label>
+      <button class="btn">Uitzetten</button></form>`);
+    N.team = team;
+  }
+
+  /* ---------- een bak scannen ---------- */
+  function stopCamera() { if (!camera) return; camera.stop = true; camera.stream?.getTracks().forEach(t => t.stop()); camera = null; }
+  const naarBak = code => { const id = Object.entries(x.S.borden ?? {}).find(([, c]) => c === code)?.[0]; if (!id || !x.byId(id)) throw new Error('Deze sticker hoort niet bij een bak van jouw organisatie'); dlg.close(); location.hash = 'apparaat-' + id; };
+  async function scan() {
+    open(html`${kop('Scan een bak')}<div class="scan"><video id="svid" playsinline muted></video><i></i></div><p class="note" id="sstand" role="status">Richt de camera op de QR-sticker</p>`);
+    const c = camera = {}, { jsQR } = await import('./vendor/qr.js'), video = $('#svid');
+    try { c.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); }
+    catch { if ($('#sstand')) $('#sstand').textContent = 'De camera is niet beschikbaar. Geef BOR-IoT toestemming bij de instellingen van je telefoon.'; return; }
+    if (c.stop || !video.isConnected) return c.stream.getTracks().forEach(t => t.stop());
+    video.srcObject = c.stream; await video.play().catch(() => {}); const doek = document.createElement('canvas'), ctx = doek.getContext('2d', { willReadFrequently: true });
+    const kijk = () => {
+      if (c.stop) return;
+      if (video.videoWidth) {
+        const s = Math.min(1, 640 / video.videoWidth); doek.width = video.videoWidth * s; doek.height = video.videoHeight * s; ctx.drawImage(video, 0, 0, doek.width, doek.height);
+        const r = jsQR(ctx.getImageData(0, 0, doek.width, doek.height).data, doek.width, doek.height, { inversionAttempts: 'dontInvert' });
+        if (r) { let code; try { code = leesBord(new URL(r.data).searchParams.get('b')); } catch { /* geen adres */ } try { if (!code) throw new Error('Dit is geen sticker van BOR-IoT'); return naarBak(code); } catch (e) { $('#sstand').textContent = e.message; } }
+      }
+      setTimeout(kijk, 160);
+    };
+    kijk();
+  }
+
+  const vind = id => x.S.problemen.find(p => p.id === Number(id)), rit = id => x.S.ritten.find(r => r.id === Number(id));
+  return {
+    problemen, planning, ritten, opKaart, naarBak, aantal: () => hier(x.S.problemen).length,
+    act: {
+      pnieuw: e => meld(e?.dataset.id), scan,
+      pfoto: async e => { const { data } = await x.api('GET', `/problemen/${e.dataset.id}/foto`); if (!/^data:image\/jpeg;base64,/.test(data)) throw new Error('Deze foto kan niet getoond worden'); open(html`${kop('Foto')}<img class="groot" src="${data}" alt="Foto bij het probleem">`); },
+      pkaart: e => { const p = vind(e.dataset.id); if (!p) return; if (p.device) return x.opKaart(p.device); location.hash = 'kaart'; setTimeout(() => x.map?.setView([p.lat, p.lng], 18), 80); },
+      pklaar: async e => { const p = vind(e.dataset.id); await x.api('POST', `/problemen/${e.dataset.id}/klaar`, { bewoner: !!p?.bewoner }); x.S.problemen = x.S.problemen.filter(y => y !== p); toast('Opgelost'); x.view?.update?.(); x.refresh(); },
+      pweg: async e => { await x.api('DELETE', `/problemen/${e.dataset.id}${e.dataset.v ? '?bewoner=1' : ''}`); toast('Verwijderd'); x.view.oud?.(); },
+      planronde: e => { x.R.type = 'bin'; x.R.keuze = e.dataset.v.split(',').map(Number); location.hash = 'rondes'; },
+      ritstart: e => { const r = rit(e.dataset.id), { over } = voortgang(r, x.S.visits ?? []); x.rijd(over.filter(id => x.byId(id))); },
+      ritklaar: async e => { await x.api('POST', `/ritten/${e.dataset.id}/klaar`); toast('Ronde afgerond'); x.refresh(); },
+      ritgeef: () => geef(x.stops()),
+    },
+    form: {
+      probleem: async f => {
+        const id = N.device ?? (f.device ? Number(f.device) : null), r = await x.api('POST', '/problemen', { soort: f.soort, tekst: f.tekst, foto: N.foto, project: x.P.id, ...(id ? { device: id } : N.at) });
+        dlg.close(); toast(r.later ? 'Bewaard. Wordt verstuurd zodra er internet is.' : 'Gemeld'); x.refresh();
+      },
+      rit: async f => { const u = N.team.find(y => String(y.id) === f.voor); await x.api('POST', '/ritten', { naam: f.naam, stops: N.stops, voor: u.id, voor_naam: u.name }); dlg.close(); toast(`Ronde uitgezet voor ${u.name}`); x.refresh(); },
+    },
+  };
+}

@@ -28,6 +28,19 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 - Grenzen van het abonnement controleert alleen de app. Een ander abonnement stel je in de console in, bij `orgs/{id}`, veld `plan`.
 - Testen: `npm run test:firebase` (Java 25 nodig). `public/vendor/firebase.js` is firebase 13.5.1, gebundeld met esbuild.
 
+## Problemen, rondes, stickers en rapport
+
+- `shared/extra.js` bevat de afhandeling voor alle drie de versies. `public/werk.js` heeft de schermen voor buiten (problemen, planning, uitgezette rondes, scannen), `public/beheer.js` die voor de beheerder (sensorbeheer, stickers, huisstijl, push, maandrapport).
+- **Voorspelling:** `weekritme` in `shared/toets.js` leert per bak hoe snel hij per weekdag en dagdeel vult. Met minder dan twee weken metingen geldt de trend van de laatste vier dagen.
+- **QR-sticker:** opent `/?b=code`. Een bewoner meldt zonder account wat er is; dat kan één keer per minuut per bak en we bewaren niet wie het was. Een ingelogde medewerker komt meteen bij de bak uit.
+- **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.
+- **Zonder internet** bewaart de telefoon Geleegd, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
+- **Op afstand instellen:** het meetritme werkt met elke sensor. Aantal metingen, wachttijd bij een mislukte verzending en signaalsterkte vragen het nieuwste programma op de sensor.
+
+### Pushberichten
+
+Hiervoor is het Blaze-abonnement van Firebase nodig, want dan draait er code op de server (`functions/`). Daarna: `npm run firebase:push`. De server maakt zelf binnen een kwartier zijn sleutels aan; daarna kan iedereen bij Instellingen meldingen aanzetten. `npm run firebase` blijft werken zonder Blaze.
+
 ## Vulgraadsensor koppelen
 
 De app hoort bij één sensor: de vulgraadsensor uit het 3D-ontwerp. Onderdelen: LilyGO T-SIM7080G-S3 (H606), M5Stack ToF Unit U010 (VL53L0X), Molicel M35A en een simkaart van 1NCE.

@@ -49,7 +49,7 @@ export function thuis(x) {
     put(el, html`<div id="map"></div><button class="tklap ${!n && 'eerst'}" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel">${n ? '' : html`<span>${leegkop()}</span>${icon('down', 18)}`}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${tel && html`<button class="greep" data-act="tlade" aria-label="Lijst groter of kleiner"></button>`}
       ${n ? html`<div id="tkop"></div>${n > 8 && html`<label class="tzoek">${icon('search', 19)}<input id="mq" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${zoek}"></label>`}<ul id="mlist"></ul>` : leeg()}</section><div id="tkaart"></div>`);
-    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright', zoek: () => zoekt() }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map);
+    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright', zoek: () => zoekt() }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
     // Bij het openen de hele stad in beeld; inzoomen doe je zelf.
     const begin = tel ? 12 : 13;
     map.setZoom(x.P.none ? 8 : begin, { animate: false });
@@ -77,7 +77,7 @@ export function thuis(x) {
     }
     function update() {
       if (!!x.S.devices.length !== !!n || (n > 8) !== (x.S.devices.length > 8) || x.P.id !== project) return x.go();
-      draw(x.S.devices, true); if (n) {
+      draw(x.S.devices, true); pinnen(); if (n) {
         const k = kop();
         renew($('#tkop'), k.vak); renew($('#tklap'), html`<i class="${k.kleur}"></i><span>${k.eerste}</span>${icon('down', 18)}`);
         const l = x.S.devices.filter(d => d.name.toLowerCase().includes(zoek.toLowerCase())).sort((a, b) => ORDE[a.status] - ORDE[b.status] || (b.value ?? -1) - (a.value ?? -1));

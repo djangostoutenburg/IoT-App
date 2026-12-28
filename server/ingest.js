@@ -2,6 +2,7 @@ import { all, get, run, tx } from './db.js';
 import { METRICS, TYPES, fmt, rulesFor, violates } from '../shared/types.js';
 import { marge, vulgraad } from '../shared/toets.js';
 import { forecast } from '../shared/forecast.js';
+import { weekritme } from '../shared/toets.js';
 import { slaapMinuten } from '../shared/bord.js';
 import { postWebhook } from './notify.js';
 import { EventEmitter } from 'node:events';
@@ -119,8 +120,8 @@ function estimate(device, ts) {
   if (device.type !== 'bin' && device.type !== 'tree') return null;
   const rule = get("SELECT * FROM rules WHERE org = ? AND type = ? AND metric = ? AND severity = 'crit' AND enabled = 1", device.org, device.type, t.primary);
   if (!rule) return null;
-  const pts = all('SELECT ts, value FROM readings WHERE device = ? AND metric = ? AND ts > ? ORDER BY ts', device.id, t.primary, ts - 4 * 864e5);
-  return forecast(pts, rule.value, rule.op);
+  const pts = all('SELECT ts, value FROM readings WHERE device = ? AND metric = ? AND ts > ? ORDER BY ts', device.id, t.primary, ts - 30 * 864e5);
+  return (device.type === 'bin' && weekritme(pts, rule.value)) || forecast(pts.filter(p => p.ts > ts - 4 * 864e5), rule.value, rule.op);
 }
 
 function autoWater(device, values, now) {

@@ -1,4 +1,47 @@
 {
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "bewoners",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "org",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ts",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "bewoners",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "org",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "klaar_ts",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "sensoren",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "actief",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "gezien",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
   "fieldOverrides": []
 }

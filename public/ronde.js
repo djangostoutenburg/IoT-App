@@ -14,11 +14,11 @@ export function rondrit(x) {
     if (plek && plek.project !== x.P.id) plek = null;
     put(el, html`<section class="stage panel"><div id="map"></div></section><aside class="side panel" id="side">
       <div class="seg"><button data-act="rtype" data-v="bin" aria-pressed="${bin}">${icon('bin')}Legen</button><button data-act="rtype" data-v="tree" aria-pressed="${!bin}">${icon('tree')}Water geven</button></div>
-      <label class="slider"><span id="rl"></span><input id="rs" type="range" min="10" max="${bin ? 95 : 50}" step="5" value="${R[R.type]}"></label><div id="rb"></div></aside>`);
+      <div id="ruit"></div><label class="slider"><span id="rl"></span><input id="rs" type="range" min="10" max="${bin ? 95 : 50}" step="5" value="${R[R.type]}"></label><div id="rb"></div></aside>`);
     const map = x.map = makeMap($('#map'), S); let laag, wekker;
     map.on('unload', () => { n.dood = true; clearTimeout(wekker); });
     const alle = () => x.S.devices.filter(d => d.type === R.type && d.value !== undefined), gedaan = d => x.doneNow.has(d.id);
-    const nodig = () => alle().filter(d => (bin ? d.value >= R.bin : d.value <= R.tree));
+    const nodig = () => R.keuze ? alle().filter(d => R.keuze.includes(d.id)) : alle().filter(d => (bin ? d.value >= R.bin : d.value <= R.tree));
 
     /** Rekent opnieuw als de stops of het begin veranderd zijn. */
     function plan() {
@@ -55,7 +55,8 @@ export function rondrit(x) {
     function toon() {
       if (n.dood) return;
       const over = alle(), l = nodig(), klaar = l.filter(gedaan), u = n.uitslag;
-      $('#rl').textContent = bin ? `Bakken vanaf ${R.bin}% vol` : `Bomen met bodemvocht tot ${R.tree}%`;
+      renew($('#ruit'), html`${x.ritten()}${R.keuze && html`<div class="keuzebalk"><span>${R.keuze.length} ${R.keuze.length === 1 ? 'bak' : 'bakken'} uit de planning</span><button class="btn quiet small" data-act="rvrij">Zelf kiezen</button></div>`}`);
+      $('.slider').hidden = !!R.keuze; $('#rl').textContent = bin ? `Bakken vanaf ${R.bin}% vol` : `Bomen met bodemvocht tot ${R.tree}%`;
       let tel = 0; const rij = (d, i) => { const b = u?.benen[i]; tel += b?.sec ?? 0; return html`<li class="${gedaan(d) && 'done'}"><span class="stop ${d.status}">${gedaan(d) ? icon('check', 15) : i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${fmt(t.primary, d.value)}${b ? `, na ${duur(tel)}` : x.etaText(d) ? ', ' + x.etaText(d) : ''}</small></span></button>
         <button class="btn quiet small" data-act="navigeer" data-id="${d.id}">Route</button>${x.can('medewerker') && html`<button class="btn small" data-act="visit" data-id="${d.id}" ${gedaan(d) && 'disabled'}>${gedaan(d) ? 'Klaar' : t.visit}</button>`}</li>`; };
       const start = { ik: 'Vanaf je huidige locatie', kaart: 'Vanaf de plek die je hebt gekozen', project: `Je locatie is niet beschikbaar. We rekenen vanaf het midden van ${x.P.name}` }[plek?.soort];
@@ -65,7 +66,7 @@ export function rondrit(x) {
         ${n.fase === 'fout' && html`<p class="nfout" role="alert">${n.fout}</p>`}
         ${n.los.length > 0 && html`<p class="nfout">Geen weg gevonden bij ${n.los.map(d => d.name).join(', ')}. Die zit niet in de ronde. Staat de plek goed op de kaart?</p>`}
         ${u && html`<dl class="figs"><div><dt>Stops</dt><dd>${n.stops.length}<small> van ${over.length}</small></dd></div><div><dt>Afstand</dt><dd>${nl(u.m / 1000, 1)}<small> km</small></dd></div><div><dt>Reistijd</dt><dd class="klein">${duur(u.sec)}</dd></div></dl>
-          <button class="btn rstart" data-act="rrijd">${icon('nav', 20)}Start de ronde</button>`}
+          <button class="btn rstart" data-act="rrijd">${icon('nav', 20)}Start de ronde</button>${x.can('medewerker') && html`<button class="btn quiet rgeef" data-act="ritgeef">${icon('mensen', 19)}Zet uit voor een collega</button>`}`}
         <div class="rvan">${start && html`<p class="note">${start}${u ? `, ${{ auto: 'met de auto', fiets: 'op de fiets', lopen: 'lopend' }[vervoer()] ?? VERVOER.auto}` : ''}.</p>`}
         <div class="acts"><button class="btn quiet small" data-act="rkies" aria-pressed="${n.kies}">${n.kies ? `${x.tel() ? 'Tik' : 'Klik'} nu op de kaart` : 'Kies ander begin'}</button>${plek && plek.soort !== 'ik' && html`<button class="btn quiet small" data-act="rplek">${icon('target', 17)}Mijn locatie</button>`}</div></div>
         <ol class="stops">${(n.stops.length ? n.stops.filter(d => l.includes(d) || x.S.devices.some(y => y.id === d.id)) : l.filter(d => !gedaan(d))).map(d => x.S.devices.find(y => y.id === d.id) ?? d).filter(d => !gedaan(d)).map(rij)}${klaar.map(rij)}</ol>`);
@@ -88,7 +89,7 @@ export function rondrit(x) {
   }
   const act = {
     rkies: () => { nu.kies = !nu.kies; $('#map').classList.toggle('kiest', nu.kies); nu.toon(); if (nu.kies) $('#map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
-    rplek: () => nu.zoek(), rrijd: () => x.rijd(nu.stops.filter(d => !x.doneNow.has(d.id)).map(d => d.id)),
+    rvrij: () => { x.R.keuze = null; nu.sleutel = ''; x.view?.update?.(); }, rplek: () => nu.zoek(), rrijd: () => x.rijd(nu.stops.filter(d => !x.doneNow.has(d.id)).map(d => d.id)),
   };
-  return { scherm, act };
+  return { scherm, act, stops: () => (nu?.stops ?? []).filter(d => !x.doneNow.has(d.id)).map(d => d.id) };
 }

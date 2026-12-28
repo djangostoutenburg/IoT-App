@@ -6,5 +6,6 @@ node_modules/
 /preview-kaart/
 /kaart-werk/
 /web/
+/functions/shared/
 .firebase/
 *-debug.log

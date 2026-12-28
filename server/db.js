@@ -42,12 +42,17 @@ CREATE INDEX IF NOT EXISTS visits_device ON visits(device, ts);
 CREATE TABLE IF NOT EXISTS projects(
   id INTEGER PRIMARY KEY, org INTEGER NOT NULL REFERENCES orgs ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL,
   lat REAL NOT NULL, lng REAL NOT NULL, public_on INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS zaken(
+  soort TEXT NOT NULL, id TEXT NOT NULL, org INTEGER NOT NULL REFERENCES orgs ON DELETE CASCADE, ts INTEGER NOT NULL, status TEXT, data TEXT NOT NULL, PRIMARY KEY(soort, id));
+CREATE INDEX IF NOT EXISTS zaken_org ON zaken(org, soort, status);
 CREATE TABLE IF NOT EXISTS project_skip(project INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, source TEXT NOT NULL, PRIMARY KEY(project, source)) WITHOUT ROWID;
 `);
 // Kolommen die later zijn toegevoegd, ook voor bestaande databases.
 const add = (table, col, def) => db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(col) || db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
 add('orgs', 'sensor', 'TEXT');
+add('orgs', 'stijl', 'TEXT');
+add('devices', 'gezet', 'INTEGER');
 add('devices', 'source', 'TEXT');
 add('devices', 'project', 'INTEGER REFERENCES projects ON DELETE CASCADE');
 // Organisaties van voor de projecten krijgen er één, met hun naam, startpunt en apparaten.

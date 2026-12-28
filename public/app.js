@@ -1,6 +1,6 @@
 import { KINDS, TYPES, METRICS, PLANS, ROLES, fmt, rulesFor } from './shared/types.js';
 import { FIREBASE } from './shared/firebase.js';
-import { BEGIN, NETTEN, OPNIEUW, RITME, afstanden, leesCode, offlineAfter, ritme, sketch, vast } from './shared/bord.js';
+import { BEGIN, NETTEN, RITME, afstanden, leesCode, meetwijze, offlineAfter, ritme, sketch, vast } from './shared/bord.js';
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, STATUS } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
@@ -10,6 +10,9 @@ import { demosensor } from './demo.js';
 import { navigatie } from './navi.js';
 import { rondrit } from './ronde.js';
 import { TEL, telefoon } from './mobiel.js';
+import { werk } from './werk.js';
+import { beheer, kleed, meetVelden } from './beheer.js';
+import { leesBord } from './shared/extra.js';
 import { makeMap, markers, fit, pickPoint, projectPins } from './map.js';
 
 async function http(method, path, body) {
@@ -40,7 +43,7 @@ async function load() {
     d.status = !d.last_seen ? 'new' : a.some(x => x.severity === 'crit') ? 'crit' : d.silent ? 'offline' : a.length ? 'warn' : 'ok';
   }
   s.all = s.devices; s.allAlerts = s.alerts;
-  S = s; choose(P?.id ?? store.get('project').id);
+  S = s; kleed(S.org); choose(P?.id ?? store.get('project').id);
 }
 /** Kiest het project waar alle schermen over gaan. */
 const NONE = { id: 0, name: 'BOR-IoT', lat: 52.16, lng: 5.39, none: true }; // er is nog geen project
@@ -71,13 +74,13 @@ const etaText = d => d.eta && (d.type === 'bin' ? 'bijna vol ' : 'te droog ') + 
 
 /* ---------- schil ---------- */
 const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
-const MEER = [['apparaten', 'Meetwaarden', 'list'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['instellingen', 'Instellingen', 'gear']];
-const VIEWS = { kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
+const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['sensoren', 'Sensorbeheer', 'accu'], ['apparaten', 'Meetwaarden', 'list'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['instellingen', 'Instellingen', 'gear']];
+const VIEWS = { planning: el => straat.planning(el), problemen: el => straat.problemen(el), sensoren: el => baas.sensoren(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
   if (TEL.matches) return tel.shell();
-  put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="BOR-IoT, naar de kaart">${LOGO}</a>
+  put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="BOR-IoT, naar de kaart">${S.org.logo ? html`<img class="klantlogo" src="${S.org.logo}" alt="${S.org.name}">` : LOGO}</a>
       <label class="switch"><span id="pname"></span>${icon('down', 18)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></div>
     <nav class="pil" aria-label="Hoofdmenu">${NAV.map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}<span>${l}</span><em></em></a>`)}
       <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span></summary><div class="menu2">${MEER.map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}</a>`)}<p>${S.me.name}<small>${S.org.name}</small></p>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
@@ -272,10 +275,11 @@ function instellingen(el) {
     ${admin && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
       ${!CLOUD && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
       <div class="acts"><button class="btn">Opslaan</button>${!CLOUD && html`<button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button>`}</div></form></section>`}
+    ${admin && baas.stijlVak()}${baas.pushVak()}
     <section class="panel"><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section>
     ${admin && html`<section class="panel"><h2>Team</h2><ul class="team" id="team"></ul><form data-form="user"><div class="two"><label>Naam<input name="name" required></label><label>E-mailadres<input name="email" type="email" required></label></div>
       <label>Rol<select name="role"><option value="medewerker">Medewerker: meldingen, rondes en apparaten</option><option value="kijker">Kijker: alleen bekijken</option><option value="beheerder">Beheerder: alles</option></select></label><button class="btn">Collega toevoegen</button><div id="newuser"></div></form></section>`}</div>`);
-  if (admin) team();
+  if (admin) team(); baas.naInstellingen();
   return {};
 }
 const team = () => api('GET', '/users').then(l => $('#team') && put($('#team'), l.map(u => html`<li><span><b>${u.name}</b><small>${u.email}, ${u.role}</small></span>${u.id !== S.me.id && html`<button class="btn quiet small" data-act="deluser" data-sure data-id="${u.id}">Verwijder</button>`}</li>`))).catch(e => toast(e.message));
@@ -308,17 +312,17 @@ function apparaat(el) {
     : html`<section class="widget start"><form data-form="device"><label>Naam<input name="name" value="${d.name}" required></label>
       <div class="two"><label>Breedtegraad<input name="lat" type="number" step="any" value="${d.lat}" required></label><label>Lengtegraad<input name="lng" type="number" step="any" value="${d.lng}" required></label></div>
       ${extra(d.type, d.config, d.last.distance_cm)}<label>Melding bij geen signaal na<span class="unit"><input name="offline_h" type="number" min="1" max="720" value="${d.config.offline_h ?? 6}">uur</span></label>
-      ${d.type === 'bin' && html`${ritmeFields(d.config)}<small>De sensor neemt een ander ritme over bij zijn volgende bericht. Je hoeft er niet mee naar Arduino.</small>
+      ${d.type === 'bin' && html`${ritmeFields(d.config)}<fieldset><legend>Meten en versturen</legend>${meetVelden(d.config)}<small>Alleen als het nieuwste programma uit de app op de sensor staat.</small></fieldset><small>De sensor neemt dit over bij zijn volgende bericht. Je hoeft er niet mee naar Arduino.</small>
       <label>Andere sensor op deze plek<input name="code" placeholder="Nieuwe sensorcode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>Alleen invullen als je de sensor hebt vervangen. De metingen van deze plek blijven bewaard.</small></label>`}<button class="btn">Opslaan</button></form>
       ${can('beheerder') && html`<div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder sensor</button></div>`}</section>
-      ${d.type === 'bin' && html`<section class="widget start"><h2>Programma voor Arduino</h2><p>Simkaart, netwerk en nauwkeurigheid staan vast in het programma. Wil je die wijzigen, zet dan een nieuw programma op de sensor. De sensorcode blijft gelijk.</p><div class="acts"><button class="btn quiet" data-act="prep">Instellen en programma maken</button></div></section>`}`}`);
+      ${d.type === 'bin' && html`<section class="widget start"><h2>Programma voor Arduino</h2><p>Simkaart en netwerk staan vast in het programma. Wil je die wijzigen, zet dan een nieuw programma op de sensor. De sensorcode blijft gelijk.</p><div class="acts"><button class="btn quiet" data-act="prep">Instellen en programma maken</button></div></section>`}`}`);
   let draw, redraw2; const keep = {}, keep2 = {};
   if (D.tab === 'dashboard') {
     arrange();
     map = makeMap($('#map'), S); draw = markers(map, x => x !== id && openDevice(x)); map.setView([d.lat, d.lng], 17);
     // Het waterformulier staat los, zodat een nieuwe meting het invulveld niet wist.
     put($('#b-now'), html`<div id="dnow"></div>${op && !pub && html`<div class="acts">${t.waters && !CLOUD && !d.dev_eui && html`<form data-form="water" class="inline"><span class="unit"><input name="liters" type="number" min="1" max="500" value="${d.config.auto?.liters ?? 40}" aria-label="Liters">liter</span><button class="btn">Geef water</button></form>`}
-      ${(d.type === 'bin' || t.waters) && html`<button class="btn quiet" data-act="visit" data-id="${id}">${t.waters ? 'Handmatig water gegeven' : 'Markeer als geleegd'}</button>`}${d.demo && html`<button class="btn" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}</div>`}`);
+      ${(d.type === 'bin' || t.waters) && html`<button class="btn quiet" data-act="visit" data-id="${id}">${t.waters ? 'Handmatig water gegeven' : 'Markeer als geleegd'}</button>`}${d.demo && html`<button class="btn" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}<button class="btn quiet" data-act="pnieuw" data-id="${id}">Probleem melden</button>${d.type === 'bin' && !PRE && html`<button class="btn quiet" data-act="stickers" data-id="${id}">QR-sticker</button>`}</div>`}`);
   }
   async function log() {
     const x = await api('GET', '/devices/' + id).catch(() => null), el2 = $('#dlog');
@@ -388,7 +392,7 @@ const prepOf = f => {
 const program = el => { const { save, once } = prepOf(Object.fromEntries(new FormData(el))); return { save, code: sketch(PRE || CLOUD ? { firebase: FIREBASE.projectId } : location.origin + '/api/v1/measurements', { ...save, ...once }) }; };
 const confOf = f => {
   const r = f.every_h && ritmeOf(f);
-  return { ...r, ...(f.offline_h && { offline_h: r ? offlineAfter(r, +f.offline_h) : +f.offline_h }), ...(f.depth_cm && afstanden({ depth_cm: +f.depth_cm, full_cm: +f.full_cm }, stop)),
+  return { ...r, ...(f.samples && meetwijze({ samples: +f.samples, retry_min: +f.retry_min }, stop)), ...(f.offline_h && { offline_h: r ? offlineAfter(r, +f.offline_h) : +f.offline_h }), ...(f.depth_cm && afstanden({ depth_cm: +f.depth_cm, full_cm: +f.full_cm }, stop)),
     ...(f.auto_below && { auto: { on: !!f.auto_on, below: +f.auto_below, liters: +f.auto_liters } }) };
 };
 
@@ -469,7 +473,7 @@ function prepare(el, x, tabs) {
       <fieldset><legend>De bak</legend>${extra('bin', c)}<small>Gemeten vanaf de sensor. Weet je dit nog niet, laat het dan zo staan. Je kunt het later per bak aanpassen.</small></fieldset>
       <fieldset><legend>Simkaart</legend><div class="two"><label>APN<input name="apn" value="${c.apn}" required maxlength="63" autocapitalize="off" autocomplete="off" spellcheck="false"></label><label>Netwerk<select name="net">${opts(NETTEN, c.net)}</select></label></div>
         <label>Pincode<input name="pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Leeg als er geen is"><small>Komt alleen in het programma en wordt niet bewaard.</small></label></fieldset>
-      <fieldset><legend>Meten en versturen</legend><div class="two"><label>Metingen per keer<input name="samples" type="number" min="3" max="15" value="${c.samples}" required><small>De middelste telt. Meer is nauwkeuriger.</small></label><label>Versturen mislukt? Opnieuw na<select name="retry_min">${opts(OPNIEUW, c.retry_min)}</select></label></div>
+      <fieldset><legend>Meten en versturen</legend>${meetVelden(c)}
         <label class="check"><input type="checkbox" name="test"><span>Slaaptest<br><small>Radio uit, om het stroomverbruik te meten (Testen 7). Maak daarna een programma zonder slaaptest.</small></span></label></fieldset>
       ${PRE && html`<p class="note">Dit is de proefversie. Het programma stuurt naar Firebase, dus koppel de sensor in de echte app.</p>`}
       <p class="err" id="perr" role="alert" hidden></p>
@@ -494,6 +498,7 @@ function wizardLive() {
 $('#dialog').addEventListener('close', () => { W?.map?.remove(); W = null; });
 
 /* ---------- acties ---------- */
+const LATER = 'Bewaard. Wordt verstuurd zodra er internet is.';
 const act = {
   open: e => openDevice(e.dataset.id), add: () => wizard(), adddemo: () => { wizard(); if (W && !P.none) { W.tab = 'demo'; wizardStep(); } }, prep: () => wizard(true), wtab: e => { W.tab = e.dataset.v; wizardStep(); }, wsoort: e => { W.type = e.dataset.v; wizardStep(); },
   newproject: () => projectForm(), editproject: e => projectForm(S.projects.find(p => p.id === Number(e.dataset.id))), openproject: e => openProject(Number(e.dataset.id)),
@@ -506,13 +511,13 @@ const act = {
   max: e => { const w = e.closest('.widget'), on = w.classList.toggle('max'); document.body.classList.toggle('maxed', on); view.resize?.(); },
   sorteer: e => { const k = e.dataset.v; q.om = q.sort === k && !q.om; q.sort = k; view.update(); },
   dtab: e => { D.tab = e.dataset.v; go(); },
-  rtype: e => { R.type = e.dataset.v; go(); },
+  rtype: e => { R.keuze = null; R.type = e.dataset.v; go(); },
   isempty: e => { $('#view [name=depth_cm]').value = e.dataset.v; toast('Klik op Opslaan om dit te bewaren'); },
   wclose: () => $('#dialog').close(),
   here: () => navigator.geolocation?.getCurrentPosition(p => { const at = { lat: p.coords.latitude, lng: p.coords.longitude }; W?.set?.(at); W?.map?.setView(at, 17); }, () => toast('Je locatie is niet beschikbaar')),
   copy: async e => { try { await navigator.clipboard.writeText(e.dataset.v); toast('Gekopieerd'); } catch { toast('Kopiëren lukte niet, selecteer de tekst'); } },
-  ack: async e => { await api('POST', `/alerts/${e.dataset.id}/ack`); toast('Melding opgepakt'); refresh(); },
-  visit: async e => { await api('POST', `/devices/${e.dataset.id}/visit`); doneNow.add(+e.dataset.id); setTimeout(() => doneNow.delete(+e.dataset.id), 3600e3); toast('Genoteerd in het logboek'); refresh(); if (byId(e.dataset.id)?.demo) await demo.stuur(+e.dataset.id, byId(e.dataset.id).type === 'tree' ? 45 : 0); },
+  ack: async e => { const r = await api('POST', `/alerts/${e.dataset.id}/ack`); toast(r.later ? LATER : 'Melding opgepakt'); refresh(); },
+  visit: async e => { const r = await api('POST', `/devices/${e.dataset.id}/visit`); doneNow.add(+e.dataset.id); setTimeout(() => doneNow.delete(+e.dataset.id), 3600e3); toast(r.later ? LATER : 'Genoteerd in het logboek'); refresh(); if (!r.later && byId(e.dataset.id)?.demo) await demo.stuur(+e.dataset.id, byId(e.dataset.id).type === 'tree' ? 45 : 0); },
   deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); toast('Sensor verwijderd'); location.hash = 'kaart'; refresh(); },
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
@@ -527,13 +532,15 @@ const act = {
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
 };
-const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, openProject, projectForm, etaText, alertText });
+const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, ritten: mijn => straat.ritten(mijn), problemen: () => straat.aantal(), openProject, projectForm, etaText, alertText });
 const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: v => tel.act.ronde({ dataset: { v } }) });
+const straat = werk({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, R, api, can, byId, refresh, rijd: ids => navi.ronde(ids), stops: () => ronde.stops(), opKaart: id => home.act.opkaart({ dataset: { id } }) });
+const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, ritmeFields: c => ritmeFields(c), ritmeOf: f => ritmeOf(f), schil: () => { shell(); go(); } });
 const demo = demosensor({ get S() { return S; }, api, byId });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, can, byId, visit: e => act.visit(e) });
-const ronde = rondrit({ get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, open: openDevice, rijd: ids => navi.ronde(ids) });
-const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, api, can, byId, go, etaText });
-Object.assign(act, tel.act, groot.act, home.act, demo.act, navi.act, ronde.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+const ronde = rondrit({ get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
+const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, api, can, byId, go, etaText, problemen: m => straat.opKaart(m) });
+Object.assign(act, tel.act, groot.act, home.act, demo.act, navi.act, ronde.act, straat.act, baas.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
@@ -565,7 +572,7 @@ const form = {
   device: async f => { await api('PATCH', '/devices/' + openId, { name: f.name, lat: +f.lat, lng: +f.lng, code: codeOf(f.code), config: confOf(f) }); toast('Opgeslagen'); await load(); go(); },
   add: async f => {
     const { depth_cm, full_cm, ...c } = S.org.sensor, r = ritme(c, stop);
-    const got = await api('POST', '/devices', { project: P.id, type: W.type, ...(W.tab === 'demo' ? { demo: true } : { code: codeOf(f.code, true) }), name: f.name, lat: W.lat, lng: W.lng, config: { ...(W.type === 'bin' && { depth_cm, full_cm }), ...r, offline_h: offlineAfter(r) } });
+    const got = await api('POST', '/devices', { project: P.id, type: W.type, ...(W.tab === 'demo' ? { demo: true } : { code: codeOf(f.code, true) }), name: f.name, lat: W.lat, lng: W.lng, config: { ...(W.type === 'bin' && { depth_cm, full_cm, samples: c.samples, retry_min: c.retry_min }), ...r, offline_h: offlineAfter(r) } });
     Object.assign(W, { id: got.id, name: f.name }); wizardStep(); refresh();
     if (W.tab === 'demo') demo.stuur(got.id, 40).catch(e => toast(e.message));
   },
@@ -584,7 +591,7 @@ document.addEventListener('submit', async ev => {
   const b = $('button:not([type=button])', el); b.disabled = true;
   try { await form[el.dataset.form](Object.fromEntries(new FormData(el)), el); } catch (e) { toast(e.message); } finally { b.disabled = false; }
 });
-Object.assign(form, demo.form);
+Object.assign(form, demo.form, straat.form, baas.form);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { view?.resize?.(); }, 200); });
 
 /* ---------- inloggen ---------- */
@@ -601,15 +608,24 @@ function login(mode = 'login') {
     ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}
     ${pub.demo && html`<button class="btn quiet" data-act="demo">Bekijk de demo</button>`}</div></div>`);
 }
+let bord = leesBord(new URLSearchParams(location.search).get('b'));
 async function start() {
   try { await load(); } catch (e) {
+    if (bord) return (await import('./bewoner.js')).bewoner(bord, api, async () => { pub = await api('GET', '/public').catch(() => ({})); login(); });
     pub = await api('GET', '/public').catch(() => ({}));
     return login();
+  }
+  if (bord) { // een medewerker die een sticker scant, gaat meteen naar de bak
+    const id = Object.entries(S.borden ?? {}).find(([, c]) => c === bord)?.[0]; history.replaceState(null, '', location.pathname + (id ? '#apparaat-' + id : '#kaart'));
+    if (!id) { const b = bord; bord = null; return (await import('./bewoner.js')).bewoner(b, api, () => location.reload()); }
+    bord = null;
   }
   shell(); go(); if (!S.bewaard) live(); net();
 }
 /** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */
-function net() { $('#net').hidden = !CLOUD || !S || (navigator.onLine && !S.bewaard); }
+let rij = 0;
+function net() { $('#net').hidden = !CLOUD || !S || (navigator.onLine && !S.bewaard); $('#net').textContent = rij ? `Geen internet. ${rij} ${rij === 1 ? 'actie wacht' : 'acties wachten'} tot er weer verbinding is.` : 'Geen internet. Je ziet de laatst bewaarde stand.'; }
+addEventListener('bor-rij', e => { const klaar = rij && !e.detail && navigator.onLine; rij = e.detail; net(); if (klaar) toast('Alles is verstuurd'); });
 addEventListener('offline', net); addEventListener('online', () => S?.bewaard ? location.reload() : net());
 if (CLOUD && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Bewaren voor zonder internet:', e.message));
 start();

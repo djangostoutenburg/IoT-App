@@ -42,9 +42,74 @@ service cloud.firestore {
       // Wie een melding heeft opgepakt of een bak heeft geleegd.
       match /acties/{id} {
         allow read: if lid(org);
-        allow create: if werkt(org) && request.resource.data.by == ik().name && request.resource.data.ts == request.time;
+        allow create: if werkt(org) && request.resource.data.by == ik().name && request.resource.data.ts == request.time
+          // op: wanneer iemand zonder internet op Geleegd tikte
+          && (!('op' in request.resource.data) || (request.resource.data.op is int && request.resource.data.op <= request.time.toMillis() + 60000));
         allow delete: if beheert(org);
       }
+      // Problemen op straat, met de foto in een apart document zodat de lijst licht blijft.
+      match /problemen/{id} {
+        allow read: if lid(org);
+        allow create: if werkt(org) && vers() && request.resource.data.keys().hasOnly(['soort', 'tekst', 'project', 'device', 'lat', 'lng', 'foto', 'by', 'ts', 'status'])
+          && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && request.resource.data.status == 'open';
+        allow update: if werkt(org) && afgerond();
+        allow delete: if beheert(org);
+      }
+      match /fotos/{id} {
+        allow get: if lid(org);
+        allow create: if werkt(org) && vers() && request.resource.data.keys().hasOnly(['data', 'by', 'ts']) && tekst(request.resource.data.data, 480000);
+        allow delete: if beheert(org);
+      }
+      // Rondes voor een collega. Alleen een beheerder geeft een ronde aan een ander.
+      match /ritten/{id} {
+        allow read: if lid(org);
+        allow create: if werkt(org) && vers() && request.resource.data.keys().hasOnly(['naam', 'project', 'stops', 'voor', 'voor_naam', 'by', 'ts', 'status']) && tekst(request.resource.data.naam, 80)
+          && request.resource.data.stops is list && request.resource.data.stops.size() <= 100 && request.resource.data.status == 'open' && (request.resource.data.voor == request.auth.uid || beheert(org));
+        allow update: if werkt(org) && afgerond();
+        allow delete: if beheert(org);
+      }
+      // Toestellen die pushberichten krijgen. Iedereen ziet alleen zijn eigen toestellen.
+      match /push/{id} {
+        allow get: if lid(org) && (resource == null || resource.data.uid == request.auth.uid);
+        allow create, update: if lid(org) && (resource == null || resource.data.uid == request.auth.uid) && request.resource.data.uid == request.auth.uid && request.resource.data.ts == request.time
+          && request.resource.data.keys().hasOnly(['uid', 'endpoint', 'p256dh', 'auth', 'wat', 'ts']) && tekst(request.resource.data.endpoint, 1000) && tekst(request.resource.data.p256dh, 200) && tekst(request.resource.data.auth, 100) && request.resource.data.wat in ['dringend', 'alles'];
+        allow delete: if lid(org) && resource.data.uid == request.auth.uid;
+      }
+      function vers() { return request.resource.data.by == ik().name && request.resource.data.ts == request.time; }
+    }
+    function afgerond() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'klaar_by', 'klaar_ts']) && resource.data.status == 'open' && request.resource.data.status == 'klaar'
+        && request.resource.data.klaar_by == ik().name && request.resource.data.klaar_ts == request.time;
+    }
+    // Naam, kleur en logo van een organisatie: openbaar, want bewoners zien ze na het scannen.
+    match /stijl/{org} {
+      allow get: if true;
+      allow create, update: if beheert(org) && request.resource.data.keys().hasOnly(['naam', 'kleur', 'logo']) && tekst(request.resource.data.naam, 120)
+        && request.resource.data.kleur.matches('^#[0-9a-f]{6}$') && request.resource.data.logo is string && request.resource.data.logo.size() <= 45000 && (request.resource.data.logo == '' || request.resource.data.logo.matches('^data:image/(png|jpeg);base64,.*$'));
+    }
+    // De publieke sleutel voor pushberichten; alleen de server schrijft hem.
+    match /openbaar/push { allow get: if request.auth != null; }
+    // De QR-sticker op een bak. De code is te lang om te raden; wie hem scant, ziet alleen de naam van de bak.
+    match /borden/{code} {
+      allow get: if true;
+      allow list: if lid(resource.data.org);
+      allow create: if code.matches('^[0-9A-HJKMNP-TV-Z]{16}$') && werkt(request.resource.data.org) && request.resource.data.keys().hasOnly(['org', 'device', 'naam']) && tekst(request.resource.data.naam, 120)
+        && existsAfter(/databases/$(db)/documents/orgs/$(request.resource.data.org)/devices/$(string(request.resource.data.device)));
+      allow update: if (werkt(resource.data.org) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam']) && tekst(request.resource.data.naam, 120))
+        // Een bewoner: alleen samen met een nieuwe melding, hooguit één per minuut per bak.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gezien', 'laatste']) && request.resource.data.gezien == request.time && request.resource.data.laatste is string
+          && (!('gezien' in resource.data) || request.time > resource.data.gezien + duration.value(60, 's')) && !exists(melding(request.resource.data.laatste)) && getAfter(melding(request.resource.data.laatste)).data.bord == code);
+      allow delete: if beheert(resource.data.org);
+      function melding(id) { return /databases/$(db)/documents/bewoners/$(id); }
+    }
+    match /bewoners/{id} {
+      allow read: if lid(resource.data.org);
+      allow create: if request.resource.data.keys().hasOnly(['org', 'bord', 'device', 'soort', 'tekst', 'ts', 'status']) && request.resource.data.status == 'open' && request.resource.data.ts == request.time
+        && request.resource.data.soort in ['kapot', 'graffiti', 'naast', 'vol', 'anders'] && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && zelfde(getAfter(bordje()).data);
+      allow update: if werkt(resource.data.org) && afgerond();
+      allow delete: if beheert(resource.data.org);
+      function bordje() { return /databases/$(db)/documents/borden/$(request.resource.data.bord); }
+      function zelfde(b) { return b.org == request.resource.data.org && b.device == request.resource.data.device && b.laatste == id && b.gezien == request.time; }
     }
 
     // Een sensor heeft geen account. Hij kent alleen zijn eigen code van 16 tekens, en die is het bewijs.
@@ -55,19 +120,19 @@ service cloud.firestore {
       allow update: if
         (werkt(resource.data.org) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['device', 'actief', 'ritme']))
         // De sensor zelf: alleen zijn laatste meting, met de tijd van de server en hooguit drie keer per minuut.
-        || (resource.data.actief && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gezien', 'mm', 'accu', 'laatste'])
+        || (resource.data.actief && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gezien', 'mm', 'accu', 'signaal', 'laatste'])
           && request.resource.data.gezien == request.time && meting(request.resource.data)
           && (!('gezien' in resource.data) || request.time > resource.data.gezien + duration.value(20, 's')));
       allow delete: if beheert(resource.data.org);
 
       function meting(d) {
-        return (!('mm' in d) || (d.mm is int && d.mm >= 0 && d.mm <= 4000)) && (!('accu' in d) || (d.accu is int && d.accu >= 0 && d.accu <= 100));
+        return (!('mm' in d) || (d.mm is int && d.mm >= 0 && d.mm <= 4000)) && (!('accu' in d) || (d.accu is int && d.accu >= 0 && d.accu <= 100)) && (!('signaal' in d) || (d.signaal is int && d.signaal >= 0 && d.signaal <= 31));
       }
       function sensor() { return /databases/$(db)/documents/sensoren/$(code); }
       match /metingen/{id} {
         allow read: if lid(get(sensor()).data.org);
         // Kan alleen samen met het bijwerken van de sensor hierboven, dus daar gelden dezelfde grenzen.
-        allow create: if id.size() == 16 && request.resource.data.keys().hasOnly(['t', 'mm', 'accu']) && request.resource.data.t == request.time && meting(request.resource.data)
+        allow create: if id.size() == 16 && request.resource.data.keys().hasOnly(['t', 'mm', 'accu', 'signaal']) && request.resource.data.t == request.time && meting(request.resource.data)
           && get(sensor()).data.actief && getAfter(sensor()).data.gezien == request.time
           && getAfter(sensor()).data.laatste == id; // zo hoort bij elk bericht precies één meting
         allow delete: if beheert(get(sensor()).data.org);

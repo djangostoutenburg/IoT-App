@@ -37,9 +37,53 @@ export function opgepakt(a, acks) {
   const k = acks.filter(x => x.alert === a.id && x.ts >= a.since && (!a.closed || x.ts <= a.closed)).sort((x, y) => x.ts - y.ts)[0];
   return { ...a, ack_by: k?.by ?? null, ack_at: k?.ts ?? null };
 }
-/** Wanneer de bak vol is, op basis van de laatste vier dagen. */
+/** Volgt meldingen per meting, voor pushberichten. stand: { metric: ernst } van de vorige keer. nieuw: wat er nu bij komt of erger werd. */
+export function meldStap(stand, values, rules, device) {
+  const mine = rulesFor(rules, device.type, device.config), uit = { ...stand }, nieuw = [];
+  for (const [metric, v] of Object.entries(values)) {
+    const r = mine.filter(x => x.metric === metric), hit = r.filter(x => violates(x, v)).sort((a, b) => RANK[b.severity] - RANK[a.severity])[0];
+    if (hit) { if ((RANK[hit.severity] ?? 0) > (RANK[uit[metric]] ?? 0)) nieuw.push({ metric, severity: hit.severity, value: v }); uit[metric] = hit.severity; }
+    else if (uit[metric] && !r.some(x => violates(x, x.op === '>' ? v + marge(metric) : v - marge(metric)))) delete uit[metric];
+  }
+  return { stand: uit, nieuw };
+}
+const UUR = 3600e3, vakken42 = new Map();
+const vakVan = u => { let v = vakken42.get(u); if (v === undefined) { const n = nlTijd(u * UUR); vakken42.set(u, v = n.dag * 6 + Math.floor(n.uur / 4)); } return v; };
+/** Wanneer een bak vol is volgens zijn eigen weekritme: hoe snel hij per weekdag en dagdeel vult. Nodig: minstens twee weken metingen, anders null. */
+export function weekritme(p, grens) {
+  if (p.length < 20 || p.at(-1).ts - p[0].ts < 14 * 864e5) return null;
+  const som = Array(42).fill(0), uren = Array(42).fill(0); let s = 0, n = 0;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], uur = (b.ts - a.ts) / UUR, d = b.value - a.value;
+    if (uur <= 0 || uur > 30 || d < -12) continue; // een leging of een gat telt niet mee
+    for (let u = Math.floor(a.ts / UUR); u * UUR < b.ts; u++) { const deel = (Math.min(b.ts, (u + 1) * UUR) - Math.max(a.ts, u * UUR)) / UUR, k = vakVan(u); som[k] += d * deel / uur; uren[k] += deel; }
+    s += d; n += uur;
+  }
+  const gem = s / n; if (!(gem > 0)) return null;
+  const tempo = som.map((v, k) => Math.max(0, (v + gem * 4) / (uren[k] + 4))); // weinig gemeten? dan vooral het gemiddelde
+  let v = p.at(-1).value, t = p.at(-1).ts; if (v >= grens) return null;
+  for (let i = 0; i < 21 * 24; i++) { const r = tempo[vakVan(Math.floor(t / UUR))]; if (v + r >= grens) return Math.round(t + (grens - v) / r * UUR); v += r; t += UUR; }
+  return null;
+}
+/** Hoe het met een sensor gaat. b: berichten van de laatste 30 dagen, [{ t, battery, signaal }] oplopend. */
+export function gezondheid(d, b, now = Date.now()) {
+  const week = b.filter(x => x.t > now - 7 * 864e5), uur = d.config.every_h, nacht = d.config.night ? (d.config.night_to - d.config.night_from + 24) % 24 : 0;
+  // Hoeveel berichten er hadden moeten zijn sinds het eerste bericht van deze week. Een nachtpauze telt niet mee.
+  const verwacht = week.length && uur ? (now - week[0].t) / UUR / uur * (24 - nacht) / 24 : 0, bereik = verwacht >= 6 ? Math.min(100, Math.round(week.length / Math.floor(verwacht) * 100)) : null;
+  // Per dag de laagste stand; een laadbeurt begint opnieuw.
+  let accu = b.filter(x => x.battery !== undefined); for (let i = accu.length - 1; i > 0; i--) if (accu[i].battery - accu[i - 1].battery >= 15) { accu = accu.slice(i); break; }
+  let leeg = null;
+  if (accu.length >= 10 && accu.at(-1).t - accu[0].t >= 14 * 864e5) {
+    const mt = accu.reduce((s, x) => s + x.t, 0) / accu.length, mv = accu.reduce((s, x) => s + x.battery, 0) / accu.length;
+    let a = 0, c = 0; for (const x of accu) { a += (x.t - mt) * (x.battery - mv); c += (x.t - mt) ** 2; }
+    if (a / c < 0 && accu[0].battery - accu.at(-1).battery >= 2) leeg = Math.round(accu.at(-1).t + (10 - accu.at(-1).battery) / (a / c));
+  }
+  return { berichten: week.length, bereik, leeg: leeg && leeg < now + 5 * 365 * 864e5 ? leeg : null, signaal: b.findLast(x => x.signaal !== undefined)?.signaal ?? null };
+}
+/** Wanneer de bak vol is: volgens zijn weekritme, of met minder dan twee weken metingen volgens de laatste vier dagen. */
 export function verwacht(device, punten, rules) {
   const m = TYPES[device.type].primary, r = rulesFor(rules, device.type, device.config, m).find(x => x.severity === 'crit'), laatste = punten.at(-1)?.t;
+  if (r && device.type === 'bin' && laatste) { const t = weekritme(punten.filter(p => p.values[m] !== undefined).map(p => ({ ts: p.t, value: p.values[m] })), r.value); if (t) return t; }
   return r && laatste ? forecast(punten.filter(p => p.t > laatste - 4 * 864e5 && p.values[m] !== undefined).map(p => ({ ts: p.t, value: p.values[m] })), r.value, r.op) : null;
 }
 /** Gemiddelden per tijdvak voor een grafiek. */

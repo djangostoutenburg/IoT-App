@@ -1,7 +1,8 @@
 import { all, get, run, tx } from './db.js';
 import { KINDS, METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
 import { rapport } from '../shared/toets.js';
-import { BEGIN, afstanden, leesCode, offlineAfter, ritme, vast } from '../shared/bord.js';
+import { BEGIN, afstanden, leesCode, meetwijze, offlineAfter, ritme, vast } from '../shared/bord.js';
+import { KLEUR, bewonerMelding, extraRoutes, extraStand, leesBord } from '../shared/extra.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
@@ -32,13 +33,13 @@ const refill = id => sync(id).catch(e => console.warn('Openbare bron:', e.messag
 
 const device = (org, id) => get('SELECT * FROM devices WHERE id = ? AND org = ?', Number(id), org) ?? need(false, 'Apparaat niet gevonden', 404);
 const view = d => ({ id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, dev_eui: d.dev_eui, config: JSON.parse(d.config),
-  last: JSON.parse(d.last), last_seen: d.last_seen, eta: d.eta });
+  gezet: d.gezet, last: JSON.parse(d.last), last_seen: d.last_seen, eta: d.eta });
 
 function config(type, c = {}) {
   const r = c.every_h === undefined ? null : ritme(c, need), wens = c.offline_h === undefined ? undefined : num(c.offline_h, 1, 720, 'Offline na (uur)');
   const out = { offline_h: r ? offlineAfter(r, wens) : wens ?? 6, ...r };
   if (type === 'bin') {
-    Object.assign(out, afstanden({ depth_cm: c.depth_cm ?? 100, full_cm: c.full_cm ?? 0 }, need));
+    Object.assign(out, afstanden({ depth_cm: c.depth_cm ?? 100, full_cm: c.full_cm ?? 0 }, need), meetwijze(c, need));
   }
   if (TYPES[type].waters) {
     const a = c.auto ?? {};
@@ -61,8 +62,36 @@ const metricOf = m => { need(Object.hasOwn(METRICS, m ?? ''), 'Onbekende meetwaa
 const typeOf = t => { need(Object.hasOwn(TYPES, t ?? ''), 'Onbekend type'); return t; };
 const csv = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^-?[\d.]+$/.test(s)) s = "'" + s; return /[";\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
 
+/** Problemen, rondes en stickers (shared/extra.js) in de database van deze server. */
+const NU = Symbol('nu'), vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? Date.now() : v]));
+const zaak = r => ({ ...JSON.parse(r.data), id: r.soort === 'borden' ? r.id : Number(r.id) });
+let laatsteId = 0;
+const kast = user => ({
+  NU, me: user, id: () => laatsteId = Math.max(Date.now() * 1000, laatsteId + 1), devices: () => all('SELECT * FROM devices WHERE org = ?', user.org).map(view), projects: () => all('SELECT * FROM projects WHERE org = ?', user.org),
+  grens: () => get("SELECT value FROM rules WHERE org = ? AND type = 'bin' AND metric = 'fill' AND severity = 'crit'", user.org)?.value,
+  open: s => all("SELECT * FROM zaken WHERE org = ? AND soort = ? AND (status IS NULL OR status = 'open')", user.org, s).map(zaak),
+  klaar: s => all("SELECT * FROM zaken WHERE org = ? AND soort = ? AND status = 'klaar' ORDER BY ts DESC LIMIT 50", user.org, s).map(zaak),
+  tussen: (s, van, tot) => all('SELECT * FROM zaken WHERE org = ? AND soort = ? AND ts >= ? AND ts < ?', user.org, s, van, tot).map(zaak),
+  zet: (s, id, o) => { o = vul(o); run('INSERT INTO zaken(soort,id,org,ts,status,data) VALUES(?,?,?,?,?,?)', s, String(id), user.org, o.ts ?? Date.now(), o.status ?? null, JSON.stringify(o)); changed(user.org); },
+  wijzig: (s, id, o) => { const r = get("SELECT * FROM zaken WHERE soort = ? AND id = ? AND org = ? AND status = 'open'", s, String(id), user.org) ?? need(false, 'Niet gevonden', 404), v = { ...JSON.parse(r.data), ...vul(o) }; run('UPDATE zaken SET data = ?, status = ? WHERE soort = ? AND id = ?', JSON.stringify(v), v.status, s, r.id); changed(user.org); },
+  weg: (s, id) => { run('DELETE FROM zaken WHERE soort = ? AND id = ? AND org = ?', s, String(id), user.org); changed(user.org); },
+  foto: id => JSON.parse((get("SELECT data FROM zaken WHERE soort = 'fotos' AND id = ? AND org = ?", String(id), user.org) ?? need(false, 'Deze foto is er niet meer', 404)).data).data,
+  stijl: o => { run('UPDATE orgs SET stijl = ? WHERE id = ?', JSON.stringify(o), user.org); changed(user.org); },
+  berichten: (d, van, tot) => { const m = new Map(); for (const r of all('SELECT ts, metric, value FROM readings WHERE device = ? AND ts >= ? AND ts < ? ORDER BY ts', d.id, van, tot)) (m.get(r.ts) ?? m.set(r.ts, { t: r.ts }).get(r.ts))[r.metric] = r.value; return [...m.values()]; },
+});
+const bezoeken = org => all('SELECT v.device, v.by, v.ts FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Date.now() - 30 * 864e5);
+const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.name bak FROM zaken z JOIN orgs o ON o.id = z.org JOIN devices d ON d.id = json_extract(z.data, '$.device') WHERE z.soort = 'borden' AND z.id = ?", leesBord(code) ?? '') ?? need(false, 'Deze code is niet meer in gebruik', 404);
+
 // [methode, pad, minimale rol (null = openbaar), afhandeling]
 export const routes = [
+  ...extraRoutes.map(([m, re, rol, fn]) => [m, re, rol, async ({ user, id, body, query }) => { try { return await fn(kast(user), id, body, query); } catch (e) { throw e instanceof Fail || e.constructor !== Error ? e : new Fail(400, e.message); } }]),
+  ['GET', /^\/bord\/(\w+)$/, null, ({ id, ip }) => { need(!limited('bord:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const b = bord(id); return { naam: b.bak, org: b.org_naam, kleur: KLEUR, logo: '', ...JSON.parse(b.stijl ?? '{}') }; }],
+  ['POST', /^\/bord\/(\w+)$/, null, ({ id, ip, body }) => {
+    need(!limited('meld:' + ip, 10, 600e3), 'Te veel meldingen, probeer het later opnieuw', 429); const b = bord(id); let v; try { v = bewonerMelding(body); } catch (e) { need(false, e.message); }
+    need(!limited('bord1:' + b.id, 1, 60e3), 'Er is net al iets gemeld over deze bak. Probeer het over een minuut opnieuw.', 429);
+    run('INSERT INTO zaken(soort,id,org,ts,status,data) VALUES(?,?,?,?,?,?)', 'bewoners', String(kast({}).id()), b.org, Date.now(), 'open', JSON.stringify({ ...v, bord: b.id, device: JSON.parse(b.data).device, ts: Date.now(), status: 'open' })); changed(b.org);
+    return { ok: true };
+  }],
   ['GET', '/api/public', null, () => ({ demo: !!process.env.DEMO, signup: process.env.OPEN_REGISTRATION !== '0' })],
 
   ['POST', '/api/register', null, async ({ body, ip, setCookie }) => {
@@ -108,8 +137,8 @@ export const routes = [
   ['GET', '/api/state', 'kijker', ({ user }) => {
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org);
     return {
-      now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role },
-      org: { name: o.name, plan: o.plan, demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
+      ...extraStand(kast(user), bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role },
+      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, plan: o.plan, demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
       projects: all('SELECT id, kind, name, lat, lng, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
@@ -193,6 +222,7 @@ export const routes = [
     unique(() => run('UPDATE devices SET key_hash = COALESCE(?, key_hash), name = ?, lat = ?, lng = ?, dev_eui = ?, config = ? WHERE id = ?', code && sha(code),
       str(body.name ?? d.name, 'een naam'), num(body.lat ?? d.lat, -90, 90, 'Breedtegraad'), num(body.lng ?? d.lng, -180, 180, 'Lengtegraad'),
       body.dev_eui === undefined ? d.dev_eui : eui(body.dev_eui), JSON.stringify(config(d.type, { ...JSON.parse(d.config), ...body.config })), d.id));
+    if (body.config?.every_h !== undefined) run('UPDATE devices SET gezet = ? WHERE id = ?', Date.now(), d.id);
     changed(user.org);
     return { ok: true };
   }],

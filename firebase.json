@@ -56,6 +56,26 @@
     },
     "ui": {
       "enabled": false
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5001
     }
-  }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "predeploy": [
+        "node scripts/push.js"
+      ],
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.log",
+        "*.local"
+      ]
+    }
+  ]
 }

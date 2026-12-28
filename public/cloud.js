@@ -2,7 +2,8 @@
 import * as F from './vendor/firebase.js';
 import { FIREBASE } from './shared/firebase.js';
 import { METRICS, PLANS, ROLES, TYPES } from './shared/types.js';
-import { BEGIN, afstanden, bericht, leesCode, maakCode, offlineAfter, ritme, ritmeRegel, vast } from './shared/bord.js';
+import { BEGIN, afstanden, bericht, leesCode, maakCode, meetwijze, offlineAfter, ritme, ritmeRegel, vast } from './shared/bord.js';
+import { KLEUR, bewonerMelding, extraRoute, extraStand, leesBord } from './shared/extra.js';
 import { duid, meldingen, naarMm, opgepakt, rapport, vakken, verwacht } from './shared/toets.js';
 
 const app = F.initializeApp(FIREBASE), auth = F.getAuth(app), db = F.getFirestore(app);
@@ -51,6 +52,10 @@ async function open() {
   l.klaar = wacht(Promise.all([
     volg('info', F.doc(db, 'orgs', l.org), s => s.data()),
     volg('projects', col('projects'), lijst), volg('devices', col('devices'), lijst),
+    ...['problemen', 'ritten'].map(n => volg(n, F.query(col(n), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) })))),
+    volg('bewoners', F.query(F.collection(db, 'bewoners'), F.where('org', '==', l.org), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) }))),
+    volg('borden', F.query(F.collection(db, 'borden'), F.where('org', '==', l.org)), s => s.docs.map(d => ({ ...d.data(), id: d.id }))),
+    volg('stijl', F.doc(db, 'stijl', l.org), s => s.data() ?? null), volg('push', F.doc(db, 'openbaar', 'push'), s => s.data()?.sleutel ?? null),
     volg('acties', F.query(col('acties'), F.where('ts', '>', F.Timestamp.fromMillis(Date.now() - BEWAAR))), s => lijst(s).map(a => ({ ...a, ts: ms(a.ts) }))),
     volg('sensoren', F.query(F.collection(db, 'sensoren'), F.where('org', '==', l.org)), s => new Map(s.docs.map(d => [d.id, { ...d.data(), gezien: ms(d.data().gezien) }]))),
   ]).then(() => bijwerken(l))).then(() => { l.alles = true; });
@@ -66,7 +71,7 @@ const bijwerken = l => l.rij = l.rij.then(async () => {
     const van = Math.max(r.tot, Date.now() - BEWAAR);
     if (s.gezien > r.tot) {
       const nieuw = await F.getDocs(F.query(F.collection(db, 'sensoren', code, 'metingen'), F.where('t', '>', F.Timestamp.fromMillis(van)), F.orderBy('t')));
-      const p = nieuw.docs.map(d => d.data()).map(d => [ms(d.t), d.mm ?? null, d.accu ?? null]).filter(x => x[0] > r.tot);
+      const p = nieuw.docs.map(d => d.data()).map(d => [ms(d.t), d.mm ?? null, d.accu ?? null, d.signaal ?? null]).filter(x => x[0] > r.tot);
       r = { p: [...r.p, ...p].filter(x => x[0] > Date.now() - BEWAAR), tot: p.at(-1)?.[0] ?? s.gezien };
       winkel('readwrite', k => k.put(r, code));
     }
@@ -78,15 +83,22 @@ const regels = () => { const uit = []; for (const [type, t] of Object.entries(TY
 /** Alle metingen van een plek, ook van een sensor die er eerder hing. */
 function punten(d) {
   return d.codes.flatMap(c => (L.reeks.get(c.code)?.p ?? []).filter(([t]) => t >= c.van && t < (c.tot ?? Infinity)))
-    .sort((a, b) => a[0] - b[0]).map(([t, mm, accu]) => ({ t, cm: mm === null || d.type !== 'bin' ? undefined : mm / 10, values: duid(d.type, d.config, mm, accu) }));
+    .sort((a, b) => a[0] - b[0]).map(([t, mm, accu, sig]) => ({ t, ...(sig != null && { signaal: sig }), cm: mm === null || d.type !== 'bin' ? undefined : mm / 10, values: duid(d.type, d.config, mm, accu) }));
 }
 const acks = () => L.acties.filter(a => a.alert);
+/** De voorspelling kost rekentijd, dus alleen opnieuw bij een nieuwe meting of een andere grens. */
+const eerder = new Map();
+function voorspeld(d, p, rules) {
+  const k = [p.at(-1)?.t, p.length, d.config.depth_cm, d.config.full_cm, ...rules.filter(r => r.type === d.type).map(r => r.value + '/' + r.enabled)].join(), o = eerder.get(d.id);
+  if (o?.k === k) return o.v; const v = verwacht(d, p, rules); eerder.set(d.id, { k, v }); return v;
+}
 function bekijk(d, rules) {
   const p = punten(d), s = L.sensoren.get(d.codes.at(-1).code), last = {};
   if (!p.length && s?.gezien) Object.assign(last, duid(d.type, d.config, s.mm, s.accu), d.type === 'bin' && s.mm !== undefined && { distance_cm: s.mm / 10 });
+  if (s?.signaal !== undefined) last.signaal = s.signaal;
   for (const x of p) { Object.assign(last, x.values); if (x.cm !== undefined) last.distance_cm = x.cm; }
   const last_seen = Math.max(p.at(-1)?.t ?? 0, s?.gezien ?? 0) || null;
-  return { d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, demo: !!d.demo, last, last_seen, eta: verwacht(d, p, rules) },
+  return { d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, gezet: d.gezet ?? null, demo: !!d.demo, last, last_seen, eta: voorspeld(d, p, rules) },
     alerts: meldingen(d, p, rules, last_seen).map(a => opgepakt(a, acks())) };
 }
 const alles = () => { const r = regels(); return [...L.devices].sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => bekijk(d, r)); };
@@ -95,7 +107,7 @@ const alles = () => { const r = regels(); return [...L.devices].sort((a, b) => a
 const mag = rol => need(ROLES[L.me.role] >= ROLES[rol], 'Hiervoor heb je geen rechten');
 const naam = (v, wat = 'een naam') => { v = String(v ?? '').trim(); need(v, `Vul ${wat} in`); need(v.length <= 120, 'Deze naam is te lang'); return v; };
 const plek = b => { need(Number.isFinite(b.lat) && Math.abs(b.lat) <= 90 && Number.isFinite(b.lng) && Math.abs(b.lng) <= 180, 'Deze plek klopt niet'); return { lat: b.lat, lng: b.lng }; };
-const conf = (c, type) => { const r = ritme(c, need); return { ...(type === 'bin' && afstanden(c, need)), ...r, offline_h: offlineAfter(r, c.offline_h) }; };
+const conf = (c, type) => { const r = ritme(c, need); return { ...(type === 'bin' && { ...afstanden(c, need), ...meetwijze(c, need) }), ...r, offline_h: offlineAfter(r, c.offline_h) }; };
 const wachtwoord = v => { need(typeof v === 'string' && v.length >= 10, 'Kies een wachtwoord van minstens 10 tekens'); return v; };
 const vind = (l, id) => { const x = l.find(y => String(y.id) === String(id)); need(x, 'Niet gevonden'); return x; };
 const project = b => ({ kind: b.kind, name: naam(b.name), ...plek(b) });
@@ -111,10 +123,72 @@ async function koppel(batch, invoer, device, c) {
 const RANGES = { '24h': [DAG, 30 * 60e3], '7d': [7 * DAG, 2 * 3600e3], '30d': [30 * DAG, 8 * 3600e3] }, bereik = q => RANGES[q.get('range')] ?? RANGES['24h'];
 const csv = v => { let s = String(v); if (/^[=+\-@\t\r]/.test(s) && !/^-?[\d.,]+$/.test(s)) s = "'" + s; return /[";\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
 
+/* ---------- problemen, rondes, stickers en rapporten (shared/extra.js) ---------- */
+const plekVan = (soort, id) => ['bewoners', 'borden'].includes(soort) ? F.doc(db, soort, String(id)) : docIn(soort, id);
+const bron = soort => soort === 'bewoners' ? [F.collection(db, 'bewoners'), F.where('org', '==', L.org)] : [col(soort)];
+const uit = s => s.docs.map(d => { const v = d.data(); return { ...v, id: Number(d.id) || d.id, ts: ms(v.ts), klaar_ts: ms(v.klaar_ts) }; });
+const vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? F.serverTimestamp() : v])), NU = Symbol('nu');
+const bezoeken = () => [...L.acties.filter(a => a.visit).map(a => ({ device: a.visit, by: a.by, ts: a.op ?? a.ts })), ...wachtrij.filter(w => w.uid === L.uid && w.pad.endsWith('/visit')).map(w => ({ device: Number(w.pad.split('/')[2]), by: L.me.name, ts: w.op }))];
+const kistje = () => ({
+  NU, me: L.me, id: nieuwId, devices: () => L.devices, projects: () => L.projects, grens: () => regels().find(r => r.type === 'bin' && r.metric === 'fill' && r.severity === 'crit').value,
+  open: soort => L[soort], klaar: async soort => uit(await wacht(F.getDocs(F.query(...bron(soort), F.orderBy('klaar_ts', 'desc'), F.limit(50))))),
+  tussen: async (soort, van, tot) => uit(await wacht(F.getDocs(F.query(...bron(soort), F.where('ts', '>=', F.Timestamp.fromMillis(van)), F.where('ts', '<', F.Timestamp.fromMillis(tot)))))),
+  zet: async (soort, id, o) => {
+    try { await wacht(F.setDoc(plekVan(soort, id), { ...vul(o), ...(soort === 'borden' && { org: L.org }) })); } // al aangekomen bij een eerdere poging? dan is het goed
+    catch (e) { if (e.code !== 'permission-denied' || !['fotos', 'problemen'].includes(soort) || !(await F.getDoc(plekVan(soort, id))).exists()) throw e; }
+  },
+  wijzig: (soort, id, o) => wacht(F.updateDoc(plekVan(soort, id), vul(o))), weg: (soort, id) => wacht(F.deleteDoc(plekVan(soort, id))),
+  foto: async id => { const s = await wacht(F.getDoc(docIn('fotos', id))); need(s.exists(), 'Deze foto is er niet meer'); return s.data().data; },
+  stijl: o => wacht(F.setDoc(F.doc(db, 'stijl', L.org), { ...o, naam: L.info.name })),
+  berichten: async (d, van, tot) => { // ouder dan een maand staat niet in deze browser
+    let p = punten(d); const eerst = Date.now() - BEWAAR;
+    if (van < eerst - 3600e3) p = [...(await Promise.all(d.codes.filter(c => c.van < eerst && (c.tot ?? Infinity) > van).map(async c => (await wacht(F.getDocs(F.query(F.collection(db, 'sensoren', c.code, 'metingen'), F.where('t', '>=', F.Timestamp.fromMillis(van)), F.where('t', '<', F.Timestamp.fromMillis(Math.min(tot, eerst))), F.orderBy('t'))))).docs
+      .map(x => x.data()).map(x => ({ t: ms(x.t), values: duid(d.type, d.config, x.mm, x.accu) })).filter(x => x.t >= c.van && x.t < (c.tot ?? Infinity))))).flat().sort((a, b) => a.t - b.t), ...p.filter(x => x.t >= eerst)];
+    return p.filter(x => x.t >= van && x.t < tot).map(x => ({ t: x.t, signaal: x.signaal, ...x.values }));
+  },
+});
+
+/* ---------- zonder internet: werk bewaren en later versturen ---------- */
+let wachtrij = [], bezigRij = null;
+const WACHTBAAR = /^\/(devices\/\d+\/visit|problemen|problemen\/\d+\/klaar|alerts\/[\w-]+\/ack)$/;
+const rijGelezen = winkel('readonly', k => k.get('wachtrij')).then(r => { wachtrij = r ?? []; if (wachtrij.length) setTimeout(() => dispatchEvent(new CustomEvent('bor-rij', { detail: wachtrij.length })), 600); });
+const rijBewaar = () => winkel('readwrite', k => k.put(wachtrij, 'wachtrij'));
+async function achteraan(pad, body) {
+  await rijGelezen; const uid = L?.uid ?? auth.currentUser?.uid; need(uid, 'Log eerst in');
+  wachtrij.push({ uid, pad, body: { ...body, nieuwste: undefined, id: String(nieuwId()) }, op: Date.now() }); await rijBewaar();
+  dispatchEvent(new CustomEvent('bor-rij', { detail: wachtrij.length })); return { ok: true, later: true };
+}
+/** Verstuurt wat er nog ligt. Elke actie heeft een vast nummer, dus dubbel versturen kan geen kwaad. */
+const verstuurRij = () => bezigRij ??= (async () => {
+  await rijGelezen; let n = 0;
+  while (navigator.onLine && L?.alles) {
+    const w = wachtrij.find(x => x.uid === L.uid); if (!w) break;
+    try { await route('POST', w.pad, { ...w.body, op: w.op }); n++; } catch (e) {
+      if (e.weg || /unavailable|network|deadline/.test(e.code ?? '')) break; // straks nog eens
+      console.warn('Kon niet meer verwerkt worden:', w.pad, e.message); // bijvoorbeeld een bak die intussen verwijderd is
+    }
+    wachtrij.splice(wachtrij.indexOf(w), 1); await rijBewaar();
+  }
+  dispatchEvent(new CustomEvent('bor-rij', { detail: wachtrij.length })); if (n) ping(); return n;
+})().finally(() => { bezigRij = null; });
+addEventListener('online', () => setTimeout(() => open().then(verstuurRij).catch(() => {}), 1500));
+/** Een actie met een vast nummer. Staat hij er al, dan was hij de vorige keer toch aangekomen. */
+async function zetActie(b, o) {
+  const op = Number.isInteger(b?.op) && b.op < Date.now() ? { op: b.op } : {}, ref = docIn('acties', /^\d{1,17}$/.test(b?.id ?? '') ? b.id : nieuwId());
+  try { await wacht(F.setDoc(ref, { ...o, ...op, by: L.me.name, ts: F.serverTimestamp() })); } catch (e) { if (e.code !== 'permission-denied' || !(await F.getDoc(ref)).exists()) throw e; }
+  return ok;
+}
+
+/* ---------- pushberichten ---------- */
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const pushId = async s => b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s.endpoint))).slice(0, 40).replace(/[-_]/g, 'x');
+const abonnement = async () => (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+const pushAf = async () => { const s = await abonnement().catch(() => null); if (!s) return; await wacht(F.deleteDoc(docIn('push', await pushId(s)))).catch(() => {}); await s.unsubscribe(); };
+
 const table = [
   ['GET', /^\/state$/, () => {
     const x = alles();
-    return { now: Date.now(), me: { ...L.me }, tiles: 'pdok', org: { name: L.info.name, plan: L.info.plan, demo: false, sensor: { ...BEGIN, ...L.info.sensor } },
+    return { now: Date.now(), me: { ...L.me }, tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, plan: L.info.plan, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '', sensor: { ...BEGIN, ...L.info.sensor } },
       projects: L.projects.map(p => ({ ...p })), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)).sort((a, b) => b.opened - a.opened), rules: regels() };
   }],
   ['GET', /^\/alerts$/, () => alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
@@ -142,6 +216,7 @@ const table = [
     const id = nieuwId(), c = conf(b.config, b.type), batch = F.writeBatch(db);
     if (b.demo) b.code = maakCode([...crypto.getRandomValues(new Uint8Array(15))].map(x => x & 31));
     const d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: c, ...(b.demo && { demo: true }) };
+    if (d.type === 'bin') batch.set(F.doc(db, 'borden', maakCode([...crypto.getRandomValues(new Uint8Array(15))].map(x => x & 31))), { org: L.org, device: id, naam: d.name });
     batch.set(docIn('devices', id), { ...d, codes: [await koppel(batch, b.code, id, c)] });
     await wacht(batch.commit()); return { id };
   }],
@@ -153,7 +228,8 @@ const table = [
       codes = [...codes.slice(0, -1), { ...codes.at(-1), tot: Date.now() }, await koppel(batch, b.code, d.id, c)];
       batch.update(F.doc(db, 'sensoren', nu), { actief: false, ritme: '' });
     } else batch.update(F.doc(db, 'sensoren', nu), { ritme: ritmeRegel(c) });
-    batch.update(docIn('devices', id), { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: c, codes, ...(d.demo && codes !== d.codes && { demo: false }) });
+    batch.update(docIn('devices', id), { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: c, codes, ...(d.demo && codes !== d.codes && { demo: false }), ...(ritmeRegel(c) !== ritmeRegel(d.config) && { gezet: Date.now() }) });
+    const bord = L.borden.find(x => x.device === d.id); if (bord && b.name && b.name !== bord.naam) batch.update(F.doc(db, 'borden', bord.id), { naam: naam(b.name) });
     await wacht(batch.commit()); return ok;
   }],
   ['POST', /^\/devices\/(\d+)\/demo$/, async (id, b) => {
@@ -178,11 +254,11 @@ const table = [
       const l = await wacht(F.getDocs(F.query(F.collection(db, 'sensoren', code, 'metingen'), F.limit(400)))); if (l.empty) break;
       const batch = F.writeBatch(db); l.docs.forEach(m => batch.delete(m.ref)); await wacht(batch.commit());
     }
-    const batch = F.writeBatch(db); codes.forEach(c => batch.delete(F.doc(db, 'sensoren', c))); batch.delete(docIn('devices', id)); await wacht(batch.commit());
+    const batch = F.writeBatch(db); codes.forEach(c => batch.delete(F.doc(db, 'sensoren', c))); batch.delete(docIn('devices', id)); L.borden.filter(x => x.device === Number(id)).forEach(x => batch.delete(F.doc(db, 'borden', x.id))); await wacht(batch.commit());
     codes.forEach(c => { L.reeks.delete(c); winkel('readwrite', k => k.delete(c)); }); return ok;
   }],
-  ['POST', /^\/devices\/(\d+)\/visit$/, async id => { mag('medewerker'); await wacht(F.setDoc(docIn('acties', nieuwId()), { visit: Number(id), by: L.me.name, ts: F.serverTimestamp() })); return ok; }],
-  ['POST', /^\/alerts\/([\w-]+)\/ack$/, async id => { mag('medewerker'); await wacht(F.setDoc(docIn('acties', nieuwId()), { alert: id, by: L.me.name, ts: F.serverTimestamp() })); return ok; }],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('medewerker'); return zetActie(b, { visit: Number(id) }); }],
+  ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('medewerker'); return zetActie(b, { alert: id }); }],
   ['POST', /^\/projects$/, async (_, b) => {
     mag('beheerder'); const max = PLANS[L.info.plan].projects; need(L.projects.length < max, `Je abonnement gaat tot ${max} projecten`);
     const id = nieuwId(); await wacht(F.setDoc(docIn('projects', id), project(b))); return { id };
@@ -194,7 +270,7 @@ const table = [
     const value = b.value ?? r.value; need(Number.isFinite(value) && value >= m.min && value <= m.max, `${m.label} moet tussen ${m.min} en ${m.max} liggen`);
     await wacht(F.updateDoc(F.doc(db, 'orgs', L.org), { rules: { ...L.info.rules, [id]: { value, enabled: (b.enabled ?? r.enabled) ? 1 : 0 } } })); return ok;
   }],
-  ['PUT', /^\/org$/, async (_, b) => { mag('beheerder'); await wacht(F.updateDoc(F.doc(db, 'orgs', L.org), { name: naam(b.name) })); return ok; }],
+  ['PUT', /^\/org$/, async (_, b) => { mag('beheerder'); await wacht(F.updateDoc(F.doc(db, 'orgs', L.org), { name: naam(b.name) })); await wacht(F.setDoc(F.doc(db, 'stijl', L.org), { kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '', naam: naam(b.name) })); return ok; }],
   ['PUT', /^\/org\/sensor$/, async (_, b) => { mag('medewerker'); const c = { ...BEGIN, ...b }; await wacht(F.updateDoc(F.doc(db, 'orgs', L.org), { sensor: { ...afstanden(c, need), ...ritme(c, need), ...vast(c, need) } })); return ok; }],
   ['GET', /^\/users$/, async () => (await wacht(F.getDocs(F.query(F.collection(db, 'users'), F.where('org', '==', L.org))))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, 'nl'))],
   ['POST', /^\/users$/, async (_, b) => {
@@ -213,7 +289,17 @@ const table = [
     await F.reauthenticateWithCredential(auth.currentUser, F.EmailAuthProvider.credential(auth.currentUser.email, b.current)).catch(e => { throw ['auth/invalid-credential', 'auth/wrong-password'].includes(e.code) ? new Error('Je huidige wachtwoord klopt niet') : e; });
     await F.updatePassword(auth.currentUser, nieuw); return ok;
   }],
-  ['POST', /^\/logout$/, async () => { sluit(); await winkel('readwrite', k => k.clear()); await F.signOut(auth); return ok; }],
+  ['GET', /^\/push$/, async () => { const s = await abonnement(); if (!s) return { aan: false }; const d = await wacht(F.getDoc(docIn('push', await pushId(s)))).catch(() => null); return { aan: !!d?.exists(), wat: d?.data()?.wat }; }],
+  ['POST', /^\/push$/, async (_, b) => {
+    need(L.push, 'Pushberichten staan nog niet aan op de server'); need(await Notification.requestPermission() === 'granted', 'Je hebt meldingen geweigerd. Zet ze aan bij de instellingen van je telefoon of browser.');
+    const reg = await navigator.serviceWorker.ready, sleutel = Uint8Array.from(atob(L.push.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+    const s = await reg.pushManager.getSubscription() ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: sleutel });
+    await wacht(F.setDoc(docIn('push', await pushId(s)), { uid: L.uid, endpoint: s.endpoint, p256dh: b64(s.getKey('p256dh')), auth: b64(s.getKey('auth')), wat: b.wat === 'alles' ? 'alles' : 'dringend', ts: F.serverTimestamp() })); return ok;
+  }],
+  ['DELETE', /^\/push$/, async () => { await pushAf(); return ok; }],
+  ['POST', /^\/logout$/, async () => {
+    if (wachtrij.some(w => w.uid === L?.uid)) { await verstuurRij(); need(!wachtrij.some(w => w.uid === L?.uid), 'Er ligt nog werk klaar dat niet verstuurd is. Zorg voor internet en probeer het opnieuw.'); }
+    if (L) await pushAf(); sluit(); await winkel('readwrite', k => k.clear()); await F.signOut(auth); return ok; }],
 ];
 const zonder = { // werkt ook als je niet bent ingelogd
   'GET /public': () => ({ signup: true, reset: true }),
@@ -230,25 +316,44 @@ const zonder = { // werkt ook als je niet bent ingelogd
     await open(); return ok;
   },
 };
+/** De pagina achter de QR-code op een bak. Een bewoner heeft geen account. */
+const bordRoute = {
+  GET: async code => {
+    const b = await wacht(F.getDoc(F.doc(db, 'borden', code))); need(b.exists(), 'Deze code is niet meer in gebruik');
+    const s = (await wacht(F.getDoc(F.doc(db, 'stijl', b.data().org)))).data(); return { naam: b.data().naam, org: s?.naam ?? '', kleur: s?.kleur ?? KLEUR, logo: s?.logo ?? '' };
+  },
+  POST: async (code, body) => {
+    const v = bewonerMelding(body), ref = F.doc(db, 'borden', code), b = (await wacht(F.getDoc(ref))).data(), id = String(nieuwId()), batch = F.writeBatch(db); need(b, 'Deze code is niet meer in gebruik');
+    batch.set(F.doc(db, 'bewoners', id), { ...v, org: b.org, bord: code, device: b.device, ts: F.serverTimestamp(), status: 'open' }); batch.update(ref, { gezien: F.serverTimestamp(), laatste: id });
+    try { await wacht(batch.commit()); } catch (e) { throw e.code === 'permission-denied' ? new Error('Er is net al iets gemeld over deze bak. Probeer het over een minuut opnieuw.') : e; } return ok;
+  },
+};
 /** Zonder internet laat de app de laatst bewaarde stand zien. Uitloggen wist die. */
 async function stand() {
   const terug = async () => { await ingelogd; const b = auth.currentUser && await winkel('readonly', k => k.get('stand')); return b?.uid === auth.currentUser?.uid ? b.s : null; };
   if (!navigator.onLine && !L?.alles) { const s = await terug(); if (s) return s; }
   try { await open(); } catch (e) { const s = (e.weg || /unavailable|network-request-failed/.test(e.code)) && await terug(); if (s) return s; throw e; }
+  await rijGelezen; if (navigator.onLine && wachtrij.some(w => w.uid === L.uid)) verstuurRij();
   const s = table[0][2](); winkel('readwrite', k => k.put({ uid: L.uid, s: { ...s, bewaard: s.now } }, 'stand')); return s;
+}
+async function route(method, path, body) {
+  const [pad, vraag] = path.split('?'), q = new URLSearchParams(vraag);
+  for (const [m, re, fn] of table) { const x = m === method && re.exec(pad); if (x) return await fn(x[1], body, q); }
+  const e = await extraRoute(kistje(), method, pad, body, q); if (e) return e.uit;
+  throw new Error('Dit kan niet in deze versie');
 }
 window.borCloud = {
   project: FIREBASE.projectId, live: f => { ping = f; },
   api: async (method, path, body) => {
     try {
-      const [pad, vraag] = path.split('?'), los = zonder[`${method} ${pad}`];
+      const [pad] = path.split('?'), bord = /^\/bord\/(\w+)$/.exec(pad), los = zonder[`${method} ${pad}`];
       if (los) return await los(body);
+      if (bord) { need(leesBord(bord[1]), 'Deze code klopt niet'); return await bordRoute[method](bord[1], body); }
       if (pad === '/state') return await stand();
+      if (method === 'POST' && !navigator.onLine && WACHTBAAR.test(pad)) return await achteraan(pad, body);
       need(method === 'GET' || navigator.onLine, 'Dit kan niet zonder internet');
-      await open();
-      for (const [m, re, fn] of table) { const x = m === method && re.exec(pad); if (x) return await fn(x[1], body, new URLSearchParams(vraag)); }
+      await open(); return await route(method, path, body);
     } catch (e) { throw leesbaar(e); }
-    throw new Error('Dit kan niet in deze versie');
   },
 };
 await import('./app.js');

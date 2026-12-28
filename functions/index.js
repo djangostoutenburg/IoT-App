@@ -1,0 +1,57 @@
+// Pushberichten. Draait alleen met het Blaze-abonnement; zonder dit werkt de rest van de app gewoon.
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { setGlobalOptions } from 'firebase-functions/v2';
+import * as webpush from 'web-push';
+import { berichtBewoner, berichtRit, berichtStil, bijMeting, goedAdres, regels, stil, voor } from './push.js';
+
+initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
+const db = getFirestore(), geheim = db.doc('geheim/push');
+
+async function sleutels() {
+  const s = await geheim.get(); if (s.exists) return s.data();
+  const k = webpush.generateVAPIDKeys();
+  await db.runTransaction(async t => { if ((await t.get(geheim)).exists) return; t.set(geheim, k); t.set(db.doc('openbaar/push'), { sleutel: k.publicKey }); });
+  return (await geheim.get()).data();
+}
+async function stuur(org, bericht, filter = () => true) {
+  const l = (await db.collection(`orgs/${org}/push`).get()).docs.filter(d => voor(bericht, d.data()) && filter(d.data())); if (!l.length) return;
+  const k = await sleutels(), vapid = { subject: `https://${process.env.GCLOUD_PROJECT}.web.app`, publicKey: k.publicKey, privateKey: k.privateKey };
+  const { ernst, ...inhoud } = bericht;
+  await Promise.all(l.map(async d => {
+    const s = d.data(), u = await db.doc('users/' + s.uid).get();
+    if (u.data()?.org !== org || !goedAdres(s.endpoint)) return d.ref.delete(); // collega verwijderd
+    if (process.env.FUNCTIONS_EMULATOR) return console.log('PUSH', JSON.stringify(inhoud));
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(inhoud), { vapidDetails: vapid, TTL: 6 * 3600, urgency: 'high' }); }
+    catch (e) { if ([404, 410].includes(e.statusCode)) await d.ref.delete(); else console.warn('Push mislukt', e.statusCode ?? e.message); }
+  }));
+}
+/** Leest de plek en de regels bij een sensor. Een sensor die is vervangen, telt niet meer. */
+async function plek(code, s) {
+  const [d, o] = await Promise.all([db.doc(`orgs/${s.org}/devices/${s.device}`).get(), db.doc('orgs/' + s.org).get()]);
+  return d.exists && d.data().codes?.at(-1)?.code === code ? { device: { ...d.data(), id: s.device }, rules: regels(o.data()?.rules) } : null;
+}
+export const meting = onDocumentUpdated('sensoren/{code}', async e => {
+  const na = e.data.after.data(), voorheen = e.data.before.data(); if (!na.actief || na.laatste === voorheen.laatste) return;
+  const p = await plek(e.params.code, na); if (!p) return;
+  const ref = db.doc('pushstand/' + e.params.code);
+  const bericht = await db.runTransaction(async t => {
+    const oud = (await t.get(ref)).data(); if (oud?.laatste === na.laatste) return null; // Firebase kan hetzelfde bericht twee keer aanbieden
+    const r = bijMeting(p.device, na, oud?.stand ?? {}, p.rules); t.set(ref, { laatste: na.laatste, stand: r.stand }); return r.bericht;
+  });
+  if (bericht) await stuur(na.org, bericht);
+});
+export const ronde = onDocumentCreated('orgs/{org}/ritten/{id}', async e => { const r = e.data.data(), van = (await db.collection('users').where('org', '==', e.params.org).where('name', '==', r.by).get()).docs.map(d => d.id); if (!van.includes(r.voor)) await stuur(e.params.org, berichtRit(r), s => s.uid === r.voor); });
+export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name)); });
+/** Elk kwartier: sleutels klaarzetten. Elk uur: sensoren zoeken die stil zijn gevallen. */
+export const klok = onSchedule('every 15 minutes', async () => {
+  await sleutels(); if (new Date().getMinutes() >= 15) return;
+  const nu = Date.now(), l = await db.collection('sensoren').where('actief', '==', true).where('gezien', '<', Timestamp.fromMillis(nu - 3600e3)).get();
+  for (const s of l.docs) {
+    const d = s.data(), ref = db.doc('pushstand/' + s.id), oud = (await ref.get()).data(); if (oud?.stand?.offline) continue;
+    const p = await plek(s.id, d); if (!p || !stil(p.device, d.gezien.toMillis(), nu)) continue;
+    await ref.set({ laatste: d.laatste ?? '', stand: { ...oud?.stand, offline: 'warn' } }); await stuur(d.org, berichtStil(p.device));
+  }
+});

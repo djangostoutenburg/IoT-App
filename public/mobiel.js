@@ -37,7 +37,7 @@ const bak = (v, status, cls = '') => {
 const beeld = d => d.type === 'bin' ? bak(d.value, d.status) : html`<span class="rond ${d.status}">${icon(d.type, 22)}</span>`;
 const ORDE = { crit: 0, warn: 1, offline: 2, ok: 3, new: 4 };
 const DIEP = { overzicht: 0, kaart: 0, meldingen: 0, meer: 0, apparaat: 2, navigeer: 3 };
-const TERUG = { rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Meetwaarden', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
+const TERUG = { planning: 'Planning', problemen: 'Problemen', sensoren: 'Sensorbeheer', rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Meetwaarden', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
 const TITEL = { overzicht: 'Bakken', meldingen: 'Meldingen', meer: 'Meer' };
 
 /** x geeft toegang tot de toestand en functies van app.js. */
@@ -103,7 +103,7 @@ export function telefoon(x) {
       const all = x.S.devices; if (!all.length) return x.go();
       const tel = s => all.filter(d => d.status === s).length;
       if (kies && !tel(kies)) kies = '';
-      renew($('#mhero'), hero());
+      renew($('#mhero'), html`${x.ritten(true)}${hero()}`);
       const soort = Object.keys(ORDE).filter(tel);
       renew($('#mchips'), soort.length > 1 && html`<button data-act="mkies" data-v="" aria-pressed="${!kies}">Alle ${all.length}</button>${soort.map(s => html`<button data-act="mkies" data-v="${s}" aria-pressed="${kies === s}">${STATUS[s]} ${tel(s)}</button>`)}`);
       const l = all.filter(d => (!kies || d.status === kies) && d.name.toLowerCase().includes(zoek.toLowerCase())).sort((a, b) => ORDE[a.status] - ORDE[b.status] || (b.value ?? -1) - (a.value ?? -1));
@@ -119,8 +119,8 @@ export function telefoon(x) {
     const { S, P } = x, los = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iPhone|iPad/.test(navigator.userAgent);
     const link = (href, ic, naam, uitleg) => html`<li><a href="#${href}"><i>${icon(ic, 22)}</i><span><b>${naam}</b>${uitleg && html`<small>${uitleg}</small>`}</span>${icon('next', 20)}</a></li>`;
     put(el, html`<section class="wie"><span class="avatar">${S.me.name[0].toUpperCase()}</span><div><b>${S.me.name}</b><small>${S.org.name}</small></div></section>
-      <h2 class="kopje">Werk</h2><ul class="menu">${link('rondes', 'route', 'Rondes', 'De kortste weg langs volle bakken')}${link('apparaten', 'list', 'Meetwaarden', 'Alle sensoren in een tabel')}${link('analyse', 'chart', 'Analyse', 'Welke bakken vaker of minder vaak legen')}${link('regels', 'bell', 'Slimme regels', 'Wanneer je een melding krijgt')}</ul>
-      <h2 class="kopje">Beheer</h2><ul class="menu">${link('projecten', 'layers', 'Projecten en gemeentes', P.none ? 'Nog geen project' : `Nu: ${P.name} (${KINDS[P.kind].toLowerCase()})`)}${link('instellingen', 'gear', 'Instellingen', 'Organisatie, wachtwoord en team')}</ul>
+      <h2 class="kopje">Werk</h2><ul class="menu">${!x.PRE && html`<li><a href="#meer" data-act="scan"><i>${icon('qr', 22)}</i><span><b>Scan een bak</b><small>Met de QR-sticker</small></span>${icon('next', 20)}</a></li>`}${link('rondes', 'route', 'Rondes', 'De kortste weg langs volle bakken')}${link('planning', 'calendar', 'Planning', 'Wanneer elke bak vol raakt')}${link('problemen', 'let', 'Problemen', x.problemen() ? `${x.problemen()} open` : 'Kapot, graffiti of afval ernaast')}${link('apparaten', 'list', 'Meetwaarden', 'Alle sensoren in een tabel')}${link('analyse', 'chart', 'Analyse', 'Welke bakken vaker of minder vaak legen')}${link('regels', 'bell', 'Slimme regels', 'Wanneer je een melding krijgt')}</ul>
+      <h2 class="kopje">Beheer</h2><ul class="menu">${link('sensoren', 'accu', 'Sensorbeheer', 'Batterij, bereik en instellingen')}${link('projecten', 'layers', 'Projecten en gemeentes', P.none ? 'Nog geen project' : `Nu: ${P.name} (${KINDS[P.kind].toLowerCase()})`)}${link('instellingen', 'gear', 'Instellingen', 'Meldingen, huisstijl, wachtwoord en team')}</ul>
       ${!los && !x.PRE && html`<details class="install"><summary><i>${icon('phone', 22)}</i><span><b>Zet BOR-IoT op je beginscherm</b><small>Dan opent hij als een gewone app</small></span></summary><ol class="steps">${ios
         ? html`<li>Open deze pagina in Safari en tik op het deelknopje (vierkant met pijl omhoog).</li><li>Kies <q>Zet op beginscherm</q>.</li><li>Tik op <q>Voeg toe</q>.</li>`
         : html`<li>Tik in Chrome rechtsboven op de drie puntjes.</li><li>Kies <q>Toevoegen aan startscherm</q> of <q>App installeren</q>.</li>`}</ol></details>`}
@@ -133,7 +133,7 @@ export function telefoon(x) {
   function apparaat(el, id, tabs) {
     const D = x.D, t = TYPES[x.byId(id).type], m = t.primary, pub = x.byId(id).config.public, op = x.can('medewerker') && !pub, keep = {}, view = {};
     put(el, html`${tabs}<section class="stand2" id="mstand"></section>
-      <div class="doen">${op && (t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon('nav')}Route</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && x.byId(id).demo && html`<button class="btn quiet demoknop" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}
+      <div class="doen">${op && (t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon('nav')}Route</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && html`<button class="btn quiet demoknop" data-act="pnieuw" data-id="${id}">${icon('let')}Probleem melden</button>`}${op && x.byId(id).demo && html`<button class="btn quiet demoknop" data-act="demo2" data-id="${id}">Demosensor bedienen</button>`}
       <div id="malarm"></div>
       <section class="vlak"><header><h2>Verloop</h2><div class="seg small">${delen.map(([k, l]) => html`<button data-act="mduur" data-v="${k}" aria-pressed="${k === D.range}">${l}</button>`)}</div></header><div class="plot" id="mplot"></div></section>
       <section class="vlak"><dl id="mlijst2"></dl></section>`);
@@ -162,7 +162,7 @@ export function telefoon(x) {
     mkies: e => { kies = e.dataset.v; x.view.update(); },
     mduur: e => { x.D.range = e.dataset.v; e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e)); x.view.duur(); },
     ronde: e => {
-      const boom = e?.dataset.v === 'tree'; x.R.type = boom ? 'tree' : 'bin';
+      const boom = e?.dataset.v === 'tree'; x.R.keuze = null; x.R.type = boom ? 'tree' : 'bin';
       if (boom) { const g = rulesFor(x.S.rules, 'tree', {}, 'soil').map(r => r.value); if (g.length) x.R.tree = Math.max(10, Math.min(50, Math.ceil(Math.max(...g) / 5) * 5)); location.hash = 'rondes'; return; }
       const g = rulesFor(x.S.rules, 'bin', {}, 'fill').map(r => r.value); if (g.length) x.R.bin = Math.max(10, Math.min(95, Math.floor(Math.min(...g) / 5) * 5)); location.hash = 'rondes'; },
   };
