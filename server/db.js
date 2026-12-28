@@ -53,7 +53,7 @@ add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
 add('orgs', 'sensor', 'TEXT');
 add('orgs', 'stijl', 'TEXT');
 add('devices', 'gezet', 'INTEGER');
-add('visits', 'vol', 'INTEGER');
+add('visits', 'vol', 'INTEGER'); add('visits', 'kijk', 'INTEGER');
 add('devices', 'source', 'TEXT');
 add('devices', 'project', 'INTEGER REFERENCES projects ON DELETE CASCADE');
 // Organisaties van voor de projecten krijgen er één, met hun naam, startpunt en apparaten.

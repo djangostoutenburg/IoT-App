@@ -269,6 +269,9 @@ test('bak zonder sensor: legen met hoe vol, schatting, bewoner meldt vol en rapp
   let S = await kijk(); assert.equal(S.devices[0].last.fill, 100); assert.equal(S.alerts[0].severity, 'crit'); assert.equal((await c('POST', `/api/alerts/${S.alerts[0].id}/ack`)).status, 200); assert.equal((await kijk()).alerts[0].ack_by, 'Sam');
   await new Promise(r => setTimeout(r, 5)); await c('POST', `/api/devices/${d.id}/visit`, { vol: 100 }); S = await kijk(); assert.equal(S.alerts.length, 0); assert.equal(S.problemen.length, 0, 'de leging lost de melding op');
   const [r] = (await c('GET', `/api/report?project=${p}&range=30d`)).data; assert.equal(r.legingen.length, 1, 'opnieuw tikken binnen een uur verbetert'); assert.equal(r.legingen[0].van, 100); assert.equal(r.vol, 1);
+  await new Promise(r => setTimeout(r, 5)); assert.equal((await c('POST', `/api/devices/${d.id}/visit`, { kijk: true })).status, 400); await c('POST', `/api/devices/${d.id}/visit`, { vol: 50, kijk: true }); S = await kijk();
+  assert.equal(Math.round(S.devices[0].last.fill), 50, 'ingevulde stand blijft staan'); assert.equal(S.visits.filter(v => v.device === d.id).length, 2, 'telt niet als leging');
+  run('UPDATE devices SET last_seen = ? WHERE id = ?', Date.now() - 6e4, d.id); assert.equal(Math.round((await kijk()).devices[0].last.fill), 50, 'gaat voor een oudere meting');
   await c('DELETE', '/api/devices/' + d.id); assert.equal((await client()('GET', '/api/bord/' + d.bord)).status, 404, 'sticker van een verwijderde bak');
 });
 

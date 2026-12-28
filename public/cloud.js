@@ -94,10 +94,10 @@ function voorspeld(d, p, rules) {
   if (o?.k === k) return o.v; const v = verwacht(d, p, rules); eerder.set(d.id, { k, v }); return v;
 }
 /** Een bak rekent met zijn legingen. Hangt er nog een sensor in die meet, dan telt die. */
-const gezien = d => L.sensoren.get(d.codes?.at(-1)?.code)?.gezien ?? 0, meet = d => gezien(d) > Date.now() - VERS;
+const gezien = d => L.sensoren.get(d.codes?.at(-1)?.code)?.gezien ?? 0, meet = d => gezien(d) > Math.max(Date.now() - VERS, d.type === 'bin' ? bezoeken().filter(v => v.device === d.id).at(-1)?.ts ?? 0 : 0); // wat iemand daarna aantikt, gaat voor
 const schat = new Map();
 function geschat(d, rules) {
-  const legingen = bezoeken().filter(v => v.device === d.id), gemeld = volGemeld({ open: s => L[s] }, d.id), k = JSON.stringify([Math.floor(Date.now() / 6e4), d.config.vol_dagen, legingen.map(v => [v.ts, v.vol]), gemeld, rules.filter(r => r.type === 'bin').map(r => [r.value, r.enabled])]), o = schat.get(d.id);
+  const legingen = bezoeken().filter(v => v.device === d.id), gemeld = volGemeld({ open: s => L[s] }, d.id), k = JSON.stringify([Math.floor(Date.now() / 6e4), d.config.vol_dagen, legingen.map(v => [v.ts, v.vol, v.kijk]), gemeld, rules.filter(r => r.type === 'bin').map(r => [r.value, r.enabled])]), o = schat.get(d.id);
   if (o?.k === k) return o.v; const v = bekijkBak(d, { legingen, gemeld, rules }); schat.set(d.id, { k, v }); return v;
 }
 const reeks = d => d.type === 'bin' && !meet(d) ? geschat(d, regels()).punten : punten(d);
@@ -106,7 +106,7 @@ function bekijk(d, rules) {
   if (d.type === 'bin' && !meet(d)) { const g = geschat(d, rules); return { d: { ...vast, ...g.d }, alerts: g.alerts.map(a => opgepakt(a, acks())) }; }
   if (!meet(d)) return { d: { ...vast, last: {}, last_seen: null, eta: null }, alerts: [] };
   const p = punten(d), last = {}; for (const x of p) Object.assign(last, x.values);
-  return { d: { ...vast, last, last_seen: gezien(d), geleegd: bezoeken().filter(v => v.device === d.id).at(-1)?.ts ?? null, eta: voorspeld(d, p, rules) }, alerts: meldingen(d, p, rules, null).map(a => opgepakt(a, acks())) };
+  return { d: { ...vast, last, last_seen: gezien(d), geleegd: bezoeken().filter(v => v.device === d.id && !v.kijk).at(-1)?.ts ?? null, eta: voorspeld(d, p, rules) }, alerts: meldingen(d, p, rules, null).map(a => opgepakt(a, acks())) };
 }
 const alles = () => { const r = regels(); return [...L.devices].sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => bekijk(d, r)); };
 
@@ -126,8 +126,8 @@ const plekVan = (soort, id) => ['bewoners', 'borden'].includes(soort) ? F.doc(db
 const bron = soort => soort === 'bewoners' ? [F.collection(db, 'bewoners'), F.where('org', '==', L.org)] : [col(soort)];
 const uit = s => s.docs.map(d => { const v = d.data(); return { ...v, id: Number(d.id) || d.id, ts: ms(v.ts), klaar_ts: ms(v.klaar_ts) }; });
 const vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? F.serverTimestamp() : v])), NU = Symbol('nu');
-const bezoek = a => ({ device: a.visit, by: a.by, ts: a.op ?? a.ts, vol: a.vol ?? null });
-const bezoeken = () => [...L.acties.filter(a => a.visit).map(bezoek), ...wachtrij.filter(w => w.uid === L.uid && w.pad.endsWith('/visit')).map(w => ({ device: Number(w.pad.split('/')[2]), by: L.me.name, ts: w.op, vol: w.body.vol ?? null }))].sort((a, b) => a.ts - b.ts);
+const bezoek = a => ({ device: a.visit, by: a.by, ts: a.op ?? a.ts, vol: a.vol ?? null, ...(a.kijk && { kijk: true }) });
+const bezoeken = () => [...L.acties.filter(a => a.visit).map(bezoek), ...wachtrij.filter(w => w.uid === L.uid && w.pad.endsWith('/visit')).map(w => ({ device: Number(w.pad.split('/')[2]), by: L.me.name, ts: w.op, vol: w.body.vol ?? null, ...(w.body.kijk && { kijk: true }) }))].sort((a, b) => a.ts - b.ts);
 const kistje = () => ({
   NU, me: L.me, id: nieuwId, devices: () => L.devices, projects: () => L.projects, 
   open: soort => L[soort], klaar: async soort => uit(await wacht(F.getDocs(F.query(...bron(soort), F.orderBy('klaar_ts', 'desc'), F.limit(50))))),
@@ -226,7 +226,7 @@ const table = [
     const batch = F.writeBatch(db); codes.forEach(c => batch.delete(F.doc(db, 'sensoren', c))); batch.delete(docIn('devices', id)); L.borden.filter(x => x.device === Number(id)).forEach(x => batch.delete(F.doc(db, 'borden', x.id))); await wacht(batch.commit());
     codes.forEach(c => { L.reeks.delete(c); winkel('readwrite', k => k.delete(c)); }); return ok;
   }],
-  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('medewerker'); const vol = b?.vol ?? null; need(vol === null || isVol(vol), 'Kies hoe vol de bak was'); await zetActie(b, { visit: Number(id), ...(vol !== null && { vol }) }); await geleegd(kistje(), Number(id), b?.op); return ok; }],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('medewerker'); const vol = b?.vol ?? null, kijk = b?.kijk === true; need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); await zetActie(b, { visit: Number(id), ...(vol !== null && { vol }), ...(kijk && { kijk }) }); if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
   ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('medewerker'); return zetActie(b, { alert: id }); }],
   ['POST', /^\/projects$/, async (_, b) => {
     mag('beheerder'); const max = PLANS[L.info.plan].projects; need(L.projects.length < max, `Je abonnement gaat tot ${max} projecten`);

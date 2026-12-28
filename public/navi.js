@@ -75,7 +75,7 @@ export function navigatie(x) {
       if (n.draait) draaiUit(); n.beurt++; n.fase = 'af'; [wit, weg, voet].forEach(y => y.setLatLngs([])); later.clearLayers(); n.vooruit = (n.vooruit ?? 0) + 1; n.tip = ookVol()[0]; klaar(); window.speechSynthesis?.cancel(); if (!rit.length && !n.tip) return sluit(); if (rit.length) spreek('De ronde is klaar'); pins(); toon();
     }
     async function leeg(i) {
-      const d = x.byId(i), vol = d.type === 'bin' ? await x.vraag(i) : null; if (vol === undefined || n.dood || klaarMet(d)) return; af.set(i, 'leeg');
+      const d = x.byId(i), r = d.type === 'bin' ? await x.vraag(i) : {}, vol = r?.vol; if (!r || n.dood || klaarMet(d)) return; af.set(i, 'leeg');
       x.visit({ dataset: { id: i }, vol }).then(pins, err => { af.delete(i); if (!n.dood) { pins(); toon(); } toast(`${d.name} is niet opgeslagen. Tik de bak aan en probeer het nog eens. ${err.message}`); });
       n.bak = null; pins(); if (i === id && n.fase !== 'af') verder(); else { vooruit(); toon(); }
     }

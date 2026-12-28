@@ -39,6 +39,15 @@ test('schatting: eerst leren, dan voorspellen, en een melding telt meteen', () =
   assert.equal(kijk([], { gemeld: [nu] }).d.last.fill, 100); assert.ok(Math.abs(kijk([{ ts: nu - 2 * DAG, vol: null }], {}, { vol_dagen: 4 }).d.last.fill - 50) < .1);
   assert.equal(kijk([9, 6, 3].map(d => ({ ts: nu - d * DAG, vol: 0 }))).d.eta, null, 'blijft leeg');
 });
+test('stand invullen zonder legen: blijft staan, loopt verder vol en leert mee', () => {
+  const nu = Date.UTC(2026, 9, 14, 12), kijk = (l, config = {}, t = nu, o = {}) => bekijkBak({ ...bin, config }, { legingen: l, rules, ...o }, t).d, half = { ts: nu, vol: 50, kijk: true };
+  let r = kijk([half]); assert.deepEqual([r.last.fill, r.ingevuld, r.geleegd], [50, nu, null], 'meteen zichtbaar'); assert.equal(kijk([half], {}, nu + 2 * DAG).last.fill, undefined, 'na een dag zegt het niets meer');
+  assert.equal(kijk([{ ...half, vol: 100 }], {}, nu + 3 * DAG).last.fill, 100, 'vol blijft vol'); assert.equal(kijk([{ ts: nu, vol: 75 }]).last.fill, 0, 'net geleegd is leeg');
+  assert.equal(Math.round(kijk([half], { vol_dagen: 4 }, nu + DAG).last.fill), 75); assert.equal(kijk([{ ts: nu - DAG, vol: 50 }, half], { vol_dagen: 9 }).last.fill, 50);
+  assert.equal(kijk([{ ts: nu - 6e4, vol: 75 }, half]).nodig, 2, 'een minuut na het legen leert de app er niets van');
+  const snel = leer([{ ts: nu - 2 * DAG, vol: 75 }, half], 8, nu).tempo[2] * 24; assert.ok(snel > 13.5 && snel < 25, snel + ': ' + 'twee dagen tot half telt mee');
+  const g = kijk([half], {}, nu, { gemeld: [nu - UUR] }); assert.deepEqual([g.gemeld, g.last.fill], [null, 50], 'gaat voor een eerdere melding'); assert.equal(legingRapport([half, { ts: nu + 1, vol: 100 }], 0, nu + 2).legingen.length, 1);
+});
 test('rapport: vaker, minder vaak of goed', () => {
   const l = vol => [12, 9, 6, 3].map((d, i) => ({ ts: 1e12 - d * DAG, vol: vol[i] })), a = v => legingRapport(l(v), 0, 1e12).advies; assert.deepEqual([a([100, 100, 75, 75]), a([25, 50, 25, 25]), a([75, 75, 50, 75]), a([75, null, null, 75])], ['vaker', 'minder', 'goed', 'wacht']);
 });

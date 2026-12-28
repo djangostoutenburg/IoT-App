@@ -24,17 +24,21 @@ export function werk(x) {
   dlg.addEventListener('close', () => { N?.map?.remove(); N = null; stopCamera(); los(); });
 
   /* ---------- geleegd ---------- */
-  /** Vraagt hoe vol de bak was. Geeft 0 tot 100, null voor 'weet ik niet' of undefined als iemand het venster sluit. */
-  function vraag(id, gescand) {
+  const VRAAG = { leeg: ['Hoe vol was de bak toen je hem leegde?', 'Daarna staat de bak weer op leeg. Een schatting is genoeg.'], kijk: ['Hoe vol is de bak nu?', 'De app zet de bak op deze stand en rekent vanaf hier verder.'] };
+  let wijze = 'leeg';
+  const zetWijze = w => { wijze = w; dlg.querySelectorAll('[data-act=volwijze]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === w)); $('#vvraag').textContent = VRAAG[w][0]; $('#vuitleg').textContent = VRAAG[w][1]; $('#vweet').hidden = w === 'kijk'; };
+  /** Vraagt hoe vol de bak is of was. Geeft { vol, kijk }: vol is 0 tot 100 of null voor 'weet ik niet', kijk betekent niet geleegd. Undefined als iemand het venster sluit. */
+  function vraag(id, { gescand, kijk, rijdt } = {}) {
     const d = x.byId(id);
-    open(html`${kop(d.name)}<div class="hoevol">${gescand && html`<p class="note">${herkomst(d)}</p>`}<h3>Hoe vol was de bak toen je hem leegde?</h3>
+    open(html`${kop(d.name)}<div class="hoevol">${gescand && html`<p class="note">${herkomst(d)}</p>`}
+      ${!rijdt && html`<div class="seg"><button data-act="volwijze" data-v="leeg">Geleegd</button><button data-act="volwijze" data-v="kijk">Niet geleegd</button></div>`}<h3 id="vvraag"></h3>
       <div class="volkeus">${Object.entries(VOL).map(([k, l]) => html`<button data-act="vol" data-v="${k}">${tekenBak(+k, k === '100' ? 'crit' : k === '75' ? 'warn' : 'ok')}<b>${l}</b></button>`)}</div>
-      <p class="note">Een schatting is genoeg. Hiervan leert de app wanneer de bak weer vol is.</p>
-      <div class="acts"><button class="btn quiet" data-act="vol" data-v="">Geleegd, weet ik niet meer</button>${gescand && html`<button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let', 19)}Probleem melden</button><button class="btn quiet" data-act="bekijk" data-id="${id}">Bak bekijken</button>`}</div></div>`);
-    return new Promise(klaar => { antwoord = klaar; });
+      <p class="note" id="vuitleg"></p>
+      <div class="acts"><button class="btn quiet" id="vweet" data-act="vol" data-v="">Geleegd, weet ik niet meer</button>${gescand && html`<button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let', 19)}Probleem melden</button><button class="btn quiet" data-act="bekijk" data-id="${id}">Bak bekijken</button>`}</div></div>`);
+    zetWijze(kijk ? 'kijk' : 'leeg'); return new Promise(klaar => { antwoord = klaar; });
   }
   /** Na het scannen meteen de vraag; wie alleen wil kijken, kiest Bak bekijken. */
-  async function gescand(id) { if (!x.can('medewerker')) { dlg.close(); location.hash = 'apparaat-' + id; return; } const vol = await vraag(id, true); if (vol !== undefined) await x.visit({ dataset: { id }, vol }); }
+  async function gescand(id) { if (!x.can('medewerker')) { dlg.close(); location.hash = 'apparaat-' + id; return; } const r = await vraag(id, { gescand: true }); if (r) await x.visit({ dataset: { id }, ...r }); }
 
   /* ---------- problemen ---------- */
   const naamVan = p => x.byId(p.device)?.name ?? 'Plek op de kaart';
@@ -145,7 +149,8 @@ export function werk(x) {
     problemen, planning, ritten, opKaart, naarBak, vraag, gescand, aantal: () => hier(x.S.problemen).length,
     act: {
       pnieuw: e => meld(e?.dataset.id), scan,
-      vol: e => { const v = e.dataset.v === '' ? null : +e.dataset.v, k = antwoord; antwoord = null; dlg.close(); k?.(v); },
+      vol: e => { const v = e.dataset.v === '' ? null : +e.dataset.v, k = antwoord; antwoord = null; dlg.close(); k?.({ vol: v, kijk: wijze === 'kijk' }); },
+      volwijze: e => zetWijze(e.dataset.v),
       pfoto: async e => { const { data } = await x.api('GET', `/problemen/${e.dataset.id}/foto`); if (!/^data:image\/jpeg;base64,/.test(data)) throw new Error('Deze foto kan niet getoond worden'); open(html`${kop('Foto')}<img class="groot" src="${data}" alt="Foto bij het probleem">`); },
       pkaart: e => { const p = vind(e.dataset.id); if (!p) return; if (p.device) return x.opKaart(p.device); location.hash = 'kaart'; setTimeout(() => x.map?.setView([p.lat, p.lng], 18), 80); },
       pklaar: async e => { const p = vind(e.dataset.id); await x.api('POST', `/problemen/${e.dataset.id}/klaar`, { bewoner: !!p?.bewoner }); x.S.problemen = x.S.problemen.filter(y => y !== p); toast('Opgelost'); x.view?.update?.(); x.refresh(); },

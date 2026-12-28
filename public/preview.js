@@ -23,7 +23,7 @@ const table = [
   ['POST', /^\/alerts\/([\w-]+)\/ack$/, id => { (zaken.acks ??= []).push({ alert: id, by: S.me.name, ts: Date.now() }); return ok; }], ['GET', /^\/users$/, () => [S.me]],
   ['GET', /^\/devices\/(\d+)\/series\?(.*)/, (id, q) => { const [span, stap] = duur(q); return vakken(bekijk(dev(id)).punten, 'fill', Date.now() - span, stap); }],
   ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(dev(id)).alerts.slice(0, 20), commands: [], visits: structuredClone(visits[id] ?? []) })],
-  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null; if (vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol }); await geleegd(kast, +id); return ok; }],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }) }); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
   ['PATCH', /^\/devices\/(\d+)$/, (id, b) => { const d = dev(id); Object.assign(d, b, { config: { ...d.config, ...b.config } }); return ok; }],
   ['DELETE', /^\/devices\/(\d+)$/, id => { S.devices = S.devices.filter(d => d.id !== +id); delete visits[id]; zaken.borden = lijst('borden').filter(x => x.device !== +id); return ok; }],
   ['POST', /^\/projects$/, b => { const id = next++; S.projects.push({ id, ...b }); return { id }; }],

@@ -238,3 +238,4 @@ textarea{font:inherit;color:inherit;width:100%;padding:11px 13px;border:1px soli
 .bak.klein{width:26px;height:31px;display:inline-block;vertical-align:-6px;margin-right:8px}.tkaart .klein .buiten{fill:#fff}
 .verdeling li{display:grid;grid-template-columns:90px 1fr 40px;gap:14px;align-items:center;min-height:38px;border-top:1px solid var(--rule)}.verdeling li:first-child{border-top:0}.verdeling b{text-align:right}
 .bprivacy{margin-top:22px;border-top:1px solid var(--rule);padding-top:14px}.bprivacy summary{cursor:pointer;font-weight:600}.bprivacy p{font-size:15px;line-height:1.5}
+.hoevol .seg button{flex:1;justify-content:center}.hoevol [hidden]{display:none}

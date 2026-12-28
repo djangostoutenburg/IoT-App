@@ -187,7 +187,7 @@ function overzicht(el) {
     const l = list(), bad = l.filter(d => d.status !== 'ok' && d.status !== 'new').length;
     renew($('#lead'), l.every(d => d.status === 'new') ? 'De app leert nog hoe snel je bakken vullen' : `${bad ? `${bad} van ${l.length} ${bad === 1 ? 'vraagt' : 'vragen'} aandacht` : 'Alles in orde'}${S.org.demo ? ' (simulatie)' : ''}`);
     meters.forEach(([t, m], i) => { const { v, d, n, ts } = reading(t, m);
-      renew($('#b-m-' + i), html`${meter(t, m, d?.geschat ? Math.round(v / 5) * 5 : v, rulesFor(S.rules, t, d?.config, m), d?.geschat ? d.gemeld ? 'gemeld' : 'geschat' : ts)}<p class="under">${d ? html`<button class="link" data-act="open" data-id="${d.id}">${d.name}</button>` : n ? `gemiddelde van ${n} plekken` : t === 'bin' ? 'de app leert nog' : 'nog geen meting'}</p>`); });
+      renew($('#b-m-' + i), html`${meter(t, m, d?.geschat ? Math.round(v / 5) * 5 : v, rulesFor(S.rules, t, d?.config, m), d?.geschat ? d.gemeld ? 'gemeld' : d.per_dag == null && d.ingevuld ? 'ingevuld' : 'geschat' : ts)}<p class="under">${d ? html`<button class="link" data-act="open" data-id="${d.id}">${d.name}</button>` : n ? `gemiddelde van ${n} plekken` : t === 'bin' ? 'de app leert nog' : 'nog geen meting'}</p>`); });
     renew($('#alarms'), timeline(S.alerts.filter(a => l.some(d => d.id === a.device))));
     draw(l, !!filter); groot.vul(l);
     if ($('#b-chart .empty')) chart(); // de historie komt soms later binnen
@@ -306,13 +306,13 @@ function apparaat(el) {
   if (D.tab === 'dashboard') {
     arrange();
     map = makeMap($('#map'), S); draw = markers(map, x => x !== id && openDevice(x)); map.setView([d.lat, d.lng], 17);
-    put($('#b-now'), html`<div id="dnow"></div>${op && !pub ? html`<div class="acts">${t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.visit}</button>`}<button class="btn quiet" data-act="pnieuw" data-id="${id}">Probleem melden</button>${bin && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr', 18)}QR-sticker</button>`}<button class="btn quiet" data-act="aanpassen" data-id="${id}">Aanpassen</button></div>`
+    put($('#b-now'), html`<div id="dnow"></div>${op && !pub ? html`<div class="acts">${t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.visit}</button>`}${bin && html`<button class="btn quiet" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}<button class="btn quiet" data-act="pnieuw" data-id="${id}">Probleem melden</button>${bin && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr', 18)}QR-sticker</button>`}<button class="btn quiet" data-act="aanpassen" data-id="${id}">Aanpassen</button></div>`
       : pub && can('beheerder') && html`<p>Deze sensor is van ${pub.source}. Naam, plek en metingen komen daar vandaan.</p><div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder uit BOR-IoT</button></div>`}`);
   }
   async function log() {
     const x = await api('GET', '/devices/' + id).catch(() => null), el2 = $('#dlog');
     if (!x || !el2 || openId !== id) return;
-    const rows = [...x.visits.map(v => [v.ts, `${v.by}: ${t.visit?.toLowerCase() ?? 'bezocht'}${v.vol == null ? '' : ', was ' + VOL[v.vol].toLowerCase()}`]),
+    const rows = [...x.visits.map(v => [v.ts, v.kijk ? `${v.by}: vulgraad ingevuld, ${VOL[v.vol].toLowerCase()}` : `${v.by}: ${t.visit?.toLowerCase() ?? 'bezocht'}${v.vol == null ? '' : ', was ' + VOL[v.vol].toLowerCase()}`]),
       ...x.alerts.map(a => [a.opened, `${alertText(a)}${a.closed ? ', opgelost' : ''}`])].sort((a, b) => b[0] - a[0]).slice(0, 40);
     renew(el2, rows.length ? rows.map(([ts, s]) => html`<li><span>${s}</span><time>${when(ts)}</time></li>`) : html`<li class="empty">Nog niets gebeurd.</li>`);
   }
@@ -335,7 +335,7 @@ function apparaat(el) {
     $('#title').textContent = d.name;
     log();
     if (D.tab !== 'dashboard') return;
-    meters.forEach((m, i) => renew($('#b-m-' + i), meter(d.type, m, d.geschat && d.last[m] !== undefined ? Math.round(d.last[m] / 5) * 5 : d.last[m], rules(m), d.geschat ? d.value === undefined ? 'leert nog' : d.gemeld ? 'gemeld' : 'geschat' : d.last_seen)));
+    meters.forEach((m, i) => renew($('#b-m-' + i), meter(d.type, m, d.geschat && d.last[m] !== undefined ? Math.round(d.last[m] / 5) * 5 : d.last[m], rules(m), d.geschat ? d.value === undefined ? 'leert nog' : d.gemeld ? 'gemeld' : d.per_dag == null && d.ingevuld ? 'ingevuld' : 'geschat' : d.last_seen)));
     renew($('#dnow'), html`${badge(d.status, d.type)}${etaText(d) && d.status !== 'crit' && html`<p class="eta">${etaText(d)[0].toUpperCase() + etaText(d).slice(1)}</p>`}
       ${bin ? html`<p>${herkomst(d)}</p>` : html`<dl>${metrics.map(m => html`<div><dt>${METRICS[m].label}</dt><dd>${fmt(m, d.last[m])}</dd></div>`)}</dl>`}
       ${S.alerts.filter(a => a.device === id).map(a => html`<p class="alarmline">${badge(a.severity, d.type)}<span>${alertText(a)}${a.ack_by && ', opgepakt door ' + a.ack_by}</span>${!a.ack_by && op && html`<button class="btn small" data-act="ack" data-id="${a.id}">Oppakken</button>`}</p>`)}`);
@@ -426,11 +426,11 @@ const act = {
   here: () => navigator.geolocation?.getCurrentPosition(p => { const at = { lat: p.coords.latitude, lng: p.coords.longitude }; W?.set?.(at); W?.map?.setView(at, 17); }, () => toast('Je locatie is niet beschikbaar')),
   copy: async e => { try { await navigator.clipboard.writeText(e.dataset.v); toast('Gekopieerd'); } catch { toast('Kopiëren lukte niet, selecteer de tekst'); } },
   ack: async e => { const r = await api('POST', `/alerts/${e.dataset.id}/ack`); toast(r.later ? LATER : 'Melding opgepakt'); refresh(); },
-  // Bij een bak vraagt de app hoe vol hij was; e.vol is gevuld als dat al gevraagd is.
+  // Bij een bak vraagt de app hoe vol hij is; e.vol is gevuld als dat al gevraagd is. kijk: alleen de stand ingevuld, niet geleegd.
   visit: async e => {
-    const id = +e.dataset.id, d = byId(id); let vol = e.vol; if (vol === undefined && d?.type === 'bin') { vol = await straat.vraag(id); if (vol === undefined) return; }
-    const r = await api('POST', `/devices/${id}/visit`, vol == null ? {} : { vol }); doneNow.add(id); setTimeout(() => doneNow.delete(id), 3600e3);
-    toast(r.later ? LATER : vol == null ? 'Genoteerd' : `Genoteerd: ${d.name} was ${VOL[vol].toLowerCase()}`); if (!r.later || (CLOUD && !S.bewaard)) refresh(); else view?.update?.();
+    const id = +e.dataset.id, d = byId(id); let { vol, kijk } = e; if (vol === undefined && d?.type === 'bin') { const a = await straat.vraag(id, { kijk: !!e.dataset.kijk }); if (!a) return; ({ vol, kijk } = a); }
+    const r = await api('POST', `/devices/${id}/visit`, vol == null ? {} : kijk ? { vol, kijk } : { vol }); if (!kijk) { doneNow.add(id); setTimeout(() => doneNow.delete(id), 3600e3); }
+    toast(r.later ? LATER : vol == null ? 'Genoteerd' : `Genoteerd: ${d.name} ${kijk ? 'is' : 'was'} ${VOL[vol].toLowerCase()}`); if (!r.later || (CLOUD && !S.bewaard)) refresh(); else view?.update?.();
   },
   deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); $('#dialog').close(); toast('Verwijderd'); location.hash = 'kaart'; refresh(); },
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },
@@ -453,7 +453,7 @@ const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() 
 const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: v => tel.act.ronde({ dataset: { v } }), problemen: () => straat.aantal() });
 const straat = werk({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, R, api, can, byId, refresh, rijd: ids => navi.ronde(ids), stops: () => ronde.stops(), opKaart: id => home.act.opkaart({ dataset: { id } }), visit: e => act.visit(e) });
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
-const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id) });
+const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
 const ronde = rondrit({ get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, api, can, byId, go, etaText, problemen: m => straat.opKaart(m) });
 Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, straat.act, baas.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });

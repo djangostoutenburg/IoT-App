@@ -18,7 +18,7 @@ export function bijMeting(device, sensor, stand, rules) {
 /** Welke bakken nu waarschijnlijk vol zijn, het volst eerst. acties: legingen, gemeld: open meldingen dat een bak vol is. */
 export function volleBakken(devices, acties, gemeld, rules, now) {
   const grens = rules.find(r => r.type === 'bin' && r.metric === 'fill' && r.severity === 'crit'); if (!grens?.enabled) return [];
-  return devices.filter(d => d.type === 'bin').map(d => ({ d, v: bekijkBak(d, { legingen: acties.filter(a => a.visit === d.id).map(a => ({ ts: a.op ?? a.ts, vol: a.vol ?? null })), gemeld: gemeld.filter(g => g.device === d.id).map(g => g.ts), rules }, now).d.last.fill }))
+  return devices.filter(d => d.type === 'bin').map(d => ({ d, v: bekijkBak(d, { legingen: acties.filter(a => a.visit === d.id).map(a => ({ ts: a.op ?? a.ts, vol: a.vol ?? null, kijk: a.kijk })), gemeld: gemeld.filter(g => g.device === d.id).map(g => g.ts), rules }, now).d.last.fill }))
     .filter(x => x.v >= grens.value).sort((a, b) => b.v - a.v).map(x => x.d.name);
 }
 export const berichtOchtend = l => ({ ernst: 'altijd', titel: l.length === 1 ? '1 bak is waarschijnlijk vol' : `${l.length} bakken zijn waarschijnlijk vol`, tekst: l.slice(0, 4).join(', ') + (l.length > 4 ? ` en ${l.length - 4} meer` : ''), naar: '#rondes', tag: 'ochtend' });

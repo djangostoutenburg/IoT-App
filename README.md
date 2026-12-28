@@ -13,6 +13,7 @@ De schatting (`shared/schatting.js`):
 
 - Vanaf drie legingen, of vanaf de eerste als er een vultijd is ingevuld. Daarvoor toont de app geen getal.
 - De snelheid geldt per weekdag en telt recente legingen zwaarder. Hij kijkt 180 dagen terug.
+- *Niet geleegd* bij het scannen, of *Vulgraad invullen* bij de bak, zet de stand zonder te legen. De bak loopt vanaf daar verder vol. Zonder voorspelling blijft die stand een dag staan; (bijna) vol blijft staan tot de volgende leging.
 - Een melding *Bak is vol* zet de bak op vol tot de volgende leging. Die leging lost de melding ook op.
 - Opnieuw tikken binnen een uur verbetert de vorige keer.
 - Alles wat geschat is, staat ook als schatting op het scherm.
@@ -58,7 +59,7 @@ Hiervoor is het Blaze-abonnement van Firebase nodig, want dan draait er code op 
 
 ## Later een eigen sensor
 
-De schermen voor de eigen vulgraadsensor zijn weggehaald. De basis is blijven staan: het programma voor de sensor (`shared/bord.js`), de Firestore-regels voor `sensoren` en de ontvangst op de eigen server. Hangt er nog een sensor aan een bak die in de laatste 26 uur heeft gemeten, dan gaat die meting voor de schatting. De oude schermen staan in commit `cf359ab`.
+De schermen voor de eigen vulgraadsensor zijn weggehaald. De basis is blijven staan: het programma voor de sensor (`shared/bord.js`), de Firestore-regels voor `sensoren` en de ontvangst op de eigen server. Hangt er nog een sensor aan een bak die in de laatste 26 uur heeft gemeten, dan gaat die meting voor de schatting, tot iemand daarna zelf iets aantikt. De oude schermen staan in commit `cf359ab`.
 
 ## Andere apparaten via de API
 

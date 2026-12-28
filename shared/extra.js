@@ -41,7 +41,7 @@ export const voortgang = (rit, visits) => { const klaar = rit.stops.filter(id =>
 /** Wat er in de toestand bij komt. */
 export function extraStand(k, visits) {
   const eigen = k.open('problemen'), bewoner = k.open('bewoners').flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
-  return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), visits,
+  return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), visits: visits.filter(v => !v.kijk),
     borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])) };
 }
 

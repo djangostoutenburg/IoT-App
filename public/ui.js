@@ -60,9 +60,9 @@ const ANDERS = { crit: 'Dringend', warn: 'Let op', offline: 'Geen signaal', new:
 export const statusNaam = (s, type = 'bin') => (type === 'bin' && STATUS[s]) || ANDERS[s];
 export const badge = (s, type) => html`<span class="badge ${s}">${statusNaam(s, type)}</span>`;
 /** De stand zoals mensen hem lezen. Een schatting staat er als schatting. */
-export const stand = d => d.value === undefined ? '' : d.gemeld ? 'Vol' : d.geschat ? d.value < 2.5 ? 'Leeg' : `± ${Math.round(d.value / 5) * 5}%` : fmt(TYPES[d.type].primary, d.value);
+export const stand = d => d.value === undefined ? '' : d.gemeld || (d.ingevuld && d.value === 100) ? 'Vol' : d.geschat ? d.value < 2.5 ? 'Leeg' : `± ${Math.round(d.value / 5) * 5}%` : fmt(TYPES[d.type].primary, d.value);
 /** Waar die stand vandaan komt. */
-export const herkomst = d => d.gemeld ? `Gemeld als vol, ${ago(d.gemeld)}` : d.value === undefined ? d.type !== 'bin' ? 'Nog geen meting' : d.geleegd ? `Leert nog: ${d.nodig} keer legen te gaan` : 'Nog niet geleegd' : d.geschat ? `Geschat, geleegd ${ago(d.geleegd)}` : `Gemeten ${ago(d.last_seen)}`;
+export const herkomst = d => d.gemeld ? `Gemeld als vol, ${ago(d.gemeld)}` : d.value === undefined ? d.type !== 'bin' ? 'Nog geen meting' : d.geleegd ? `Leert nog: ${d.nodig} keer legen te gaan` : 'Nog niet geleegd' : d.geschat ? d.per_dag == null ? `${d.ingevuld ? `Ingevuld ${ago(d.ingevuld)}` : `Geleegd ${ago(d.geleegd)}`}. Voorspelt na nog ${d.nodig} keer legen` : d.ingevuld ? `Geschat, ingevuld ${ago(d.ingevuld)}` : `Geschat, geleegd ${ago(d.geleegd)}` : `Gemeten ${ago(d.last_seen)}`;
 /** Een prullenbak die vol loopt. */
 export const bak = (v, status, cls = '') => {
   const y = 44 - Math.max(0, Math.min(100, v ?? 0)) * .33;

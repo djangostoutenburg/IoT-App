@@ -80,9 +80,9 @@ const kast = user => ({
   stijl: o => { run('UPDATE orgs SET stijl = ? WHERE id = ?', JSON.stringify(o), user.org); changed(user.org); },
   bezoeken: van => bezoeken(user.org, van - 14 * 864e5),
 });
-const bezoeken = (org, van = Infinity) => all('SELECT v.device, v.by, v.ts, v.vol FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Math.min(van, Date.now() - LEER));
+const bezoeken = (org, van = Infinity) => all('SELECT v.device, v.by, v.ts, v.vol, v.kijk FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Math.min(van, Date.now() - LEER));
 /** Een bak zonder metende sensor rekent met zijn legingen. */
-const schatbaar = d => d.type === 'bin' && !d.source && !(d.last_seen > Date.now() - VERS);
+const schatbaar = d => d.type === 'bin' && !d.source && !(d.last_seen > Math.max(Date.now() - VERS, get('SELECT MAX(ts) AS ts FROM visits WHERE device = ?', d.id)?.ts ?? 0)); // wat iemand daarna aantikt, gaat voor
 function schat(org, k, lijst) {
   const v = bezoeken(org), rules = all('SELECT * FROM rules WHERE org = ? AND enabled = 1', org), acks = k.open('acks');
   return new Map(lijst.filter(schatbaar).map(d => { const r = bekijkBak(view(d), { legingen: v.filter(x => x.device === d.id), gemeld: volGemeld(k, d.id), rules }); return [d.id, { ...r, alerts: r.alerts.map(a => opgepakt(a, acks)) }]; }));
@@ -243,8 +243,8 @@ export const routes = [
     return { key };
   }],
   ['POST', '/api/devices/:id/visit', 'medewerker', async ({ user, id, body }) => {
-    const vol = body.vol ?? null, d = device(user.org, id); need(vol === null || isVol(vol), 'Kies hoe vol de bak was');
-    run('INSERT INTO visits(device,by,ts,vol) VALUES(?,?,?,?)', d.id, user.name, Date.now(), vol); await geleegd(kast(user), d.id);
+    const vol = body.vol ?? null, kijk = body.kijk === true, d = device(user.org, id); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was');
+    run('INSERT INTO visits(device,by,ts,vol,kijk) VALUES(?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
     changed(user.org);
     return { ok: true };
   }],
