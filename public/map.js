@@ -8,7 +8,7 @@ const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoH
 
 /** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */
 export function makeMap(el, state, { all, pad, zoom = 'topleft' } = {}) {
-  const map = L.map(el, { zoomControl: false, minZoom: 7, maxZoom: 21, maxBounds: PRE && [[50.3, 2.6], [54, 7.8]] }), pdok = state.tiles === 'pdok';
+  const map = L.map(el, { zoomControl: false, fadeAnimation: false, minZoom: 7, maxZoom: 21, maxBounds: PRE && [[50.3, 2.6], [54, 7.8]] }), pdok = state.tiles === 'pdok';
   // Leaflet geeft de kaart focus bij het indrukken; zonder dit verspringt het scherm en mist de klik.
   el.focus = () => HTMLElement.prototype.focus.call(el, { preventScroll: true });
   map.attributionControl.setPrefix(false).addAttribution(pdok ? 'Kaart: Kadaster, PDOK (CC BY 4.0)' : '© OpenStreetMap contributors');
@@ -75,19 +75,25 @@ export function pickPoint(map, at, cb) {
   return set;
 }
 
-/** Houdt --rand gelijk aan de kleur die het meest voorkomt langs de bovenrand van de kaart. Het vlak achter de klok neemt die over. */
+/** Het vlak achter de klok: licht zoals het land, en alleen blauw als er langs de hele bovenrand water ligt. Loopt mee tijdens het vegen. */
+const LICHT = '#f8f6f2', WATER = [159, 208, 238];
 export function randkleur(map) {
-  const klein = Object.assign(document.createElement('canvas'), { width: 48, height: 1 }), ctx = klein.getContext('2d', { willReadFrequently: true }); let wekker;
+  const klein = Object.assign(document.createElement('canvas'), { width: 48, height: 1 }), ctx = klein.getContext('2d', { willReadFrequently: true }); let wekker, nat = false, nu;
+  const zet = k => { if (k !== nu) document.documentElement.style.setProperty('--rand', nu = k); };
   const kijk = () => {
-    const vak = map.getContainer().getBoundingClientRect(), doeken = [...map.getPane('tilePane').querySelectorAll('canvas')].map(c => [c, c.getBoundingClientRect()]).filter(([c, r]) => c.width && r.top <= vak.top + 1 && r.bottom > vak.top + 1 && r.right > vak.left && r.left < vak.right);
-    if (!doeken.length) return map.getPane('tilePane').querySelector('img') && zet('#3c463f'); // luchtfoto
+    wekker = null;
+    const vak = map.getContainer().getBoundingClientRect(), pane = map.getPane('tilePane');
+    if (pane.querySelector('img')) return zet('#3c463f'); // luchtfoto
     ctx.clearRect(0, 0, 48, 1); ctx.imageSmoothingEnabled = false;
-    for (const [c, r] of doeken) { const k = 48 / vak.width; ctx.drawImage(c, 0, (vak.top + 1 - r.top) / r.height * c.height, c.width, 1, (r.left - vak.left) * k, 0, r.width * k, 1); }
-    const p = ctx.getImageData(0, 0, 48, 1).data, tel = new Map();
-    for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 250) { const kl = `rgb(${p[i]},${p[i + 1]},${p[i + 2]})`; tel.set(kl, (tel.get(kl) ?? 0) + 1); }
-    const top = [...tel].sort((a, b) => b[1] - a[1])[0]; if (top) zet(top[0]);
+    for (const c of pane.querySelectorAll('canvas')) {
+      const r = c.getBoundingClientRect(), k = 48 / vak.width;
+      if (c.width && r.top <= vak.top + 1 && r.bottom > vak.top + 1 && r.right > vak.left && r.left < vak.right) ctx.drawImage(c, 0, Math.floor((vak.top + 1 - r.top) / r.height * c.height), c.width, 1, (r.left - vak.left) * k, 0, r.width * k, 1);
+    }
+    const p = ctx.getImageData(0, 0, 48, 1).data; let n = 0, w = 0;
+    for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 250) { n++; if (WATER.every((v, j) => Math.abs(v - p[i + j]) < 6)) w++; }
+    if (n > 24) { nat = w / n > (nat ? .88 : .94); zet(nat ? `rgb(${WATER})` : LICHT); }
   };
-  const zet = k => document.documentElement.style.setProperty('--rand', k), straks = () => { clearTimeout(wekker); wekker = setTimeout(kijk, 120); };
-  const volg = l => l instanceof L.GridLayer && l.on('load tileload', straks);
-  map.eachLayer(volg); map.on('layeradd', e => { volg(e.layer); straks(); }); map.on('moveend resize', straks); map.on('unload', () => clearTimeout(wekker));
+  const straks = () => { wekker ??= setTimeout(kijk, 110); }, volg = l => l instanceof L.GridLayer && l.on('load tileload', straks);
+  map.eachLayer(volg); map.on('layeradd', e => { volg(e.layer); straks(); }); map.on('layerremove move moveend resize', straks); map.on('unload', () => clearTimeout(wekker));
 }
+

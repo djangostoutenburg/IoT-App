@@ -5,6 +5,28 @@ import { plot } from './chart.js';
 
 export const TEL = matchMedia('(max-width:800px), (max-height:500px) and (pointer:coarse)');
 
+/* Houdt het scherm op zijn plek: een veeg telt alleen als er onder je vinger iets is dat die kant op kan schuiven. De kaart en schuifregelaars regelen het zelf. */
+let duim = null;
+const kan = (el, dx, dy) => {
+  for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    if (el.matches?.('.leaflet-container,input[type=range],textarea')) return true;
+    const s = getComputedStyle(el), schuift = v => v === 'auto' || v === 'scroll';
+    if (Math.abs(dx) > Math.abs(dy)) { if (schuift(s.overflowX) && (dx < 0 ? el.scrollLeft + el.clientWidth < el.scrollWidth - 1 : el.scrollLeft > 0)) return true; }
+    else if (schuift(s.overflowY) && (dy < 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)) return true;
+    if (el.tagName === 'DIALOG') return false;
+  }
+  return false;
+};
+document.addEventListener('touchstart', e => { const t = e.touches[0]; duim = { x: t.clientX, y: t.clientY, mag: false }; }, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!TEL.matches || !duim || duim.mag || !e.cancelable) return;
+  const t = e.touches[0], dx = t.clientX - duim.x, dy = t.clientY - duim.y;
+  if (!dx && !dy) return;
+  if (kan(e.target, dx, dy)) duim.mag = true; else e.preventDefault();
+}, { passive: false });
+// Na het toetsenbord laat iOS het scherm soms verschoven staan.
+document.addEventListener('focusout', () => setTimeout(() => { if (TEL.matches && !document.activeElement?.matches('input,select,textarea')) scrollTo(0, 0); }, 60));
+
 /** Een prullenbak die vol loopt. */
 const bak = (v, status, cls = '') => {
   const y = 44 - Math.max(0, Math.min(100, v ?? 0)) * .33;

@@ -106,12 +106,14 @@ function paint(ctx, tiles, z, ox, oy, dpr) {
 }
 
 export const Ground = L.GridLayer.extend({
-  options: { tileSize: 512, maxZoom: 21, updateWhenZooming: false, keepBuffer: 1 },
+  // Ook tijdens het vegen bijladen, en alvast een rand (vooruit, in pixels) buiten beeld.
+  options: { tileSize: 512, maxZoom: 21, updateWhenZooming: false, updateWhenIdle: false, updateInterval: 100, keepBuffer: 2, vooruit: 200 },
   initialize(get, o) { this.get = get; L.setOptions(this, o); },
+  _getTiledPixelBounds(center) { const b = L.GridLayer.prototype._getTiledPixelBounds.call(this, center), v = this.options.vooruit; return L.bounds(b.min.subtract([v, v]), b.max.add([v, v])); },
   createTile(c, done) {
-    const el = document.createElement('canvas'), dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1)), s = 512, z = c.z;
+    const el = document.createElement('canvas'), dpr = this.options.scherp ?? Math.min(3, Math.max(1, window.devicePixelRatio || 1)), s = this.options.tileSize, z = c.z;
     el.width = el.height = s * dpr;
-    area(this.get, z, level(z), c.x * s, c.y * s, (c.x + 1) * s, (c.y + 1) * s)
+    area(this.get, z, level(z - (this.options.grover ?? 0)), c.x * s, c.y * s, (c.x + 1) * s, (c.y + 1) * s)
       .then(t => { paint(el.getContext('2d'), t, z, c.x * s, c.y * s, dpr); done(null, el); }).catch(e => done(e, el));
     return el;
   },
@@ -201,7 +203,7 @@ function names(ctx, list, z, o, size, draai) {
 }
 
 export function vectorMap(map, source) {
-  const get = store(source), g = L.layerGroup([new Ground(get), new Names(get, source.names)]);
+  const get = store(source), g = L.layerGroup([new Ground(get, { tileSize: 2048, scherp: .375, grover: 2, vooruit: 700, keepBuffer: 1, zIndex: 0 }), new Ground(get, { zIndex: 1 }), new Names(get, source.names)]);
   document.fonts?.load(`500 12px ${FONT}`).then(() => g.eachLayer(l => l instanceof Names && l._map && l._update()));
   map.on('draai', () => g.eachLayer(l => l instanceof Names && l._map && l._update()));
   return g.addTo(map);
