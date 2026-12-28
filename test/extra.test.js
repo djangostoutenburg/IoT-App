@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { meldStap, nlTijd, weekritme } from '../shared/toets.js';
-import { extraRoute, maandBegin, voortgang } from '../shared/extra.js';
+import { extraRoute, leesBord, maandBegin, nieuwBord, voortgang } from '../shared/extra.js';
 import { forecast } from '../shared/forecast.js';
 import { GROEPEN, TAKEN, TYPES, isAsset } from '../shared/types.js';
 import { bekijkBeurt } from '../shared/beurt.js';
@@ -74,6 +74,12 @@ test('ochtendbericht noemt de bakken die waarschijnlijk vol zijn', async () => {
 test('een maand begint om middernacht in Nederland', () => {
   assert.equal(new Date(maandBegin(2026, 12)).toISOString(), '2026-11-30T23:00:00.000Z'); assert.equal(new Date(maandBegin(2026, 7)).toISOString(), '2026-06-30T22:00:00.000Z'); assert.equal(maandBegin(2026, 13), maandBegin(2027, 1));
 });
+test('de code op een sticker is elke keer anders en willekeurig verdeeld', () => {
+  const l = Array.from({ length: 5000 }, nieuwBord), tel = new Map(); assert.equal(new Set(l).size, 5000); assert.ok(l.every(c => leesBord(c) === c));
+  for (const c of l) for (const t of c.slice(0, 15)) tel.set(t, (tel.get(t) ?? 0) + 1);
+  assert.equal(tel.size, 32); assert.ok([...tel.values()].every(n => n > 2000 && n < 2700), 'elk teken ongeveer even vaak'); // gemiddeld 2344
+});
+
 test('na legen staat de bak op leeg, ook als iemand binnen een uur al eerder leegde en een stand invulde', () => {
   const M = 6e4, nu = Date.now(), d = { id: 1, config: {} }, stand = (legingen, x = {}) => bekijkBak(d, { legingen, rules, ...x }, nu).d.last.fill, op = (min, vol, kijk) => ({ ts: nu - min * M, vol, ...(kijk && { kijk }) });
   assert.equal(stand([op(30, 75), op(20, 50, true), op(10, 50)]), 0); assert.equal(stand([op(30, 75), op(20, 50, true), op(10, null)]), 0, 'weet ik niet meer');

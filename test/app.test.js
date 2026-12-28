@@ -273,7 +273,8 @@ test('bak zonder sensor: legen met hoe vol, schatting, bewoner meldt vol en rapp
   await new Promise(r => setTimeout(r, 5)); assert.equal((await c('POST', `/api/devices/${d.id}/visit`, { kijk: true })).status, 400); await c('POST', `/api/devices/${d.id}/visit`, { vol: 50, kijk: true }); S = await kijk();
   assert.equal(Math.round(S.devices[0].last.fill), 50, 'ingevulde stand blijft staan'); assert.equal(S.visits.filter(v => v.device === d.id).length, 2, 'telt niet als leging');
   run('UPDATE devices SET last_seen = ? WHERE id = ?', Date.now() - 6e4, d.id); assert.equal(Math.round((await kijk()).devices[0].last.fill), 50, 'gaat voor een oudere meting');
-  await c('DELETE', '/api/devices/' + d.id); assert.equal((await client()('GET', '/api/bord/' + d.bord)).status, 404, 'sticker van een verwijderde bak');
+  assert.equal((await c('POST', `/api/borden/${d.id}/nieuw`)).status, 200); const vers = (await state(c)).borden[d.id]; assert.notEqual(vers, d.bord); assert.equal((await client()('GET', '/api/bord/' + d.bord)).status, 404, 'oude sticker');
+  await c('DELETE', '/api/devices/' + d.id); assert.equal((await client()('GET', '/api/bord/' + vers)).status, 404, 'sticker van een verwijderde bak');
 });
 
 test('asset zonder sensor: plaatsen, aan de beurt, gedaan en melden', async () => {
@@ -290,6 +291,8 @@ test('asset zonder sensor: plaatsen, aan de beurt, gedaan en melden', async () =
   const blok = aan => c('POST', `/api/borden/${g.id}/blok`, { aan }), scan = async () => [(await client()('GET', '/api/bord/' + g.bord)).status, (await client()('POST', '/api/bord/' + g.bord, { soort: 'vies' })).status];
   assert.equal((await client()('POST', `/api/borden/${g.id}/blok`, { aan: true })).status, 401); assert.equal((await blok(true)).status, 200); assert.deepEqual(await scan(), [403, 403], 'geblokkeerde code'); assert.ok((await state(c)).geblokkeerd.includes(g.id));
   assert.equal((await blok(false)).status, 200); assert.equal((await scan())[0], 200, 'weer aangezet');
+  assert.equal((await client()('POST', `/api/borden/${g.id}/nieuw`)).status, 401); assert.equal((await c('POST', `/api/borden/${g.id}/nieuw`)).status, 200); const vers = (await state(c)).borden[g.id];
+  assert.match(vers, /^[0-9A-Z]{16}$/); assert.notEqual(vers, g.bord); assert.deepEqual(await scan(), [404, 404], 'de oude link stopt'); assert.equal((await client()('GET', '/api/bord/' + vers)).status, 200);
   const m = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Amsterdam' }).slice(0, 7); assert.deepEqual((await c('GET', `/api/maand?project=${p}&maand=${m}`)).data.werk, [{ type: 'speeltoestel', taak: 'schoon', aantal: 1, assets: 1 }]);
 });
 

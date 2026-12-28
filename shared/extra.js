@@ -1,7 +1,7 @@
 // Problemen, uitgezette rondes, QR-stickers, bewonersmeldingen, huisstijl en rapporten. Eén uitwerking voor Firebase, de eigen server en de
 // proefversie. Elk daarvan levert een 'kast' met: me, devices(), projects(), id(), NU, open(soort), klaar(soort), tussen(soort, van, tot),
 // zet(soort, id, o), wijzig(soort, id, o), weg(soort, id), foto(id), bezoeken(van, tot) en stijl(o).
-import { ROLES, TYPES } from './types.js';
+import { ROLES, TYPES, isAsset } from './types.js';
 import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
@@ -33,6 +33,7 @@ export async function geleegd(k, id, ts = Date.now()) {
   for (const s of ['problemen', 'bewoners']) for (const p of k.open(s).filter(p => p.device === id && p.soort === 'vol' && (p.ts ?? 0) <= ts + 6e4)) try { await k.wijzig(s, p.id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); } catch { /* een collega was net eerder */ }
 }
 /** Een sticker met een code die niet te raden is. */
+/** De geheime code in de link op een sticker: 75 bits willekeur plus een controleteken. Zegt niets over de asset en is niet te raden. */
 export const nieuwBord = () => maakCode([...crypto.getRandomValues(new Uint8Array(15))].map(x => x & 31));
 /** Zo lang blijft een opgeloste melding staan. */
 export const BEWAAR_MELDING = 365 * 864e5;
@@ -88,6 +89,11 @@ export const extraRoutes = [
   }],
   ['POST', /^\/borden\/(\d+)\/blok$/, 'beheerder', async (k, id, b) => { // een misbruikte of verdwenen sticker: scannen doet niets meer, tot de beheerder hem weer aanzet
     const x = k.open('borden').find(y => y.device === Number(id)); need(x, 'Deze asset heeft nog geen QR-code'); await k.wijzig('borden', x.id, { blok: !!b?.aan }); return { ok: true };
+  }],
+  ['POST', /^\/borden\/(\d+)\/nieuw$/, 'beheerder', async (k, id) => { // een gekopieerde sticker: de oude link stopt voorgoed. Eerst weg, want gaat het daarna mis, dan maakt /borden er vanzelf een
+    const d = k.devices().find(y => y.id === Number(id)); need(d && isAsset(d.type), 'Deze asset bestaat niet meer');
+    for (const b of k.open('borden').filter(y => y.device === d.id)) await k.weg('borden', b.id);
+    await k.zet('borden', nieuwBord(), { device: d.id, naam: TYPES[d.type].label, soort: d.type }); return { ok: true };
   }],
   ['PUT', /^\/stijl$/, 'beheerder', async (k, _, b) => { await k.stijl(stijlVan(b)); return { ok: true }; }],
 
