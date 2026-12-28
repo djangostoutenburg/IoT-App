@@ -43,12 +43,12 @@ export async function opruimen(k) {
 export const voortgang = (rit, visits) => { const klaar = rit.stops.filter(id => visits.some(v => v.device === id && v.ts >= rit.ts)); return { klaar, over: rit.stops.filter(id => !klaar.includes(id)) }; };
 
 /** Wat iemand ziet die een geblokkeerde QR-code scant. */
-export const GEBLOKKEERD = 'Deze QR-code is geblokkeerd en werkt niet meer.';
+export const GEBLOKKEERD = 'Deze code is geblokkeerd en werkt niet meer.';
 /** Wat er in de toestand bij komt. */
 export function extraStand(k, visits) {
   const eigen = k.open('problemen'), bewoner = k.open('bewoners').flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
   return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), visits: visits.filter(v => !v.kijk),
-    borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])), geblokkeerd: k.open('borden').filter(b => b.blok).map(b => b.device) };
+    borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])), geblokkeerd: k.open('borden').filter(b => b.blok).map(b => b.device), nfc: k.open('borden').filter(b => b.nfc).map(b => b.device) };
 }
 
 /** [methode, pad, rol, afhandeling(kast, id, invoer, vraag)] */
@@ -89,6 +89,9 @@ export const extraRoutes = [
   }],
   ['POST', /^\/borden\/(\d+)\/blok$/, 'beheerder', async (k, id, b) => { // een misbruikte of verdwenen sticker: scannen doet niets meer, tot de beheerder hem weer aanzet
     const x = k.open('borden').find(y => y.device === Number(id)); need(x, 'Deze asset heeft nog geen QR-code'); await k.wijzig('borden', x.id, { blok: !!b?.aan }); return { ok: true };
+  }],
+  ['POST', /^\/borden\/(\d+)\/nfc$/, 'medewerker', async (k, id) => { // op de tag staat de link van deze code; bij een nieuwe code vervalt de koppeling dus vanzelf
+    const b = k.open('borden').find(y => y.device === Number(id)); need(b, 'Deze asset heeft nog geen code'); need(!b.blok, GEBLOKKEERD); await k.wijzig('borden', b.id, { nfc: true }); return { ok: true };
   }],
   ['POST', /^\/borden\/(\d+)\/nieuw$/, 'beheerder', async (k, id) => { // een gekopieerde sticker: de oude link stopt voorgoed. Eerst weg, want gaat het daarna mis, dan maakt /borden er vanzelf een
     const d = k.devices().find(y => y.id === Number(id)); need(d && isAsset(d.type), 'Deze asset bestaat niet meer');

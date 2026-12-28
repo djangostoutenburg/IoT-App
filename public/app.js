@@ -41,7 +41,7 @@ async function load() {
     d.value = d.last[primair(d)];
     d.status = d.value === undefined ? 'new' : a.some(x => x.severity === 'crit') ? 'crit' : a.length ? 'warn' : 'ok';
   }
-  for (const d of s.devices) d.blok = !!s.geblokkeerd?.includes(d.id);
+  for (const d of s.devices) { d.blok = !!s.geblokkeerd?.includes(d.id); d.nfc = !!s.nfc?.includes(d.id); }
   s.all = s.devices; s.allAlerts = s.alerts;
   S = s; kleed(S.org); choose(P?.id ?? store.get('project').id);
 }
@@ -312,7 +312,7 @@ function apparaat(el) {
   if (D.tab === 'dashboard') {
     arrange();
     map = makeMap($('#map'), S); draw = markers(map, x => x !== id && openDevice(x)); map.setView([d.lat, d.lng], 17);
-    put($('#b-now'), html`<div id="dnow"></div>${op && !pub ? html`<div class="acts">${gedaan(d) && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${gedaan(d)}</button>`}${bin && html`<button class="btn quiet" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}<button class="btn quiet" data-act="pnieuw" data-id="${id}">Probleem melden</button>${eigen && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr', 18)}QR-sticker</button>`}<button class="btn quiet" data-act="aanpassen" data-id="${id}">Aanpassen</button></div>`
+    put($('#b-now'), html`<div id="dnow"></div>${op && !pub ? html`<div class="acts">${gedaan(d) && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${gedaan(d)}</button>`}${bin && html`<button class="btn quiet" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}<button class="btn quiet" data-act="pnieuw" data-id="${id}">Probleem melden</button>${eigen && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr', 18)}QR-sticker</button><button class="btn quiet" data-act="nfc" data-id="${id}">${icon('nfc', 18)}NFC-tag</button>`}<button class="btn quiet" data-act="aanpassen" data-id="${id}">Aanpassen</button></div>`
       : pub && can('beheerder') && html`<p>Deze sensor is van ${pub.source}. Naam, plek en metingen komen daar vandaan.</p><div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder uit BOR-IoT</button></div>`}`);
   }
   async function log() {

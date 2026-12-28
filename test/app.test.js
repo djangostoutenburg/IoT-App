@@ -290,7 +290,10 @@ test('asset zonder sensor: plaatsen, aan de beurt, gedaan en melden', async () =
   assert.deepEqual([(await client()('GET', '/api/bord/' + g.bord)).data.type, (await client()('POST', '/api/bord/' + g.bord, { soort: 'gevaar' })).status], ['speeltoestel', 200]);
   const blok = aan => c('POST', `/api/borden/${g.id}/blok`, { aan }), scan = async () => [(await client()('GET', '/api/bord/' + g.bord)).status, (await client()('POST', '/api/bord/' + g.bord, { soort: 'vies' })).status];
   assert.equal((await client()('POST', `/api/borden/${g.id}/blok`, { aan: true })).status, 401); assert.equal((await blok(true)).status, 200); assert.deepEqual(await scan(), [403, 403], 'geblokkeerde code'); assert.ok((await state(c)).geblokkeerd.includes(g.id));
+  assert.notEqual((await c('POST', `/api/borden/${g.id}/nfc`)).status, 200, 'geen tag op een geblokkeerde code');
   assert.equal((await blok(false)).status, 200); assert.equal((await scan())[0], 200, 'weer aangezet');
+  assert.equal((await client()('POST', `/api/borden/${g.id}/nfc`)).status, 401); assert.equal((await c('POST', `/api/borden/${g.id}/nfc`)).status, 200); assert.deepEqual((await state(c)).nfc, [g.id]); assert.equal((await scan())[0], 200);
+  await c('POST', `/api/borden/${g.id}/nieuw`); assert.deepEqual((await state(c)).nfc, [], 'een nieuwe code maakt de tag los');
   assert.equal((await client()('POST', `/api/borden/${g.id}/nieuw`)).status, 401); assert.equal((await c('POST', `/api/borden/${g.id}/nieuw`)).status, 200); const vers = (await state(c)).borden[g.id];
   assert.match(vers, /^[0-9A-Z]{16}$/); assert.notEqual(vers, g.bord); assert.deepEqual(await scan(), [404, 404], 'de oude link stopt'); assert.equal((await client()('GET', '/api/bord/' + vers)).status, 200);
   const m = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Amsterdam' }).slice(0, 7); assert.deepEqual((await c('GET', `/api/maand?project=${p}&maand=${m}`)).data.werk, [{ type: 'speeltoestel', taak: 'schoon', aantal: 1, assets: 1 }]);

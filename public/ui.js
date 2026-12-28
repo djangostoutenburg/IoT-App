@@ -75,6 +75,7 @@ const P = {
   chart: '<path d="M4 20V4M4 20h16M8.500 16v-5M13 16V7M17.500 16v-7"/>',
   back: '<path d="m15 5-7 7 7 7"/>', next: '<path d="m9 5 7 7-7 7"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', home: '<path d="M4 11 12 4l8 7v9h-5.500v-5.500h-5V20H4z"/>', phone: '<path d="M7 3h10v18H7zM11 18h2"/>',
   let: '<path d="M12 4 2.500 20h19zM12 10v4.500M12 17.300v.01"/>', foto: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>', print: '<path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/>',
+  nfc: '<path d="M6 9a6 6 0 0 1 0 6M10.500 6.500a11 11 0 0 1 0 11M15 4a16 16 0 0 1 0 16"/>',
   qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2"/>', mensen: '<circle cx="12" cy="8" r="3.500"/><path d="M5 20c0-4 3-6.500 7-6.500s7 2.500 7 6.500"/>', accu: '<path d="M3 8h15v8H3zM21 11v2M6 11v2M9 11v2"/>',
   dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -112,7 +113,7 @@ export const aanBeurt = (d, dagen) => d.beurt ? !!d.beurt.dagen && (!d.eta || no
 export function feiten(d) {
   const c = d.config, t = TYPES[d.type], b = d.beurt;
   return [['Soort', t.label], ...(b ? [['Taak', b.dagen ? `${taak(d)}, ${elke(b.dagen)}` : taak(d)], ['Laatste keer', b.vorige ? ago(b.vorige) : 'nog niet'], ['Volgende keer', d.eta && new Date(d.eta).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })]] : []),
-    ['Staat', STAAT[c.staat]], ['Nummer', c.nummer], [t.merk ?? 'Merk of type', c.merk], [t.groep === 'groen' ? 'Geplant in' : 'Geplaatst in', c.jaar], ['Notitie', c.notitie], ['QR-code', d.blok && 'Geblokkeerd']].filter(x => x[1]);
+    ['Staat', STAAT[c.staat]], ['Nummer', c.nummer], [t.merk ?? 'Merk of type', c.merk], [t.groep === 'groen' ? 'Geplant in' : 'Geplaatst in', c.jaar], ['Notitie', c.notitie], ['NFC-tag', d.nfc && 'Gekoppeld'], ['QR-code', d.blok && 'Geblokkeerd']].filter(x => x[1]);
 }
 const beurtStand = d => { if (!d.eta) return ''; const n = nogDagen(d); return n < 0 ? `${termijn(-n)} te laat` : n === 0 ? 'Vandaag' : n === 1 ? 'Morgen' : termijn(n); };
 const beurtHerkomst = d => d.beurt.taak === 'geen' ? (d.beurt.vorige ? `Laatst bezocht ${ago(d.beurt.vorige)}` : 'Alleen bijhouden') : `${taak(d)}, ${d.beurt.vorige ? `laatst ${ago(d.beurt.vorige)}` : 'nog niet gedaan'}`;

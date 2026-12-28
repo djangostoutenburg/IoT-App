@@ -6,6 +6,7 @@ import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
 import { html, put, renew, $, icon, ago, bak as tekenBak, herkomst, stand, cijfer, taak, toast, nl } from './ui.js';
 import { makeMap, pickPoint } from './map.js';
+import { kanNfc, luister } from './nfc.js';
 
 const DAG = 864e5, L = window.L;
 /** Verkleint een foto tot wat in de database past. */
@@ -23,7 +24,7 @@ const kop = t => html`<header><h2>${t}</h2><button class="iconbtn" data-act="wcl
 export function werk(x) {
   const dlg = $('#dialog'), hier = l => (l ?? []).filter(p => p.project === x.P.id); let N = null, camera = null, antwoord = null;
   const los = v => { const k = antwoord; antwoord = null; k?.(v); }, open = h => { los(); stopCamera(); put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
-  dlg.addEventListener('close', () => { N?.map?.remove(); N = null; stopCamera(); los(); });
+  dlg.addEventListener('close', () => { N?.map?.remove(); N = null; if (!dlg.open || !$('#svid')) stopCamera(); los(); });
 
   /* ---------- geleegd ---------- */
   const VRAAG = { leeg: ['Hoe vol was de bak toen je hem leegde?', 'Daarna staat de bak weer op leeg. Een schatting is genoeg.'], kijk: ['Hoe vol is de bak nu?', 'De app zet de bak op deze stand en rekent vanaf hier verder.'] };
@@ -33,7 +34,7 @@ export function werk(x) {
   const standVan = d => html`<div class="sstand"><div class="tstand ${d.status}">${d.type === 'bin' ? tekenBak(d.value, d.status, 'klein') : icon(d.type, 28)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong></span>`}</div><p>${TYPES[d.type].label}<small>${herkomst(d)}</small></p></div>
     ${(x.S.problemen ?? []).filter(p => p.device === d.id).map(p => html`<div class="smeld">${icon(p.bewoner ? 'mensen' : 'let', 20)}<span><b>${PROBLEEM[p.soort]}</b><small>${p.tekst ? p.tekst + '. ' : ''}${p.bewoner ? 'Bewoner' : p.by}, ${ago(p.ts)}</small></span><button class="btn quiet small" data-act="pklaar" data-id="${p.id}">Opgelost</button></div>`)}`;
   /** Alles wat een medewerker verder kan na het scannen in de app. */
-  const meerVan = d => html`<div class="smeer">${[['pnieuw', 'let', 'Probleem'], ['navigeer', 'nav', 'Route'], ['opkaart', 'map', 'Kaart'], ['bekijk', 'chart', 'Gegevens'], ['aanpassen', 'gear', 'Aanpassen'], ['stickers', 'qr', 'Sticker']].map(([a, i, l]) => html`<button data-act="${a}" data-id="${d.id}">${icon(i, 22)}${l}</button>`)}</div>`;
+  const meerVan = d => html`<div class="smeer">${[['pnieuw', 'let', 'Probleem'], ['navigeer', 'nav', 'Route'], ['opkaart', 'map', 'Kaart'], ['bekijk', 'chart', 'Gegevens'], ['aanpassen', 'gear', 'Aanpassen'], ['stickers', 'qr', 'Sticker'], ['nfc', 'nfc', 'NFC-tag']].map(([a, i, l]) => html`<button data-act="${a}" data-id="${d.id}">${icon(i, 22)}${l}</button>`)}</div>`;
   dlg.addEventListener('click', e => { if (e.target.closest('.smeer [data-act=navigeer],.smeer [data-act=opkaart]')) dlg.close(); });
   /** Vraagt hoe vol de bak is of was. Geeft { vol, kijk }: vol is 0 tot 100 of null voor 'weet ik niet', kijk betekent niet geleegd. Undefined als iemand het venster sluit. */
   function vraag(id, { gescand, kijk, rijdt } = {}) {
@@ -137,15 +138,17 @@ export function werk(x) {
   }
 
   /* ---------- een asset scannen ---------- */
-  function stopCamera() { if (!camera) return; camera.stop = true; camera.stream?.getTracks().forEach(t => t.stop()); camera = null; }
-  const naarBak = code => { const id = Object.entries(x.S.borden ?? {}).find(([, c]) => c === code)?.[0]; if (!id || !x.byId(id)) throw new Error('Deze sticker hoort niet bij een asset van jouw organisatie'); if (x.byId(id).blok) throw new Error(`De QR-code van ${x.byId(id).name} is geblokkeerd`); gescand(+id).catch(e => toast(e.message)); };
+  function stopCamera() { if (!camera) return; camera.stop = true; camera.nfc?.abort(); camera.stream?.getTracks().forEach(t => t.stop()); camera = null; }
+  const naarBak = code => { const id = Object.entries(x.S.borden ?? {}).find(([, c]) => c === code)?.[0]; if (!id || !x.byId(id)) throw new Error('Deze sticker hoort niet bij een asset van jouw organisatie'); if (x.byId(id).blok) throw new Error(`De code van ${x.byId(id).name} is geblokkeerd`); gescand(+id).catch(e => toast(e.message)); };
   async function scan() {
     open(html`${kop('Scan een asset')}<div class="scan"><video id="svid" playsinline muted></video><i></i></div><p class="note" id="sstand" role="status">Richt de camera op de QR-sticker</p>
       <label>Sticker kapot of weg? Kies de asset<select id="skies"><option value="">Kies een asset</option>${[...x.S.devices].filter(d => !d.config.public).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => html`<option value="${d.id}">${d.name}</option>`)}</select></label>`);
     $('#skies').onchange = e => e.target.value && gescand(+e.target.value).catch(err => toast(err.message));
-    const c = camera = {}, { jsQR } = await import('./vendor/qr.js'), video = $('#svid');
+    const c = camera = {}, zeg = t => { if ($('#sstand')) $('#sstand').textContent = t; };
+    if (kanNfc()) { c.nfc = new AbortController(); luister(c.nfc.signal, code => { if (c.stop) return; try { if (!code) throw new Error('Op deze tag staat geen code van BOR-IoT'); naarBak(code); } catch (e) { zeg(e.message); } }).then(() => { if (c.stop) return; c.tags = true; zeg(c.dicht ? 'De camera is niet beschikbaar. Houd je telefoon tegen de NFC-tag of kies de asset hieronder.' : 'Richt de camera op de QR-sticker of houd je telefoon tegen de NFC-tag'); }, () => {}); }
+    const { jsQR } = await import('./vendor/qr.js'), video = $('#svid');
     try { c.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); }
-    catch { if ($('#sstand')) $('#sstand').textContent = 'De camera is niet beschikbaar. Geef BOR-IoT toestemming bij de instellingen van je telefoon, of kies de asset hieronder.'; return; }
+    catch { c.dicht = true; zeg(c.tags ? 'De camera is niet beschikbaar. Houd je telefoon tegen de NFC-tag of kies de asset hieronder.' : 'De camera is niet beschikbaar. Geef BOR-IoT toestemming bij de instellingen van je telefoon, of kies de asset hieronder.'); return; }
     if (c.stop || !video.isConnected) return c.stream.getTracks().forEach(t => t.stop());
     video.srcObject = c.stream; await video.play().catch(() => {}); const doek = document.createElement('canvas'), ctx = doek.getContext('2d', { willReadFrequently: true });
     const kijk = () => {

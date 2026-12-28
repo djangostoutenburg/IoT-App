@@ -98,6 +98,8 @@ service cloud.firestore {
       allow create: if code.matches('^[0-9A-HJKMNP-TV-Z]{16}$') && werkt(request.resource.data.org) && request.resource.data.keys().hasOnly(['org', 'device', 'naam', 'soort']) && tekst(request.resource.data.naam, 120) && (!('soort' in request.resource.data) || tekst(request.resource.data.soort, 20))
         && existsAfter(/databases/$(db)/documents/orgs/$(request.resource.data.org)/devices/$(string(request.resource.data.device)));
       allow update: if (werkt(resource.data.org) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam']) && tekst(request.resource.data.naam, 120))
+        // Er is een NFC-tag met deze link gekoppeld.
+        || (werkt(resource.data.org) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nfc']) && request.resource.data.nfc == true)
         // Blokkeren en weer aanzetten: alleen de beheerder. Met een geblokkeerde code komt er geen melding meer door.
         || (beheert(resource.data.org) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blok']) && request.resource.data.blok is bool)
         // Een bewoner: alleen samen met een nieuwe melding, hooguit één per minuut per asset.
