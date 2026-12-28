@@ -1,12 +1,15 @@
 // Problemen, uitgezette rondes, QR-stickers, bewonersmeldingen, huisstijl en rapporten. Eén uitwerking voor Firebase, de eigen server en de
 // proefversie. Elk daarvan levert een 'kast' met: me, devices(), projects(), id(), NU, open(soort), klaar(soort), tussen(soort, van, tot),
 // zet(soort, id, o), wijzig(soort, id, o), weg(soort, id), foto(id), bezoeken(van, tot) en stijl(o).
-import { ROLES } from './types.js';
+import { ROLES, TYPES } from './types.js';
 import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
+import { taakVan } from './beurt.js';
 
-export const PROBLEEM = { kapot: 'Bak is kapot', graffiti: 'Graffiti of stickers', naast: 'Afval naast de bak', vol: 'Bak is vol', anders: 'Iets anders' };
+export const PROBLEEM = { kapot: 'Kapot of beschadigd', gevaar: 'Gevaarlijke situatie', groen: 'Dode takken of zieke plant', vol: 'Vol', naast: 'Afval ernaast', vies: 'Vies', graffiti: 'Graffiti of stickers', anders: 'Iets anders' };
+/** Wat er aan deze soort asset kan mankeren. Zonder soort: een plek op de kaart. */
+export const problemenVan = type => type === 'tree' || type && TYPES[type]?.groep === 'groen' ? ['groen', 'gevaar', 'kapot', 'vies', 'anders'] : TYPES[type]?.groep === 'afval' ? ['vol', 'kapot', 'naast', 'graffiti', 'anders'] : type ? ['kapot', 'gevaar', 'vies', 'graffiti', 'anders'] : ['kapot', 'gevaar', 'groen', 'naast', 'vies', 'graffiti', 'anders'];
 export const KLEUR = '#14803a', FOTO_MAX = 480e3, LOGO_MAX = 45e3;
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 const tekst = (v, max, wat) => { v = String(v ?? '').trim(); need(v.length <= max, `${wat} is te lang, houd het onder ${max} tekens`); return v; };
@@ -76,9 +79,9 @@ export const extraRoutes = [
   }],
   ['POST', /^\/ritten\/(\d+)\/klaar$/, 'medewerker', async (k, id) => { await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
 
-  ['POST', /^\/borden$/, 'medewerker', async (k, _, b) => { // maakt een code voor elke bak die er nog geen heeft
+  ['POST', /^\/borden$/, 'medewerker', async (k, _, b) => { // maakt een code voor elke asset die er nog geen heeft
     const heb = new Set(k.open('borden').map(x => x.device)), nodig = k.devices().filter(d => (b.devices ?? []).includes(d.id) && !heb.has(d.id));
-    for (const d of nodig) await k.zet('borden', nieuwBord(), { device: d.id, naam: d.name });
+    for (const d of nodig) await k.zet('borden', nieuwBord(), { device: d.id, naam: d.name, soort: d.type });
     return { nieuw: nodig.length };
   }],
   ['PUT', /^\/stijl$/, 'beheerder', async (k, _, b) => { await k.stijl(stijlVan(b)); return { ok: true }; }],
@@ -94,7 +97,8 @@ export const extraRoutes = [
     const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), alle = await k.bezoeken(van, tot), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
     const bakken = k.devices().filter(d => String(d.project) === p && d.type === 'bin' && !d.config.public).map(d => ({ id: d.id, name: d.name, ...legingRapport(alle.filter(v => v.device === d.id), van, tot, d.config.vol_dagen) }));
     const [eigen, bewoner] = await Promise.all(['problemen', 'bewoners'].map(async s => (await k.tussen(s, van, tot)).filter(hier)));
-    return { van, tot: Math.min(tot, Date.now()), bakken, problemen: { eigen: eigen.length, bewoner: bewoner.length, klaar: [...eigen, ...bewoner].filter(x => x.status === 'klaar').length } };
+    const werk = new Map(); for (const d of k.devices().filter(d => String(d.project) === p && d.type !== 'bin' && !d.config.public)) { const n = alle.filter(v => v.device === d.id && v.ts >= van && v.ts < tot).length; if (!n) continue; const taak = taakVan(d), s = d.type + taak, w = werk.get(s) ?? { type: d.type, taak, aantal: 0, assets: 0 }; w.aantal += n; w.assets++; werk.set(s, w); }
+    return { van, tot: Math.min(tot, Date.now()), bakken, werk: [...werk.values()].sort((a, b) => b.aantal - a.aantal), problemen: { eigen: eigen.length, bewoner: bewoner.length, klaar: [...eigen, ...bewoner].filter(x => x.status === 'klaar').length } };
   }],
 ];
 export async function extraRoute(k, method, pad, body, vraag) {

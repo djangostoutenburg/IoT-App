@@ -1,5 +1,7 @@
 import { KLEUR, extraRoute, extraStand, geleegd, nieuwBord, volGemeld } from './shared/extra.js';
 import { bekijkBak, isVol } from './shared/schatting.js';
+import { bekijkBeurt, gegevens } from './shared/beurt.js';
+import { isAsset } from './shared/types.js';
 import { opgepakt, vakken } from './shared/toets.js';
 // Alleen voor de losse versie zonder server (npm run preview): begint leeg en bewaart wat je maakt in deze browser.
 const { state, kaart } = await (await fetch('data/snapshot.json')).json();
@@ -12,24 +14,25 @@ const kast = { NU, me: S.me, id: () => next++, devices: () => S.devices, project
   tussen: async (s, van, tot) => lijst(s).filter(x => x.ts >= van && x.ts < tot), zet: async (s, id, o) => { (zaken[s] ??= []).push({ ...vul(o), id }); }, wijzig: async (s, id, o) => { Object.assign(lijst(s).find(x => x.id === +id), vul(o)); },
   weg: async (s, id) => { zaken[s] = lijst(s).filter(x => String(x.id) !== String(id)); }, foto: async id => lijst('fotos').find(x => x.id === +id)?.data, bezoeken: async () => bezoeken(), stijl: async o => { Object.assign(S.org, o); } };
 const bezoeken = () => Object.entries(visits).flatMap(([d, l]) => l.map(v => ({ device: +d, ...v }))).sort((a, b) => a.ts - b.ts);
-const bekijk = d => { const r = bekijkBak(d, { legingen: visits[d.id] ?? [], gemeld: volGemeld(kast, d.id), rules: S.rules }); return { ...r, alerts: r.alerts.map(a => opgepakt(a, lijst('acks'))) }; }, alles = () => S.devices.map(d => ({ d: { id: d.id, project: d.project, type: 'bin', name: d.name, lat: d.lat, lng: d.lng, config: d.config, ...bekijk(d).d }, alerts: bekijk(d).alerts }));
+const need = (ok, msg) => { if (!ok) throw new Error(msg); }, conf = (type, c) => ({ ...(type === 'bin' && { vol_dagen: c.vol_dagen ?? null }), ...gegevens(type, c, need) });
+const bekijk = d => { const r = d.type !== 'bin' ? bekijkBeurt(d, { bezoeken: visits[d.id] }) : bekijkBak(d, { legingen: visits[d.id] ?? [], gemeld: volGemeld(kast, d.id), rules: S.rules }); return { ...r, alerts: r.alerts.map(a => opgepakt(a, lijst('acks'))) }; }, alles = () => S.devices.map(d => ({ d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, ...bekijk(d).d }, alerts: bekijk(d).alerts }));
 const DUUR = { '24h': [864e5, 18e5], '7d': [7 * 864e5, 72e5], '30d': [30 * 864e5, 288e5] }, duur = p => DUUR[/range=(\w+)/.exec(p)[1]] ?? DUUR['7d'];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: S.projects, devices: S.devices, visits, zaken, stijl: { kleur: S.org.kleur, logo: S.org.logo }, next, rules: Object.fromEntries(S.rules.map(r => [r.id, { value: r.value, enabled: r.enabled }])) })); } catch { /* dan blijft het tot je ververst */ } };
 const dev = id => S.devices.find(d => d.id === +id), ok = { ok: true };
 const table = [
   ['GET', /^\/state$/, () => { const x = alles(); return structuredClone({ ...S, ...extraStand(kast, bezoeken()), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)), now: Date.now() }); }],
-  ['GET', /^\/trend\?project=(\d+)(.*)/, (id, q) => { const [span, stap] = duur(q), s = Math.max(stap, 36e5); return vakken(S.devices.filter(d => d.project === +id).flatMap(d => bekijk(d).punten), 'fill', Date.now() - span, s); }],
+  ['GET', /^\/trend\?project=(\d+)(.*)/, (id, q) => { const [span, stap] = duur(q), s = Math.max(stap, 36e5); return vakken(S.devices.filter(d => d.project === +id && d.type === 'bin').flatMap(d => bekijk(d).punten), 'fill', Date.now() - span, s); }],
   ['GET', /^\/alerts$/, () => alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
   ['POST', /^\/alerts\/([\w-]+)\/ack$/, id => { (zaken.acks ??= []).push({ alert: id, by: S.me.name, ts: Date.now() }); return ok; }], ['GET', /^\/users$/, () => [S.me]],
   ['GET', /^\/devices\/(\d+)\/series\?(.*)/, (id, q) => { const [span, stap] = duur(q); return vakken(bekijk(dev(id)).punten, 'fill', Date.now() - span, stap); }],
   ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(dev(id)).alerts.slice(0, 20), commands: [], visits: structuredClone(visits[id] ?? []) })],
-  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }) }); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
-  ['PATCH', /^\/devices\/(\d+)$/, (id, b) => { const d = dev(id); Object.assign(d, b, { config: { ...d.config, ...b.config } }); return ok; }],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }) }); const d = dev(id); if (d.type !== 'bin') d.config.laatst = Date.now(); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
+  ['PATCH', /^\/devices\/(\d+)$/, (id, b) => { const d = dev(id); Object.assign(d, b, { config: conf(d.type, { ...d.config, ...b.config }) }); return ok; }],
   ['DELETE', /^\/devices\/(\d+)$/, id => { S.devices = S.devices.filter(d => d.id !== +id); delete visits[id]; zaken.borden = lijst('borden').filter(x => x.device !== +id); return ok; }],
   ['POST', /^\/projects$/, b => { const id = next++; S.projects.push({ id, ...b }); return { id }; }],
   ['PUT', /^\/projects\/(\d+)$/, (id, b) => { Object.assign(S.projects.find(p => p.id === +id), b); return ok; }],
   ['DELETE', /^\/projects\/(\d+)$/, id => { S.projects = S.projects.filter(p => p.id !== +id); return ok; }],
-  ['POST', /^\/devices$/, b => { const id = next++, bord = nieuwBord(); S.devices.push({ id, ...b }); (zaken.borden ??= []).push({ id: bord, device: id, naam: b.name }); return { id, bord }; }],
+  ['POST', /^\/devices$/, b => { need(isAsset(b.type), 'Kies wat je wilt plaatsen'); const config = conf(b.type, b.config ?? {}), id = next++, bord = nieuwBord(); S.devices.push({ id, ...b, config }); (zaken.borden ??= []).push({ id: bord, device: id, naam: b.name, soort: b.type }); return { id, bord }; }],
   ['PUT', /^\/rules\/(\d+)$/, (id, b) => { if (b.value !== undefined && !Number.isFinite(b.value)) throw new Error('Vul een getal in'); Object.assign(S.rules.find(x => x.id === +id), b); ping(); return ok; }],
 ];
 window.borPreview = {

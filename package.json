@@ -2,7 +2,7 @@
   "name": "bor-iot",
   "version": "0.1.0",
   "private": true,
-  "description": "Slimme planning voor prullenbakken in de buitenruimte, met een QR-sticker op elke bak",
+  "description": "Beheer van alle assets in de buitenruimte, met een QR-sticker, planning en rondes",
   "type": "module",
   "engines": {
     "node": ">=22.13"

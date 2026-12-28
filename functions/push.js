@@ -1,5 +1,6 @@
 // Bepaalt welk pushbericht naar wie gaat. Los van Firebase zelf, zodat het te testen is.
-import { METRICS, TYPES, fmt } from './shared/types.js';
+import { METRICS, TAKEN, TYPES, fmt } from './shared/types.js';
+import { bekijkBeurt } from './shared/beurt.js';
 import { duid, meldStap } from './shared/toets.js';
 import { PROBLEEM } from './shared/extra.js';
 import { LEER, bekijkBak } from './shared/schatting.js';
@@ -21,7 +22,13 @@ export function volleBakken(devices, acties, gemeld, rules, now) {
   return devices.filter(d => d.type === 'bin').map(d => ({ d, v: bekijkBak(d, { legingen: acties.filter(a => a.visit === d.id).map(a => ({ ts: a.op ?? a.ts, vol: a.vol ?? null, kijk: a.kijk })), gemeld: gemeld.filter(g => g.device === d.id).map(g => g.ts), rules }, now).d.last.fill }))
     .filter(x => x.v >= grens.value).sort((a, b) => b.v - a.v).map(x => x.d.name);
 }
-export const berichtOchtend = l => ({ ernst: 'altijd', titel: l.length === 1 ? '1 bak is waarschijnlijk vol' : `${l.length} bakken zijn waarschijnlijk vol`, tekst: l.slice(0, 4).join(', ') + (l.length > 4 ? ` en ${l.length - 4} meer` : ''), naar: '#rondes', tag: 'ochtend' });
+/** Welke andere assets vandaag aan de beurt zijn. Alleen wat er sinds gisteren bij kwam, anders krijg je elke ochtend hetzelfde bericht. */
+export const beurtenVandaag = (devices, acties, now) => devices.filter(d => TYPES[d.type]?.taak && !d.config?.public).map(d => ({ d, b: bekijkBeurt(d, { bezoeken: acties.filter(a => a.visit === d.id && !a.kijk).map(a => ({ ts: a.op ?? a.ts })) }, now).d }))
+  .filter(({ b }) => b.eta && b.eta <= now + 17 * 36e5 && b.eta > now - 7 * 36e5).sort((a, b) => a.b.eta - b.b.eta).map(({ d, b }) => `${d.name} (${TAKEN[b.beurt.taak][0].toLowerCase()})`);
+export function berichtOchtend(bakken, beurten = []) {
+  const vol = bakken.length === 1 ? '1 bak is waarschijnlijk vol' : `${bakken.length} bakken zijn waarschijnlijk vol`, werk = `${beurten.length} ${beurten.length === 1 ? 'asset is' : 'assets zijn'} aan de beurt`, l = [...bakken, ...beurten];
+  return { ernst: 'altijd', titel: !beurten.length ? vol : !bakken.length ? werk : `${bakken.length} ${bakken.length === 1 ? 'bak' : 'bakken'} vol, ${beurten.length} ${beurten.length === 1 ? 'asset' : 'assets'} aan de beurt`, tekst: l.slice(0, 4).join(', ') + (l.length > 4 ? ` en ${l.length - 4} meer` : ''), naar: beurten.length ? '#planning' : '#rondes', tag: 'ochtend' };
+}
 export const berichtRit = r => ({ ernst: 'altijd', titel: 'Nieuwe ronde voor jou', tekst: `${r.naam}, ${r.stops.length} ${r.stops.length === 1 ? 'stop' : 'stops'}. Uitgezet door ${r.by}.`, naar: '#rondes', tag: 'rit' });
 export const berichtBewoner = (b, naam) => ({ ernst: 'altijd', titel: 'Melding van een bewoner', tekst: `${naam}: ${(PROBLEEM[b.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `b${b.device}` });
 /** Wie krijgt dit? wat: 'dringend' of 'alles', gekozen per toestel. */

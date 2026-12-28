@@ -16,5 +16,5 @@ mkdirSync('preview/data', { recursive: true });
 mkdirSync('preview/k'); snap.kaart.forEach((n, i) => cpSync(`preview-kaart/${n}.json`, `preview/k/${i}.json`));
 writeFileSync('preview/data/snapshot.json', JSON.stringify(snap));
 writeFileSync('preview/index.html', readFileSync('public/index.html', 'utf8').replace('src="app.js"', 'src="preview.js"')
-  .replace('</title>', '</title>\n<meta name="claude:search" content="App in het Nederlands om prullenbakken in de buitenruimte slim te legen. Elke bak krijgt een QR-sticker; de app leert van elke leging en voorspelt wanneer een bak vol is.">'));
+  .replace('</title>', '</title>\n<meta name="claude:search" content="App in het Nederlands om alle assets in de buitenruimte te plaatsen en bij te houden: prullenbakken, bomen, speeltoestellen, banken, lichtmasten en meer. Elke asset krijgt een QR-sticker en een planning.">'));
 console.log('Klaar: preview/'); process.exit(0);

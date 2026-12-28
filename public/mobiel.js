@@ -1,6 +1,7 @@
 // De telefoonversie: eigen schil, startscherm, kaart en sensorscherm. De overige schermen komen uit app.js met opmaak uit mobiel.css.
-import { TYPES, METRICS, KINDS, fmt, rulesFor } from './shared/types.js';
-import { html, put, renew, $, icon, badge, ago, nl, bak, stand, herkomst, statusNaam } from './ui.js';
+import { TYPES, METRICS, KINDS, fmt, isAsset, rulesFor } from './shared/types.js';
+import { gedaan } from './shared/beurt.js';
+import { html, put, renew, $, icon, badge, ago, nl, bak, stand, herkomst, statusNaam, feiten, ALGEMEEN } from './ui.js';
 import { plot } from './chart.js';
 
 export const TEL = matchMedia('(max-width:800px), (max-height:500px) and (pointer:coarse)');
@@ -30,20 +31,20 @@ document.addEventListener('focusout', () => setTimeout(() => { if (TEL.matches &
 const beeld = d => d.type === 'bin' ? bak(d.value, d.status) : html`<span class="rond ${d.status}">${icon(d.type, 22)}</span>`;
 const ORDE = { crit: 0, warn: 1, ok: 3, new: 4 };
 const DIEP = { overzicht: 0, kaart: 0, meldingen: 0, meer: 0, apparaat: 2, navigeer: 3 };
-const TERUG = { planning: 'Planning', problemen: 'Problemen', rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Alle bakken', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
-const TITEL = { overzicht: 'Bakken', meldingen: 'Meldingen', meer: 'Meer' };
+const TERUG = { planning: 'Planning', problemen: 'Problemen', rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Alle assets', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
+const TITEL = { overzicht: 'Assets', meldingen: 'Meldingen', meer: 'Meer' };
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function telefoon(x) {
-  let spoor = [], was = null, kies = '', zoek = '';
+  let spoor = [], was = null, kies = '', soort = '', zoek = '';
 
   function shell() {
     put($('#app'), html`<div class="tel"><header class="kop"><button class="iconbtn terug" data-act="terug" aria-label="Terug">${icon('back', 26)}</button><h1 id="title"></h1>
         <label class="wissel"><span id="pname"></span>${icon('down', 22)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></header>
       <main id="view" tabindex="-1"></main>
-      <nav class="balk" aria-label="Hoofdmenu">${[['kaart', 'Kaart', 'map'], ['overzicht', 'Bakken', 'bin'], null, ['meldingen', 'Meldingen', 'bell'], ['meer', 'Meer', 'dots']].map(k => k
+      <nav class="balk" aria-label="Hoofdmenu">${[['kaart', 'Kaart', 'map'], ['overzicht', 'Assets', 'asset'], null, ['meldingen', 'Meldingen', 'bell'], ['meer', 'Meer', 'dots']].map(k => k
         ? html`<a href="#${k[0]}" data-tab="${k[0]}">${icon(k[2], 25)}<span>${k[1]}</span><em></em></a>`
-        : x.can('medewerker') && html`<button class="plus" data-act="scan" aria-label="Scan een bak">${icon('qr', 27)}</button>`)}</nav></div>`);
+        : x.can('medewerker') && html`<button class="plus" data-act="scan" aria-label="Scan een asset">${icon('qr', 27)}</button>`)}</nav></div>`);
     $('#pick').onchange = e => { const v = e.target.value; e.target.value = x.P.id; v === 'new' ? x.projectForm() : x.openProject(Number(v)); };
   }
   /** Titel, terugknop en de richting waarin het scherm binnenschuift. */
@@ -74,33 +75,38 @@ export function telefoon(x) {
   function hero() {
     const { S } = x, bakken = S.devices.filter(d => d.type === 'bin' && d.value !== undefined), l = vol(), anders = new Set(S.alerts.filter(a => a.metric !== 'fill').map(a => a.device)).size;
     const volst = [...bakken].sort((a, b) => b.value - a.value)[0];
+    const beurt = S.alerts.filter(a => a.metric === 'beurt'), nu = beurt.filter(a => a.severity === 'crit').length, bijna = beurt.length - nu;
+    if (beurt.length) return html`<section class="hero actie"><div><h2>${nu ? `${nu} ${nu === 1 ? 'asset is' : 'assets zijn'} aan de beurt` : `${bijna} ${bijna === 1 ? 'asset is' : 'assets zijn'} bijna aan de beurt`}</h2><p>${l.length ? `En ${l.length} ${l.length === 1 ? 'bak is' : 'bakken zijn'} vol of bijna vol` : nu && bijna ? `Nog ${bijna} bijna aan de beurt` : 'Bekijk in welke volgorde je het snelst langsgaat'}</p></div><button class="btn" data-act="ronde" data-v="alles">${icon('route')}Bekijk de ronde</button></section>`;
     if (l.length) return html`<section class="hero actie"><div><h2>${l.length === 1 ? '1 bak is' : `${l.length} bakken zijn`} vol of bijna vol</h2><p>${volst.gemeld ? `${volst.name} is gemeld als vol` : `${volst.name} is waarschijnlijk het volst`}</p></div><button class="btn" data-act="ronde">${icon('route')}Bekijk de ronde</button></section>`;
     const droog = S.alerts.filter(a => a.metric === 'soil').length;
     if (droog) return html`<section class="hero actie"><div><h2>${droog === 1 ? '1 boom heeft' : `${droog} bomen hebben`} water nodig</h2><p>${volst ? 'Er hoeft nu geen bak geleegd te worden' : 'Bekijk in welke volgorde je het snelst langsgaat'}</p></div><button class="btn" data-act="ronde" data-v="tree">${icon('route')}Bekijk de ronde</button></section>`;
     if (anders) return html`<section class="hero"><div><h2>${anders} ${anders === 1 ? 'plek vraagt' : 'plekken vragen'} aandacht</h2><p>Er hoeft nu geen bak geleegd te worden</p></div><a class="btn" href="#meldingen">${icon('bell')}Bekijk meldingen</a></section>`;
-    if (S.devices.every(d => d.status === 'new')) return html`<section class="hero"><div><h2>De app leert je bakken kennen</h2><p>Leeg je een bak? Scan de sticker en tik aan hoe vol hij was.</p></div></section>`;
-    return html`<section class="hero"><div><h2>Alles in orde</h2><p>${volst ? `${volst.name} is het volst: ${stand(volst)}` : 'Geen meldingen'}</p></div></section>`;
+    if (S.devices.every(d => d.type === 'bin' && d.status === 'new')) return html`<section class="hero"><div><h2>De app leert je bakken kennen</h2><p>Leeg je een bak? Scan de sticker en tik aan hoe vol hij was.</p></div></section>`;
+    return html`<section class="hero"><div><h2>Alles in orde</h2><p>${volst ? `${volst.name} is het volst: ${stand(volst)}` : 'Er is nu niets aan de beurt'}</p></div></section>`;
   }
-  const rij = d => html`<li><button data-act="open" data-id="${d.id}">${beeld(d)}<span><b>${d.name}</b><small>${herkomst(d)}</small></span><strong class="${d.status}">${stand(d)}</strong></button></li>`;
+  const rij = d => html`<li><button data-act="open" data-id="${d.id}">${beeld(d)}<span><b>${d.name}</b><small>${herkomst(d)}</small></span><strong class="${d.status} ${d.beurt && 'woord'}">${stand(d)}</strong></button></li>`;
   function overzicht(el) {
     const { S, P } = x;
     if (P.none || !S.devices.length) {
       const n = S.devices.length;
-      put(el, html`<section class="begin">${bak(P.none ? 0 : 35, 'ok')}<h2>${P.none ? 'Welkom bij BOR-IoT' : 'Plaats je eerste bak'}</h2>
-        <p>${P.none ? 'Maak eerst een project of gemeente aan. Daarna plaats je je bakken.' : `Geef de bak een naam en tik aan waar hij staat in ${P.name}. Je krijgt meteen een QR-sticker.`}</p>
-        ${P.none ? x.can('beheerder') && html`<button class="btn" data-act="newproject">Project aanmaken</button>` : x.can('medewerker') && html`<button class="btn" data-act="add">Bak plaatsen</button>`}</section>`);
+      put(el, html`<section class="begin"><span class="beginic">${icon('asset', 84)}</span><h2>${P.none ? 'Welkom bij BOR-IoT' : 'Plaats je eerste asset'}</h2>
+        <p>${P.none ? 'Maak eerst een project of gemeente aan. Daarna plaats je alles wat er buiten staat.' : `Een prullenbak, boom, speeltoestel, bank of iets anders. Kies wat het is en tik aan waar het staat in ${P.name}.`}</p>
+        ${P.none ? x.can('beheerder') && html`<button class="btn" data-act="newproject">Project aanmaken</button>` : x.can('medewerker') && html`<button class="btn" data-act="add">Asset plaatsen</button>`}</section>`);
       return { update: () => (P.none ? x.P.none : x.S.devices.length === n) || x.go() };
     }
-    put(el, html`<div id="mhero"></div>${x.can('medewerker') && html`<button class="btn quiet plaatsknop" data-act="add">${icon('plus', 20)}Bak plaatsen</button>`}${S.devices.length > 8 && html`<label class="zoek">${icon('search', 20)}<input id="mzoek" type="search" placeholder="Zoek een bak" aria-label="Zoek een bak" value="${zoek}"></label>`}<div class="chips" id="mchips"></div><ul class="lijst" id="mlijst"></ul>`);
+    put(el, html`<div id="mhero"></div>${x.can('medewerker') && html`<button class="btn quiet plaatsknop" data-act="add">${icon('plus', 20)}Asset plaatsen</button>`}${S.devices.length > 8 && html`<label class="zoek">${icon('search', 20)}<input id="mzoek" type="search" placeholder="Zoek een asset" aria-label="Zoek een asset" value="${zoek}"></label>`}<div class="chips" id="msoort"></div><div class="chips dun" id="mchips"></div><ul class="lijst" id="mlijst"></ul>`);
     const update = () => {
-      const all = x.S.devices; if (!all.length) return x.go();
+      const alles = x.S.devices; if (!alles.length) return x.go();
+      const soorten = Object.keys(TYPES).filter(t => alles.some(d => d.type === t)); if (!soorten.includes(soort)) soort = '';
+      const all = alles.filter(d => !soort || d.type === soort);
+      renew($('#msoort'), soorten.length > 1 && html`<button data-act="msoort" data-v="" aria-pressed="${!soort}">${icon('asset', 19)}Alles</button>${soorten.map(t => html`<button data-act="msoort" data-v="${t}" aria-pressed="${t === soort}">${icon(t, 19)}${TYPES[t].plural}</button>`)}`);
       const tel = s => all.filter(d => d.status === s).length;
       if (kies && !tel(kies)) kies = '';
       renew($('#mhero'), html`${x.ritten(true)}${hero()}`);
-      const soort = Object.keys(ORDE).filter(tel);
-      renew($('#mchips'), soort.length > 1 && html`<button data-act="mkies" data-v="" aria-pressed="${!kies}">Alle ${all.length}</button>${soort.map(s => html`<button data-act="mkies" data-v="${s}" aria-pressed="${kies === s}">${statusNaam(s)} ${tel(s)}</button>`)}`);
+      const standen = Object.keys(ORDE).filter(tel), naam = s => soort === 'bin' ? statusNaam(s) : ALGEMEEN[s];
+      renew($('#mchips'), standen.length > 1 && html`<button data-act="mkies" data-v="" aria-pressed="${!kies}">Alle ${all.length}</button>${standen.map(s => html`<button data-act="mkies" data-v="${s}" aria-pressed="${kies === s}">${naam(s)} ${tel(s)}</button>`)}`);
       const l = all.filter(d => (!kies || d.status === kies) && d.name.toLowerCase().includes(zoek.toLowerCase())).sort((a, b) => ORDE[a.status] - ORDE[b.status] || (b.value ?? -1) - (a.value ?? -1));
-      renew($('#mlijst'), l.length ? l.map(rij) : html`<li class="empty">Geen bak met die naam.</li>`);
+      renew($('#mlijst'), l.length ? l.map(rij) : html`<li class="empty">Geen asset met die naam.</li>`);
     };
     if ($('#mzoek')) $('#mzoek').oninput = e => { zoek = e.target.value; update(); }; else zoek = '';
     update();
@@ -112,8 +118,8 @@ export function telefoon(x) {
     const { S, P } = x, los = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iPhone|iPad/.test(navigator.userAgent);
     const link = (href, ic, naam, uitleg) => html`<li><a href="#${href}"><i>${icon(ic, 22)}</i><span><b>${naam}</b>${uitleg && html`<small>${uitleg}</small>`}</span>${icon('next', 20)}</a></li>`;
     put(el, html`<section class="wie"><span class="avatar">${S.me.name[0].toUpperCase()}</span><div><b>${S.me.name}</b><small>${S.org.name}</small></div></section>
-      <h2 class="kopje">Werk</h2><ul class="menu">${x.can('medewerker') && html`<li><a href="#meer" data-act="add"><i>${icon('plus', 22)}</i><span><b>Bak plaatsen</b><small>Met meteen een QR-sticker</small></span>${icon('next', 20)}</a></li>`}${link('rondes', 'route', 'Rondes', 'De kortste weg langs volle bakken')}${link('planning', 'calendar', 'Planning', 'Wanneer elke bak vol raakt')}${link('problemen', 'let', 'Problemen', x.problemen() ? `${x.problemen()} open` : 'Kapot, graffiti of afval ernaast')}${link('apparaten', 'list', 'Alle bakken', 'Lijst met stand en laatste leging')}${link('analyse', 'chart', 'Analyse', 'Welke bakken vaker of minder vaak legen')}${link('regels', 'bell', 'Slimme regels', 'Wanneer je een melding krijgt')}</ul>
-      <h2 class="kopje">Beheer</h2><ul class="menu">${x.can('medewerker') && html`<li><a href="#meer" data-act="stickers"><i>${icon('qr', 22)}</i><span><b>QR-stickers</b><small>Afdrukken voor al je bakken</small></span>${icon('next', 20)}</a></li>`}${link('projecten', 'layers', 'Projecten en gemeentes', P.none ? 'Nog geen project' : `Nu: ${P.name} (${KINDS[P.kind].toLowerCase()})`)}${link('instellingen', 'gear', 'Instellingen', 'Meldingen, huisstijl, wachtwoord en team')}</ul>
+      <h2 class="kopje">Werk</h2><ul class="menu">${x.can('medewerker') && html`<li><a href="#meer" data-act="add"><i>${icon('plus', 22)}</i><span><b>Asset plaatsen</b><small>Met meteen een QR-sticker</small></span>${icon('next', 20)}</a></li>`}${link('rondes', 'route', 'Rondes', 'De kortste weg langs alles wat aan de beurt is')}${link('planning', 'calendar', 'Planning', 'Wat er wanneer moet gebeuren')}${link('problemen', 'let', 'Problemen', x.problemen() ? `${x.problemen()} open` : 'Kapot, gevaarlijk of vies')}${link('apparaten', 'asset', 'Alle assets', 'Lijst met stand en laatste keer')}${link('analyse', 'chart', 'Analyse', 'Welke bakken vaker of minder vaak legen')}${link('regels', 'bell', 'Slimme regels', 'Wanneer je een melding krijgt')}</ul>
+      <h2 class="kopje">Beheer</h2><ul class="menu">${x.can('medewerker') && html`<li><a href="#meer" data-act="stickers"><i>${icon('qr', 22)}</i><span><b>QR-stickers</b><small>Afdrukken voor al je assets</small></span>${icon('next', 20)}</a></li>`}${link('projecten', 'layers', 'Projecten en gemeentes', P.none ? 'Nog geen project' : `Nu: ${P.name} (${KINDS[P.kind].toLowerCase()})`)}${link('instellingen', 'gear', 'Instellingen', 'Meldingen, huisstijl, wachtwoord en team')}</ul>
       ${!los && !x.PRE && html`<details class="install"><summary><i>${icon('phone', 22)}</i><span><b>Zet BOR-IoT op je beginscherm</b><small>Dan opent hij als een gewone app</small></span></summary><ol class="steps">${ios
         ? html`<li>Open deze pagina in Safari en tik op het deelknopje (vierkant met pijl omhoog).</li><li>Kies <q>Zet op beginscherm</q>.</li><li>Tik op <q>Voeg toe</q>.</li>`
         : html`<li>Tik in Chrome rechtsboven op de drie puntjes.</li><li>Kies <q>Toevoegen aan startscherm</q> of <q>App installeren</q>.</li>`}</ol></details>`}
@@ -124,38 +130,39 @@ export function telefoon(x) {
   /* ---------- sensor ---------- */
   const delen = [['24h', 'Dag'], ['7d', 'Week'], ['30d', 'Maand']];
   function apparaat(el, id, tabs) {
-    const D = x.D, t = TYPES[x.byId(id).type], m = t.primary, pub = x.byId(id).config.public, op = x.can('medewerker') && !pub, keep = {}, view = {};
+    const D = x.D, eerst = x.byId(id), t = TYPES[eerst.type], m = t.primary, kaal = !!eerst.beurt, klaar = gedaan(eerst), pub = eerst.config.public, op = x.can('medewerker') && !pub, keep = {}, view = {};
     put(el, html`${tabs}<section class="stand2" id="mstand"></section>
-      <div class="doen">${op && (t.visit && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon('nav')}Route</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && t.primary === 'fill' && html`<button class="btn quiet plaatsknop" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${op && html`<div class="doen drie"><button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let')}Probleem</button><button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr')}Sticker</button><button class="btn quiet" data-act="aanpassen" data-id="${id}">${icon('gear')}Aanpassen</button></div>`}
+      <div class="doen ${kaal && 'breed'}">${op && (klaar && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${klaar}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon('nav')}Route</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && t.primary === 'fill' && html`<button class="btn quiet plaatsknop" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${op && html`<div class="doen drie"><button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let')}Probleem</button>${isAsset(eerst.type) && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr')}Sticker</button>`}<button class="btn quiet" data-act="aanpassen" data-id="${id}">${icon('gear')}Aanpassen</button></div>`}
       <div id="malarm"></div>
-      <section class="vlak"><header><h2>Verloop</h2><div class="seg small">${delen.map(([k, l]) => html`<button data-act="mduur" data-v="${k}" aria-pressed="${k === D.range}">${l}</button>`)}</div></header><div class="plot" id="mplot"></div></section>
+      ${!kaal && html`<section class="vlak"><header><h2>Verloop</h2><div class="seg small">${delen.map(([k, l]) => html`<button data-act="mduur" data-v="${k}" aria-pressed="${k === D.range}">${l}</button>`)}</div></header><div class="plot" id="mplot"></div></section>`}
       <section class="vlak"><dl id="mlijst2"></dl></section>`);
     view.update = () => {
       const d = x.byId(id); if (!d) { location.hash = 'kaart'; return; }
       $('#title').textContent = d.name;
       const eta = x.etaText(d);
-      renew($('#mstand'), html`${beeld(d)}<div><strong>${d.geschat && stand(d).startsWith('±') ? html`<i class="circa">±</i>${stand(d).slice(2)}` : stand(d) || '?'}</strong>${badge(d.status, d.type)}<small>${herkomst(d)}</small>${eta && d.status !== 'crit' && html`<small class="eta">${eta[0].toUpperCase() + eta.slice(1)}</small>`}</div>`);
+      renew($('#mstand'), html`${beeld(d)}<div><strong class="${d.beurt && 'woord'}">${d.geschat && stand(d).startsWith('±') ? html`<i class="circa">±</i>${stand(d).slice(2)}` : stand(d) || (d.beurt ? t.label : '?')}</strong>${badge(d.status, d)}<small>${herkomst(d)}</small>${eta && d.status !== 'crit' && html`<small class="eta">${eta[0].toUpperCase() + eta.slice(1)}</small>`}</div>`);
       renew($('#malarm'), x.S.alerts.filter(a => a.device === id).map(a => html`<div class="melding ${a.severity}"><span><b>${x.alertText(a)}</b><small>${a.ack_by ? 'Opgepakt door ' + a.ack_by : ago(a.opened)}</small></span>${!a.ack_by && x.can('medewerker') && html`<button class="btn small quiet" data-act="ack" data-id="${a.id}">Oppakken</button>`}</div>`));
-      renew($('#mlijst2'), html`${d.type === 'bin' ? html`<div><dt>Vult per dag</dt><dd>${d.per_dag == null ? 'nog niet bekend' : 'ongeveer ' + nl(d.per_dag) + '%'}</dd></div><div><dt>Laatst geleegd</dt><dd>${d.geleegd ? ago(d.geleegd) : 'nog niet'}</dd></div>` : t.metrics.filter(k => k !== m && d.last[k] !== undefined).map(k => html`<div><dt>${METRICS[k].label}</dt><dd>${fmt(k, d.last[k])}</dd></div>`)}`);
+      renew($('#mlijst2'), html`${(kaal || d.type === 'bin') && feiten(d).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}${kaal ? '' : d.type === 'bin' ? html`<div><dt>Vult per dag</dt><dd>${d.per_dag == null ? 'nog niet bekend' : 'ongeveer ' + nl(d.per_dag) + '%'}</dd></div><div><dt>Laatst geleegd</dt><dd>${d.geleegd ? ago(d.geleegd) : 'nog niet'}</dd></div>` : t.metrics.filter(k => k !== m && d.last[k] !== undefined).map(k => html`<div><dt>${METRICS[k].label}</dt><dd>${fmt(k, d.last[k])}</dd></div>`)}`);
       if ($('#mplot .empty')) teken();
     };
     async function teken() {
       const range = D.range, pts = await x.api('GET', `/devices/${id}/series?metric=${m}&range=${range}`).catch(() => []), box = $('#mplot');
       if (!box || range !== D.range) return;
       const d = x.byId(id); if (!d) return;
-      view.redraw = plot(box, [{ metric: m, name: d.geschat ? 'geschat uit de legingen' : d.name, pts }], { keep, limits: rulesFor(x.S.rules, d.type, d.config, m).map(r => ({ value: r.value, label: `${statusNaam(r.severity, d.type)} ${fmt(m, r.value)}` })) });
+      view.redraw = plot(box, [{ metric: m, name: d.geschat ? 'geschat uit de legingen' : d.name, pts }], { keep, limits: rulesFor(x.S.rules, d.type, d.config, m).map(r => ({ value: r.value, label: `${statusNaam(r.severity, d)} ${fmt(m, r.value)}` })) });
     }
-    view.duur = () => { keep.win = [0, 1]; teken(); }; view.every = teken; view.resize = () => view.redraw?.();
-    view.update(); teken();
+    view.duur = () => { keep.win = [0, 1]; teken(); }; view.every = kaal ? null : teken; view.resize = () => view.redraw?.();
+    view.update(); if (!kaal) teken();
     return view;
   }
 
   const act = {
     terug,
+    msoort: e => { soort = e.dataset.v; kies = ''; x.view.update(); },
     mkies: e => { kies = e.dataset.v; x.view.update(); },
     mduur: e => { x.D.range = e.dataset.v; e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e)); x.view.duur(); },
     ronde: e => {
-      const boom = e?.dataset.v === 'tree'; x.R.keuze = null; x.R.type = boom ? 'tree' : 'bin';
+      const v = e?.dataset.v || 'bin', boom = v === 'tree'; x.R.keuze = null; x.R.type = v; if (!boom && v !== 'bin') { location.hash = 'rondes'; return; }
       if (boom) { const g = rulesFor(x.S.rules, 'tree', {}, 'soil').map(r => r.value); if (g.length) x.R.tree = Math.max(10, Math.min(50, Math.ceil(Math.max(...g) / 5) * 5)); location.hash = 'rondes'; return; }
       const g = rulesFor(x.S.rules, 'bin', {}, 'fill').map(r => r.value); if (g.length) x.R.bin = Math.max(10, Math.min(95, Math.floor(Math.min(...g) / 5) * 5)); location.hash = 'rondes'; },
   };

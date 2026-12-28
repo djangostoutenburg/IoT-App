@@ -102,3 +102,6 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}html{touch-action
 .doen.drie{margin-top:8px}.doen.drie .btn{font-size:15px;padding:0 4px;gap:6px}
 .circa{font-style:normal;font-weight:500;font-size:.5em;margin-right:4px;vertical-align:.35em}
 .plaatsknop{margin:12px 16px 0;width:calc(100% - 32px)}
+.chips button{display:inline-flex;align-items:center;gap:7px}.chips.dun{padding-top:10px}.beginic{display:grid;place-items:center;width:136px;height:136px;border-radius:42px;background:#e0f0e2;color:var(--btn);margin-bottom:8px}.soorten div{grid-template-columns:repeat(3,minmax(0,1fr))}.soorten button{border:0;background:#eff3f0;font-size:13.5px;padding:10px 4px}
+.lijst strong.woord,.plandag strong.woord{font-size:16px;white-space:nowrap}.stand2 strong.woord{font-size:36px;line-height:1.05}.doen.breed{grid-template-columns:1fr 1fr;display:grid}.doen.breed [data-act=visit]{grid-column:1/-1}.v-apparaten .devices tr>:nth-child(4){display:none}
+.v-meldingen .time{white-space:nowrap}

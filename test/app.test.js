@@ -5,6 +5,7 @@ const { server } = await import('../server/index.js');
 const { volgorde, km } = await import('../shared/route.js');
 const { BEGIN, sketch, leesCode, maakCode, slaapMinuten, offlineAfter } = await import('../shared/bord.js');
 const { forecast } = await import('../shared/forecast.js');
+const { PLANS } = await import('../shared/types.js');
 const { isPublic, checkWebhook } = await import('../server/notify.js');
 const { checkOffline } = await import('../server/ingest.js');
 const { run } = await import('../server/db.js');
@@ -145,7 +146,7 @@ test('The Things Stack-webhook', async () => {
 test('abonnementslimiet, regels en offline', async () => {
   const c = await signup('f@test.nl');
   let first;
-  for (let i = 0; i < 10; i++) { const r = await c('POST', '/api/devices', { type: 'climate', name: 'T' + i, ...place }); first ??= r.data; }
+  for (let i = 0; i < PLANS.proef.devices; i++) { const r = await c('POST', '/api/devices', { type: 'climate', name: 'T' + i, ...place }); first ??= r.data; }
   assert.equal((await c('POST', '/api/devices', { type: 'climate', name: 'T11', ...place })).status, 402);
   await send(first.key, { temperature: 20 });
   const rule = (await state(c)).rules.find(r => r.type === 'climate' && r.op === '>' && r.severity === 'warn');
@@ -273,6 +274,19 @@ test('bak zonder sensor: legen met hoe vol, schatting, bewoner meldt vol en rapp
   assert.equal(Math.round(S.devices[0].last.fill), 50, 'ingevulde stand blijft staan'); assert.equal(S.visits.filter(v => v.device === d.id).length, 2, 'telt niet als leging');
   run('UPDATE devices SET last_seen = ? WHERE id = ?', Date.now() - 6e4, d.id); assert.equal(Math.round((await kijk()).devices[0].last.fill), 50, 'gaat voor een oudere meting');
   await c('DELETE', '/api/devices/' + d.id); assert.equal((await client()('GET', '/api/bord/' + d.bord)).status, 404, 'sticker van een verwijderde bak');
+});
+
+test('asset zonder sensor: plaatsen, aan de beurt, gedaan en melden', async () => {
+  const c = await login('a@test.nl'), DAG = 864e5, p = (await state(c)).projects[0].id;
+  const maak = (type, config) => c('POST', '/api/devices', { project: p, type, name: type, ...place, config }), zie = async id => { const S = await state(c); return { d: S.devices.find(x => x.id === id), a: S.alerts.filter(x => x.device === id) }; };
+  const { data: g } = await maak('speeltoestel', { laatst: Date.now() - 31 * DAG, nummer: 'SP-1', jaar: 2019, staat: 'goed' }); assert.match(g.bord, /^[0-9A-Z]{16}$/);
+  let x = await zie(g.id); assert.deepEqual([x.d.beurt.taak, x.d.beurt.dagen, x.d.config.nummer, x.a[0].severity], ['controle', 30, 'SP-1', 'crit']);
+  assert.equal((await c('POST', `/api/alerts/${x.a[0].id}/ack`)).status, 200); assert.ok((await zie(g.id)).a[0].ack_by);
+  await c('POST', `/api/devices/${g.id}/visit`); x = await zie(g.id); assert.equal(x.a.length, 0); assert.ok(Math.abs(x.d.eta - Date.now() - 30 * DAG) < 6e4);
+  await c('PATCH', `/api/devices/${g.id}`, { config: { dagen: 7, taak: 'schoon', staat: '' } }); x = await zie(g.id); assert.deepEqual([x.d.beurt.taak, x.d.beurt.dagen, x.d.config.staat, x.d.config.jaar], ['schoon', 7, undefined, 2019]);
+  for (const slecht of [{ dagen: 0 }, { taak: 'x' }, { staat: 'x' }, { jaar: 12 }, { laatst: Date.now() + 9 * DAG }]) assert.equal((await maak('bank', slecht)).status, 400, JSON.stringify(slecht));
+  assert.deepEqual([(await client()('GET', '/api/bord/' + g.bord)).data.type, (await client()('POST', '/api/bord/' + g.bord, { soort: 'gevaar' })).status], ['speeltoestel', 200]);
+  const m = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Amsterdam' }).slice(0, 7); assert.deepEqual((await c('GET', `/api/maand?project=${p}&maand=${m}`)).data.werk, [{ type: 'speeltoestel', taak: 'schoon', aantal: 1, assets: 1 }]);
 });
 
 test('navigatie: eenrichtingsweg, bocht en rotonde', async () => {

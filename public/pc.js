@@ -1,7 +1,8 @@
 // Extra onderdelen voor het grote scherm: kerncijfers, planning, ranglijst, sensorgegevens en het scherm Analyse.
 import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
-import { html, put, renew, $, icon, when, nl, stand, toast } from './ui.js';
+import { TYPES } from './shared/types.js';
+import { html, put, renew, $, icon, when, nl, stand, toast, feiten, nogDagen } from './ui.js';
 import { widget } from './widgets.js';
 
 const DAG = 864e5;
@@ -15,31 +16,36 @@ export function pc(x) {
   /* ---------- dashboard ---------- */
   function cijfers(l) {
     const b = bakken(l), nu = Date.now(), vol = new Set(x.S.alerts.filter(a => a.metric === 'fill').map(a => a.device)), straks = b.filter(d => d.eta && d.eta < nu + DAG && !vol.has(d.id)).length;
-    const n = f => l.filter(f).length, legen = n(d => vol.has(d.id)), droog = x.S.alerts.filter(a => a.metric === 'soil').length, leert = n(d => d.status === 'new'), prob = x.problemen();
-    return kpi([['Bakken', b.length, `${b.filter(d => d.status === 'ok').length} in orde`, 'alle'],
-      b.length && ['Nu legen', legen, legen ? 'bekijk de ronde' : 'niets te doen', 'ronde', legen && 'crit'],
+    const n = f => l.filter(f).length, legen = n(d => vol.has(d.id)), droog = x.S.alerts.filter(a => a.metric === 'soil').length, leert = n(d => d.type === 'bin' && d.status === 'new'), prob = x.problemen();
+    const doen = l.filter(d => d.beurt?.dagen), nuDoen = doen.filter(d => d.status === 'crit').length, week = doen.filter(d => d.status !== 'crit' && d.eta && nogDagen(d) <= 7).length;
+    return kpi([['Assets', l.length, `${n(d => d.status === 'ok' || d.status === 'new' && d.type !== 'bin')} in orde`, 'alle'],
+      doen.length && ['Nu aan de beurt', nuDoen, nuDoen ? 'bekijk de ronde' : 'niets te doen', 'allesronde', nuDoen && 'crit'],
+      doen.length && ['Komende week', week, 'aan de beurt', 'eta'],
+      b.length && ['Bakken nu legen', legen, legen ? 'bekijk de ronde' : 'niets te doen', 'ronde', legen && 'crit'],
       b.length && ['Vol binnen 24 uur', straks, 'verwacht', 'eta'],
-      b.length && ['Gemiddeld gevuld', nl(b.reduce((s, d) => s + d.value, 0) / b.length) + '%', 'geschat', 'stand'],
-      l.some(d => d.type === 'tree') && ['Water nodig', droog, droog ? 'bekijk de ronde' : 'niets te doen', 'waterronde', droog && 'crit'],
-      !droog && ['Leren nog', leert, leert ? 'scan ze bij het legen' : 'alles is voorspelbaar', 'leert'],
+      !doen.length && b.length && ['Gemiddeld gevuld', nl(b.reduce((s, d) => s + d.value, 0) / b.length) + '%', 'geschat', 'stand'],
+      l.some(d => d.type === 'tree' && !d.beurt) && ['Water nodig', droog, droog ? 'bekijk de ronde' : 'niets te doen', 'waterronde', droog && 'crit'],
+      !doen.length && leert > 0 && ['Bakken leren nog', leert, leert ? 'scan ze bij het legen' : 'alles is voorspelbaar', 'leert'],
       ['Problemen', prob, prob ? 'open' : 'niets gemeld', 'problemen', prob && 'warn']]);
   }
-  /** Welke bakken zijn de komende week op welke dag vol. */
+  /** Wat is de komende week op welke dag vol of aan de beurt. */
   function planning(l) {
     const nu = Date.now(), start = new Date(); start.setHours(0, 0, 0, 0);
     const dagen = Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return { t: +d, l: [] }; }), vol = new Set(x.S.alerts.filter(a => a.metric === 'fill').map(a => a.device));
-    for (const d of bakken(l)) { const t = vol.has(d.id) ? nu : d.eta; if (!t) continue; const i = dagen.findLastIndex(q => q.t <= Math.max(t, nu)); if (t < dagen[6].t + DAG) dagen[i].l.push(d); }
-    if (!dagen.some(d => d.l.length)) return html`<p class="empty">Nog geen verwachting. Na een paar legingen zie je hier wanneer elke bak vol raakt.</p>`;
-    return html`<ol class="week">${dagen.map((d, i) => html`<li><b>${dagnaam(d.t, i)}</b><div>${d.l.slice(0, 6).map(s => html`<button data-act="open" data-id="${s.id}" class="${vol.has(s.id) && 'nu'}">${s.name}</button>`)}${d.l.length > 6 && html`<small>en ${d.l.length - 6} meer</small>`}${!d.l.length && html`<small>geen</small>`}</div></li>`)}</ol>`;
+    for (const d of l.filter(d => d.beurt || d.type === 'bin' && d.value !== undefined)) { const t = vol.has(d.id) ? nu : d.eta; if (!t) continue; const i = dagen.findLastIndex(q => q.t <= Math.max(t, nu)); if (t < dagen[6].t + DAG) dagen[i].l.push(d); }
+    if (!dagen.some(d => d.l.length)) return html`<p class="empty">De komende week staat er niets op de planning.</p>`;
+    return html`<ol class="week">${dagen.map((d, i) => html`<li><b>${dagnaam(d.t, i)}</b><div>${d.l.slice(0, 6).map(s => html`<button data-act="open" data-id="${s.id}" class="${(vol.has(s.id) || s.beurt && s.status === 'crit') && 'nu'}">${icon(s.type, 15)}${s.name}</button>`)}${d.l.length > 6 && html`<small>en ${d.l.length - 6} meer</small>`}${!d.l.length && html`<small>geen</small>`}</div></li>`)}</ol>`;
   }
   const ranglijst = l => { const b = bakken(l).sort((p, q) => q.value - p.value).slice(0, 12); return b.length ? html`<ol class="rang">${b.map(d => html`<li><button data-act="open" data-id="${d.id}"><span>${d.name}</span><i class="baan"><i class="${d.status}" style="width:${d.value}%"></i></i><b>${stand(d)}</b><small>${d.gemeld ? 'gemeld' : d.geschat ? 'geschat' : 'gemeten'}</small></button></li>`)}</ol>` : html`<p class="empty">Nog niets te schatten.</p>`; };
-  const extra = l => bakken(l).length || l.some(d => d.type === 'bin') ? html`${widget('week', 'Wanneer raakt wat vol', '', 'c5')}${widget('rang', 'Volste bakken', '', 'c7')}` : '';
-  const vul = l => { renew($('#kpis'), cijfers(l)); if ($('#b-week')) { renew($('#b-week'), planning(l)); renew($('#b-rang'), ranglijst(l)); } };
+  /** Per soort: hoeveel er zijn en wat aandacht vraagt. */
+  const soorten = l => html`<ul class="soortlijst">${Object.entries(TYPES).map(([k, t]) => [k, t, l.filter(d => d.type === k)]).filter(r => r[2].length).map(([k, t, r]) => { const nu = r.filter(d => d.status === 'crit').length, bijna = r.filter(d => d.status === 'warn').length; return html`<li><button data-act="soortlijst" data-v="${k}">${icon(k, 24)}<span><b>${r.length === 1 ? t.label : t.plural}</b><small class="${nu ? 'crit' : bijna ? 'warn' : ''}">${nu ? `${nu} nu${bijna ? `, ${bijna} binnenkort` : ''}` : bijna ? `${bijna} binnenkort` : 'in orde'}</small></span><strong>${r.length}</strong></button></li>`; })}</ul>`;
+  const extra = (l, filter) => { const b = l.some(d => d.type === 'bin'), w = b || l.some(d => d.beurt); return html`${w && widget('week', 'Wat is wanneer aan de beurt', '', filter && !b ? 'c12' : 'c5')}${!filter && widget('soort', 'Per soort', '', w ? 'c7' : 'c12')}${b && widget('rang', 'Volste bakken', '', filter ? 'c7' : 'c12')}`; };
+  const vul = l => { renew($('#kpis'), cijfers(l)); for (const [k, f] of [['week', planning], ['rang', ranglijst], ['soort', soorten]]) if ($('#b-' + k)) renew($('#b-' + k), f(l)); };
 
   /* ---------- bak ---------- */
-  const bakinfo = d => { const r = (a, b) => b != null && b !== false && html`<div><dt>${a}</dt><dd>${b}</dd></div>`; return html`<dl class="feiten">
+  const bakinfo = d => { const r = (a, b) => b != null && b !== false && html`<div><dt>${a}</dt><dd>${b}</dd></div>`; if (d.type !== 'bin') return html`<dl class="feiten">${feiten(d).map(([k, v]) => r(k, v))}${r('Plek', html`<button class="link plekknop" data-act="navigeer" data-id="${d.id}">Route hierheen</button>`)}</dl>`; return html`<dl class="feiten">
     ${r('Laatst geleegd', d.geleegd ? when(d.geleegd) : 'nog niet')}${r('Waarschijnlijk vol', d.value === undefined ? `na nog ${d.nodig} keer legen bekend` : d.eta ? when(d.eta) : d.status === 'crit' ? 'nu' : 'voorlopig niet')}${r('Vult per dag', d.per_dag != null && 'ongeveer ' + nl(d.per_dag) + '%')}${r('Opgegeven vultijd', d.config.vol_dagen && `${d.config.vol_dagen} ${d.config.vol_dagen === 1 ? 'dag' : 'dagen'}`)}
-    ${r('Plek', html`<button class="link plekknop" data-act="navigeer" data-id="${d.id}">Route hierheen</button>`)}</dl>`; };
+    ${feiten(d).slice(1).map(([k, v]) => r(k, v))}${r('Plek', html`<button class="link plekknop" data-act="navigeer" data-id="${d.id}">Route hierheen</button>`)}</dl>`; };
   const hoeVol = l => l.van == null ? 'Geleegd' : `Geleegd, was ${VOL[l.van].toLowerCase()}`;
   async function legingen(el, d, range) {
     const [r] = await x.api('GET', `/report?project=${d.project}&device=${d.id}&range=${range === '24h' ? '7d' : range}`).catch(() => []);
@@ -78,6 +84,7 @@ export function pc(x) {
   }
 
   const act = {
+    soortlijst: e => { Object.assign(x.q, { text: '', status: '', soort: e.dataset.v }); location.hash = 'apparaten'; },
     aduur: e => { A.range = e.dataset.v; e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e)); x.view.update(); },
     asort: e => { A.op = e.dataset.v; teken(); },
     aprint: () => print(),
@@ -87,7 +94,7 @@ export function pc(x) {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeffnaam;legingen;gevuld bij legen (%);vult per dag (%);vol aangetroffen;advies\r\n' + A.rij.map(r => [t(r.d.name), r.legingen.length, g(r.bij), g(r.per_dag), r.vol, ADVIES[r.advies][0]].join(';')).join('\r\n')], { type: 'text/csv' }));
       a.download = `bor-iot-rapport-${DUUR[A.range]}-dagen.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
     },
-    kpi: e => { const v = e.dataset.v; if (v === 'ronde' || v === 'waterronde') return x.ronde(v === 'ronde' ? 'bin' : 'tree'); if (v === 'problemen') return void (location.hash = v); Object.assign(x.q, { text: '', status: v === 'leert' ? 'new' : '', sort: { stand: 'stand', eta: 'eta' }[v] ?? 'status', om: false }); location.hash = 'apparaten'; },
+    kpi: e => { const v = e.dataset.v; if (/ronde$/.test(v)) return x.ronde({ ronde: 'bin', waterronde: 'tree', allesronde: 'alles' }[v]); if (v === 'problemen') return void (location.hash = v); Object.assign(x.q, { text: '', soort: v === 'leert' ? 'bin' : '', status: v === 'leert' ? 'new' : '', sort: { stand: 'stand', eta: 'eta' }[v] ?? 'status', om: false }); location.hash = 'apparaten'; },
   };
   return { act, extra, vul, bakinfo, legingen, analyse };
 }

@@ -1,0 +1,36 @@
+// Assets zonder sensor: wanneer is de volgende beurt? De app telt vanaf de laatste keer dat iemand aantikte dat het werk gedaan is.
+import { TAKEN, TYPES } from './types.js';
+
+const DAG = 864e5;
+export const STAAT = { goed: 'Goed', matig: 'Matig', slecht: 'Slecht' };
+/** Zolang van tevoren staat een asset op 'bijna aan de beurt'. */
+const vooraf = dagen => Math.min(7, dagen / 4) * DAG;
+export const taakVan = d => d.config?.taak ?? TYPES[d.type].taak;
+export const dagenVan = d => taakVan(d) === 'geen' ? null : d.config?.dagen ?? TYPES[d.type].dagen;
+/** Waarmee deze asset zijn stand aangeeft: met een sensor de meting, een bak zijn vulgraad en de rest de tijd sinds de laatste beurt. */
+export const primair = d => d.beurt ? 'beurt' : TYPES[d.type].primary;
+/** Wat je aantikt als het werk klaar is. */
+export const gedaan = d => d.beurt ? TAKEN[d.beurt.taak][1] : TYPES[d.type].visit;
+
+/** Controleert wat iemand over een asset invult. Geeft alleen terug wat is ingevuld. */
+export function gegevens(type, c, need, now = Date.now()) {
+  const uit = {}, tekst = (k, wat, max) => { const v = String(c[k] ?? '').trim(); need(v.length <= max, `${wat} is te lang, houd het onder ${max} tekens`); if (v) uit[k] = v; };
+  tekst('nummer', 'Het nummer', 60); tekst('merk', TYPES[type].merk ?? 'Merk of type', 80); tekst('notitie', 'De notitie', 500);
+  if (c.jaar != null) { need(Number.isInteger(c.jaar) && c.jaar >= 1500 && c.jaar <= new Date(now).getFullYear() + 1, 'Dit jaartal klopt niet'); uit.jaar = c.jaar; }
+  if (c.staat) { need(Object.hasOwn(STAAT, c.staat), 'Kies hoe de asset eraan toe is'); uit.staat = c.staat; }
+  if (!TYPES[type].taak) return uit;
+  if (c.taak != null) { need(Object.hasOwn(TAKEN, c.taak), 'Kies wat er moet gebeuren'); uit.taak = c.taak; }
+  if (c.dagen != null) { need(Number.isInteger(c.dagen) && c.dagen >= 1 && c.dagen <= 3650, 'Kies 1 dag tot 10 jaar'); uit.dagen = c.dagen; }
+  for (const k of ['laatst', 'sinds']) if (c[k] != null) { need(Number.isFinite(c[k]) && c[k] > 0 && c[k] <= now + DAG, 'De datum van de laatste keer ligt in de toekomst'); uit[k] = Math.round(c[k]); }
+  return uit;
+}
+
+/** Alles over één asset zonder sensor. bezoeken: [{ ts }]. Zelfde vorm als bekijkBak. */
+export function bekijkBeurt(d, { bezoeken = [] } = {}, now = Date.now()) {
+  const taak = taakVan(d), dagen = dagenVan(d), c = d.config ?? {}, vorige = Math.max(c.laatst ?? 0, ...bezoeken.map(v => v.ts)) || null, begin = vorige ?? c.sinds ?? null;
+  const eta = dagen && begin ? begin + dagen * DAG : null, bijna = eta && eta - vooraf(dagen), alerts = [];
+  if (eta && now >= bijna) { const laat = now >= eta, t = laat ? eta : bijna; alerts.push({ id: `${d.id}-beurt`, device: d.id, metric: 'beurt', severity: laat ? 'crit' : 'warn', value: null, opened: t, since: t, closed: null }); }
+  const deel = eta ? Math.round(Math.min(100, Math.max(0, (now - begin) / (dagen * DAG) * 100)) * 10) / 10 : undefined;
+  // Nieuw blijft nieuw tot de eerste beurt in zicht komt. Alleen bijhouden: altijd in orde.
+  return { d: { beurt: { taak, dagen, vorige }, last: !dagen ? { beurt: 0 } : deel !== undefined && (vorige || alerts.length) ? { beurt: deel } : {}, last_seen: vorige, geleegd: vorige, eta }, punten: [], alerts };
+}

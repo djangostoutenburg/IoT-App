@@ -1,5 +1,6 @@
 import { all, get, run, tx } from './db.js';
-import { KINDS, METRICS, TYPES, PLANS, ROLES } from '../shared/types.js';
+import { KINDS, METRICS, TYPES, PLANS, ROLES, isAsset } from '../shared/types.js';
+import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { opgepakt, vakken } from '../shared/toets.js';
 import { LEER, VERS, bekijkBak, isVol } from '../shared/schatting.js';
 import { BEGIN, afstanden, leesCode, meetwijze, offlineAfter, ritme, vast } from '../shared/bord.js';
@@ -43,6 +44,7 @@ function config(type, c = {}) {
     const dagen = c.vol_dagen; need(dagen == null || (Number.isInteger(dagen) && dagen >= 1 && dagen <= 60), 'Kies 1 tot 60 dagen'); out.vol_dagen = dagen ?? null;
     Object.assign(out, afstanden({ depth_cm: c.depth_cm ?? 100, full_cm: c.full_cm ?? 0 }, need), meetwijze(c, need));
   }
+  Object.assign(out, gegevens(type, c, need));
   if (TYPES[type].waters) {
     const a = c.auto ?? {};
     out.auto = { on: !!a.on, below: num(a.below ?? 20, 0, 100, 'Grens voor bodemvocht'), liters: num(a.liters ?? 40, 1, 500, 'Aantal liters') };
@@ -81,21 +83,21 @@ const kast = user => ({
   bezoeken: van => bezoeken(user.org, van - 14 * 864e5),
 });
 const bezoeken = (org, van = Infinity) => all('SELECT v.device, v.by, v.ts, v.vol, v.kijk FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Math.min(van, Date.now() - LEER));
-/** Een bak zonder metende sensor rekent met zijn legingen. */
-const schatbaar = d => d.type === 'bin' && !d.source && !(d.last_seen > Math.max(Date.now() - VERS, get('SELECT MAX(ts) AS ts FROM visits WHERE device = ?', d.id)?.ts ?? 0)); // wat iemand daarna aantikt, gaat voor
+/** Een bak zonder metende sensor rekent met zijn legingen, een andere asset met de tijd sinds de laatste beurt. */
+const schatbaar = d => (d.type === 'bin' || !!TYPES[d.type].taak) && !d.source && !(d.last_seen > Math.max(Date.now() - VERS, get('SELECT MAX(ts) AS ts FROM visits WHERE device = ?', d.id)?.ts ?? 0)); // wat iemand daarna aantikt, gaat voor
 function schat(org, k, lijst) {
   const v = bezoeken(org), rules = all('SELECT * FROM rules WHERE org = ? AND enabled = 1', org), acks = k.open('acks');
-  return new Map(lijst.filter(schatbaar).map(d => { const r = bekijkBak(view(d), { legingen: v.filter(x => x.device === d.id), gemeld: volGemeld(k, d.id), rules }); return [d.id, { ...r, alerts: r.alerts.map(a => opgepakt(a, acks)) }]; }));
+  return new Map(lijst.filter(schatbaar).map(d => { const r = d.type !== 'bin' ? bekijkBeurt(view(d), { bezoeken: v.filter(x => x.device === d.id) }) : bekijkBak(view(d), { legingen: v.filter(x => x.device === d.id), gemeld: volGemeld(k, d.id), rules }); return [d.id, { ...r, alerts: r.alerts.map(a => opgepakt(a, acks)) }]; }));
 }
-const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.name bak FROM zaken z JOIN orgs o ON o.id = z.org JOIN devices d ON d.id = json_extract(z.data, '$.device') WHERE z.soort = 'borden' AND z.id = ?", leesBord(code) ?? '') ?? need(false, 'Deze code is niet meer in gebruik', 404);
+const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.name bak, d.type FROM zaken z JOIN orgs o ON o.id = z.org JOIN devices d ON d.id = json_extract(z.data, '$.device') WHERE z.soort = 'borden' AND z.id = ?", leesBord(code) ?? '') ?? need(false, 'Deze code is niet meer in gebruik', 404);
 
 // [methode, pad, minimale rol (null = openbaar), afhandeling]
 export const routes = [
   ...extraRoutes.map(([m, re, rol, fn]) => [m, re, rol, async ({ user, id, body, query }) => { try { return await fn(kast(user), id, body, query); } catch (e) { throw e instanceof Fail || e.constructor !== Error ? e : new Fail(400, e.message); } }]),
-  ['GET', /^\/bord\/(\w+)$/, null, ({ id, ip }) => { need(!limited('bord:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const b = bord(id); return { naam: b.bak, org: b.org_naam, kleur: KLEUR, logo: '', ...JSON.parse(b.stijl ?? '{}') }; }],
+  ['GET', /^\/bord\/(\w+)$/, null, ({ id, ip }) => { need(!limited('bord:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const b = bord(id); return { naam: b.bak, type: b.type, org: b.org_naam, kleur: KLEUR, logo: '', ...JSON.parse(b.stijl ?? '{}') }; }],
   ['POST', /^\/bord\/(\w+)$/, null, ({ id, ip, body }) => {
     need(!limited('meld:' + ip, 10, 600e3), 'Te veel meldingen, probeer het later opnieuw', 429); const b = bord(id); let v; try { v = bewonerMelding(body); } catch (e) { need(false, e.message); }
-    need(!limited('bord1:' + b.id, 1, 60e3), 'Er is net al iets gemeld over deze bak. Probeer het over een minuut opnieuw.', 429);
+    need(!limited('bord1:' + b.id, 1, 60e3), 'Er is net al iets gemeld over deze plek. Probeer het over een minuut opnieuw.', 429);
     run('INSERT INTO zaken(soort,id,org,ts,status,data) VALUES(?,?,?,?,?,?)', 'bewoners', String(kast({}).id()), b.org, Date.now(), 'open', JSON.stringify({ ...v, bord: b.id, device: JSON.parse(b.data).device, ts: Date.now(), status: 'open' })); changed(b.org);
     return { ok: true };
   }],
@@ -197,11 +199,11 @@ export const routes = [
     const conf = config(type, body.config), dev = eui(body.dev_eui), code = codeOf(body.code), key = code ?? newToken('pp_');
     const id = tx(() => {
       const max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].devices;
-      need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n < max, `Je abonnement gaat tot ${max} apparaten`, 402);
+      need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n < max, `Je abonnement gaat tot ${max} assets`, 402);
       return unique(() => run('INSERT INTO devices(org,project,type,name,lat,lng,key_hash,dev_eui,config,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
         user.org, p.id, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
     });
-    const bord = type === 'bin' ? nieuwBord() : undefined; if (bord) kast(user).zet('borden', bord, { device: Number(id), naam: name });
+    const bord = isAsset(type) ? nieuwBord() : undefined; if (bord) kast(user).zet('borden', bord, { device: Number(id), naam: name, soort: type });
     changed(user.org);
     return { id: Number(id), bord, ...(!code && { key }) };
   }],
@@ -244,7 +246,7 @@ export const routes = [
   }],
   ['POST', '/api/devices/:id/visit', 'medewerker', async ({ user, id, body }) => {
     const vol = body.vol ?? null, kijk = body.kijk === true, d = device(user.org, id); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was');
-    run('INSERT INTO visits(device,by,ts,vol,kijk) VALUES(?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
+    run('INSERT INTO visits(device,by,ts,vol,kijk) VALUES(?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null); if (d.type !== 'bin') run("UPDATE devices SET config = json_set(config, '$.laatst', ?) WHERE id = ?", Date.now(), d.id); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
     changed(user.org);
     return { ok: true };
   }],
@@ -263,7 +265,7 @@ export const routes = [
     const g = schat(user.org, kast(user), all('SELECT * FROM devices WHERE org = ?', user.org));
     return [...all('SELECT a.* FROM alerts a WHERE a.org = ? AND closed IS NOT NULL ORDER BY closed DESC LIMIT 100', user.org).filter(a => !g.has(a.device)), ...[...g.values()].flatMap(x => x.alerts.filter(a => a.closed))].sort((a, b) => b.closed - a.closed).slice(0, 100);
   }],
-  ['POST', /^\/alerts\/(\d+-fill)\/ack$/, 'medewerker', ({ user, id }) => { device(user.org, id.split('-')[0]); const k = kast(user); k.zet('acks', k.id(), { alert: id, by: user.name, ts: Date.now() }); return { ok: true }; }],
+  ['POST', /^\/alerts\/(\d+-(?:fill|beurt))\/ack$/, 'medewerker', ({ user, id }) => { device(user.org, id.split('-')[0]); const k = kast(user); k.zet('acks', k.id(), { alert: id, by: user.name, ts: Date.now() }); return { ok: true }; }],
   ['POST', '/api/alerts/:id/ack', 'medewerker', ({ user, id }) => {
     const r = run('UPDATE alerts SET ack_by = ?, ack_at = ? WHERE id = ? AND org = ? AND ack_by IS NULL', user.name, Date.now(), Number(id), user.org);
     need(r.changes, 'Deze melding is al opgepakt', 409);

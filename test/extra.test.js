@@ -3,11 +3,26 @@ import assert from 'node:assert/strict';
 import { meldStap, nlTijd, weekritme } from '../shared/toets.js';
 import { extraRoute, maandBegin, voortgang } from '../shared/extra.js';
 import { forecast } from '../shared/forecast.js';
-import { TYPES } from '../shared/types.js';
+import { GROEPEN, TAKEN, TYPES, isAsset } from '../shared/types.js';
+import { bekijkBeurt } from '../shared/beurt.js';
+import { beurtenVandaag } from '../functions/push.js';
 import { bekijkBak, leer, legingRapport } from '../shared/schatting.js';
 import { breedte, kort, pdf } from '../public/pdf.js';
 const UUR = 3600e3, DAG = 24 * UUR, bin = { id: 1, type: 'bin', project: 1, name: 'Bak', lat: 52, lng: 5, config: { every_h: 4, offline_h: 9 } };
 
+test('elke asset heeft een groep, een taak en een termijn', () => {
+  for (const [k, t] of Object.entries(TYPES).filter(([k]) => isAsset(k) && k !== 'bin')) assert.ok(GROEPEN[t.groep] && TAKEN[t.taak] && t.dagen > 0 && t.label && t.plural, k);
+});
+test('beurt: nieuw, bijna, aan de beurt en alleen bijhouden', () => {
+  const nu = Date.UTC(2026, 9, 5, 5), kijk = (config, bezoeken = []) => bekijkBeurt({ id: 1, type: 'bank', name: 'Bank', config }, { bezoeken }, nu), ernst = r => r.alerts[0]?.severity;
+  assert.deepEqual([kijk({ sinds: nu }).d.last, kijk({}).d.eta, kijk({}).d.last], [{}, null, {}]);
+  assert.deepEqual([4, 25, 30, 90].map(n => ernst(kijk({ dagen: 30, laatst: nu - n * DAG }))), [undefined, 'warn', 'crit', 'crit']);
+  assert.equal(ernst(kijk({ dagen: 30, sinds: nu - 31 * DAG })), 'crit', 'nooit gedaan, telt vanaf het plaatsen');
+  assert.equal(ernst(kijk({ dagen: 30, laatst: nu - 90 * DAG }, [{ ts: nu - DAG }])), undefined, 'een bezoek telt');
+  assert.deepEqual([kijk({ taak: 'geen' }).d.last, kijk({ taak: 'geen' }).d.eta], [{ beurt: 0 }, null]);
+  const l = [[29.9, 'straks'], [30.1, 'net'], [40, 'oud'], [3, 'later']].map(([n, name], id) => ({ id, type: 'bank', name, config: { dagen: 30, laatst: nu - n * DAG } }));
+  assert.deepEqual(beurtenVandaag(l, [], nu), ['net (controle)', 'straks (controle)']);
+});
 test('weekritme leert dat een bak in het weekend sneller vult', () => {
   // Doordeweeks 0,25% per uur, in het weekend 1,5% per uur. Geleegd zodra hij 80% haalt.
   const tempo = t => nlTijd(t).dag >= 5 ? 1.5 : .25, begin = Date.UTC(2026, 9, 5), eind = Date.UTC(2026, 9, 30, 10), p = []; let v = 5; // eindigt op vrijdag

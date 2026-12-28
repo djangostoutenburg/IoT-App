@@ -39,7 +39,7 @@ service cloud.firestore {
         allow create, update: if werkt(org);
         allow delete: if beheert(org);
       }
-      // Wie een melding heeft opgepakt of een bak heeft geleegd.
+      // Wie een melding heeft opgepakt, of een bak heeft geleegd of ander werk heeft gedaan.
       match /acties/{id} {
         allow read: if lid(org);
         allow create: if werkt(org) && request.resource.data.by == ik().name && request.resource.data.ts == request.time
@@ -91,14 +91,14 @@ service cloud.firestore {
     }
     // De publieke sleutel voor pushberichten; alleen de server schrijft hem.
     match /openbaar/push { allow get: if request.auth != null; }
-    // De QR-sticker op een bak. De code is te lang om te raden; wie hem scant, ziet alleen de naam van de bak.
+    // De QR-sticker op een asset. De code is te lang om te raden; wie hem scant, ziet alleen de naam en de soort.
     match /borden/{code} {
       allow get: if true;
       allow list: if lid(resource.data.org);
-      allow create: if code.matches('^[0-9A-HJKMNP-TV-Z]{16}$') && werkt(request.resource.data.org) && request.resource.data.keys().hasOnly(['org', 'device', 'naam']) && tekst(request.resource.data.naam, 120)
+      allow create: if code.matches('^[0-9A-HJKMNP-TV-Z]{16}$') && werkt(request.resource.data.org) && request.resource.data.keys().hasOnly(['org', 'device', 'naam', 'soort']) && tekst(request.resource.data.naam, 120) && (!('soort' in request.resource.data) || tekst(request.resource.data.soort, 20))
         && existsAfter(/databases/$(db)/documents/orgs/$(request.resource.data.org)/devices/$(string(request.resource.data.device)));
       allow update: if (werkt(resource.data.org) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam']) && tekst(request.resource.data.naam, 120))
-        // Een bewoner: alleen samen met een nieuwe melding, hooguit één per minuut per bak.
+        // Een bewoner: alleen samen met een nieuwe melding, hooguit één per minuut per asset.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gezien', 'laatste']) && request.resource.data.gezien == request.time && request.resource.data.laatste is string
           && (!('gezien' in resource.data) || request.time > resource.data.gezien + duration.value(60, 's')) && !exists(melding(request.resource.data.laatste)) && getAfter(melding(request.resource.data.laatste)).data.bord == code);
       allow delete: if beheert(resource.data.org);
@@ -107,7 +107,7 @@ service cloud.firestore {
     match /bewoners/{id} {
       allow read: if lid(resource.data.org);
       allow create: if request.resource.data.keys().hasOnly(['org', 'bord', 'device', 'soort', 'tekst', 'ts', 'status']) && request.resource.data.status == 'open' && request.resource.data.ts == request.time
-        && request.resource.data.soort in ['kapot', 'graffiti', 'naast', 'vol', 'anders'] && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && zelfde(getAfter(bordje()).data);
+        && request.resource.data.soort in ['kapot', 'gevaar', 'groen', 'vol', 'naast', 'vies', 'graffiti', 'anders'] && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && zelfde(getAfter(bordje()).data);
       allow update: if werkt(resource.data.org) && afgerond();
       allow delete: if beheert(resource.data.org);
       function bordje() { return /databases/$(db)/documents/borden/$(request.resource.data.bord); }

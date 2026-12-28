@@ -1,20 +1,29 @@
 # BOR-IoT
 
-Slimme planning voor prullenbakken, zonder sensor. Op elke bak zit een QR-sticker. De app leert van elke leging en schat wanneer de bak weer vol is.
+Plaats en bewaak alles wat er in de buitenruimte staat: prullenbakken, bomen, speeltoestellen, banken, lichtmasten, bruggen en meer. Elke asset heeft een QR-sticker, een taak en een termijn. Bij prullenbakken schat de app zelf wanneer ze vol zijn.
 
 ## Hoe het werkt
 
-1. *Bak plaatsen*: naam, plek op de kaart en als je het weet na hoeveel dagen hij meestal vol is. De sticker is meteen klaar om af te drukken.
-2. Een medewerker scant de sticker bij het legen en tikt aan hoe vol de bak was: leeg, kwart, half, driekwart of vol.
-3. Een bewoner meldt met dezelfde sticker dat de bak vol of kapot is, zonder account.
-4. Rondes, planning, navigatie, analyse en maandrapport rekenen met die legingen.
+1. *Asset plaatsen*: kies de soort, geef een naam en prik de plek op de kaart. De sticker is meteen klaar om af te drukken.
+2. Een medewerker scant de sticker en tikt aan dat het werk gedaan is. Bij een prullenbak vraagt de app hoe vol hij was.
+3. Een bewoner meldt met dezelfde sticker dat er iets mis is, zonder account.
+4. Rondes, planning, navigatie, meldingen en maandrapport rekenen daarmee.
+
+### Soorten, taken en termijnen
+
+- De soorten staan in `shared/types.js`, in groepen (`GROEPEN`). Een nieuwe soort is één regel daar en een pictogram in `public/ui.js`.
+- Elke soort heeft een standaardtaak (`TAKEN`) en termijn, bijvoorbeeld een speeltoestel elke 30 dagen controleren. Per asset is dat aan te passen, ook naar *Alleen bijhouden*. De standaardtermijnen zijn een begin, geen wettelijke norm.
+- `shared/beurt.js` rekent uit wanneer de volgende beurt is: de laatste keer plus de termijn, of het plaatsen plus de termijn. De laatste keer staat ook bij de asset zelf (`config.laatst`), want legingen en ander werk van meer dan 180 dagen terug haalt de app niet op.
+- Per asset leg je ook nummer, merk of soort, jaar, staat en een notitie vast. *Alle assets* geeft de hele lijst als CSV.
+
+### Prullenbakken
 
 De schatting (`shared/schatting.js`):
 
 - Vanaf drie legingen, of vanaf de eerste als er een vultijd is ingevuld. Daarvoor toont de app geen getal.
 - De snelheid geldt per weekdag en telt recente legingen zwaarder. Hij kijkt 180 dagen terug.
 - *Niet geleegd* bij het scannen, of *Vulgraad invullen* bij de bak, zet de stand zonder te legen. De bak loopt vanaf daar verder vol. Zonder voorspelling blijft die stand een dag staan; (bijna) vol blijft staan tot de volgende leging.
-- Een melding *Bak is vol* zet de bak op vol tot de volgende leging. Die leging lost de melding ook op.
+- Een melding *Vol* zet de bak op vol tot de volgende leging. Die leging lost de melding ook op.
 - Opnieuw tikken binnen een uur verbetert de vorige keer.
 - Alles wat geschat is, staat ook als schatting op het scherm.
 
@@ -49,13 +58,13 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 ## Problemen, rondes, stickers en rapport
 
 - `shared/extra.js` bevat de afhandeling voor alle drie de versies. `public/werk.js` heeft de schermen voor buiten (problemen, planning, uitgezette rondes, scannen), `public/beheer.js` die voor de beheerder (stickers, huisstijl, push, maandrapport).
-- **QR-sticker:** opent `/?b=code`. Een bewoner meldt zonder account wat er is; dat kan één keer per minuut per bak en we bewaren niet wie het was. Een ingelogde medewerker krijgt meteen de vraag hoe vol de bak was.
+- **QR-sticker:** opent `/?b=code`. Een bewoner meldt zonder account wat er is; dat kan één keer per minuut per asset en we bewaren niet wie het was. Een ingelogde medewerker krijgt meteen de vraag of het werk gedaan is, of hoe vol de bak was.
 - **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.
-- **Zonder internet** bewaart de telefoon Geleegd, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
+- **Zonder internet** bewaart de telefoon gedaan werk, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
 
 ### Pushberichten
 
-Hiervoor is het Blaze-abonnement van Firebase nodig, want dan draait er code op de server (`functions/`). Daarna: `npm run firebase:push`. De server maakt zelf binnen een kwartier zijn sleutels aan; daarna kan iedereen bij Instellingen meldingen aanzetten. Elke ochtend om 7 uur volgt een bericht met de bakken die waarschijnlijk vol zijn. `npm run firebase` blijft werken zonder Blaze.
+Hiervoor is het Blaze-abonnement van Firebase nodig, want dan draait er code op de server (`functions/`). Daarna: `npm run firebase:push`. De server maakt zelf binnen een kwartier zijn sleutels aan; daarna kan iedereen bij Instellingen meldingen aanzetten. Elke ochtend om 7 uur volgt een bericht met de bakken die waarschijnlijk vol zijn en de assets die vandaag aan de beurt zijn. `npm run firebase` blijft werken zonder Blaze.
 
 ## Later een eigen sensor
 
@@ -89,7 +98,7 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 
 Navigeren gebeurt in de app zelf (`shared/weg.js`, `public/navi.js`): de route komt uit het Nationaal Wegenbestand van Rijkswaterstaat via PDOK en wordt op het toestel berekend, zodat er geen locatie naar een routedienst gaat. Afslagverboden en afsluitingen staan niet in die bron. Rondes (`public/ronde.js`) gebruiken dezelfde wegen: eerst een volgorde op afstand, daarna op reistijd, beginnend bij je eigen plek en zonder terugrit. Straten zoeken (`public/zoek.js`) gaat via de PDOK Locatieserver: die krijgt de zoektekst en het midden van de kaart, afgerond op ongeveer 100 meter.
 
-Een organisatie verdeelt haar bakken over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
+Een organisatie verdeelt haar assets over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
 
 ## Openbare sensoren
 

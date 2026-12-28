@@ -1,4 +1,5 @@
-import { TYPES, fmt } from './shared/types.js';
+import { TAKEN, TYPES, fmt } from './shared/types.js';
+import { STAAT, primair } from './shared/beurt.js';
 
 class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -17,6 +18,40 @@ export function renew(el, h) {
 export const $ = (s, el = document) => el.querySelector(s);
 
 const P = {
+  // Het algemene symbool: een boom, een lantaarn en een bank op straat.
+  asset: '<path d="M7.500 21v-7M7.500 3.500a4.500 4.500 0 0 1 3.700 7A3.500 3.500 0 0 1 9 14H6a3.500 3.500 0 0 1-2.200-3.500 4.500 4.500 0 0 1 3.700-7zM13 16h8.500M14 16v5M20.500 16v5M13.500 12.500h7.500M3 21h18.500"/>',
+  container: '<path d="M8 13V5.500A1.500 1.500 0 0 1 9.500 4h5A1.500 1.500 0 0 1 16 5.500V13M10.500 7.500h3M3 13h18M5 13v7h14v-7M9 16.500h6"/>',
+  hond: '<path d="M6 21v-9M18 21v-7M6 12 3.500 9.500 5 5l2.500-1.500L9 5.500h2.500V8L9 9l1 3h8l2.500-3M6 16h12"/>',
+  plantvak: '<path d="M3 20h18M12 20v-9M12 14c-4 0-5.500-2-5.500-5C10 9 12 11 12 14zM12 11c0-4 2-6 5.500-6 0 4-2 6-5.500 6zM5.500 20v-4M18.500 20v-5"/>',
+  haag: '<path d="M3 20V9a3 3 0 0 1 5-2 3.500 3.500 0 0 1 6 0 3.500 3.500 0 0 1 7 2v11zM8 11v.01M13 10v.01M17 13v.01M10 15v.01M6 16v.01M15 17v.01" />',
+  gras: '<path d="M2.500 20h19M6 20c0-5-1-8-3-10M6 20c0-4 .500-6 2-8M12 20c0-7-1-11-3-14M12 20c0-6 .700-9 3-12M18 20c0-4-.500-7-2-9M18 20c0-4 1-7 3-9"/>',
+  bloembak: '<path d="M5 14h14l-1.500 7h-11zM12 14V9M8 14v-2.500M16 14v-2.500"/><circle cx="12" cy="6" r="2.500"/><circle cx="7" cy="9.500" r="1.800"/><circle cx="17" cy="9.500" r="1.800"/>',
+  speeltoestel: '<path d="M4 21V5M9 21V5M4 8.500h5M4 12.500h5M4 16.500h5M9 8c6 0 5 10.500 12 10.500M9 12c4 0 4 9 12 9"/>',
+  zandbak: '<path d="M3 20V13h18v7zM6 13c2-4 7-4 9 0M15 9l4-6M17.500 2l3 2M3 16.500h18"/>',
+  sport: '<path d="M4 21V4M20 21V4M4 6h16M9 6v5M15 6v5M7.500 11h3M13.500 11h3"/>',
+  veld: '<path d="M3 5h18v14H3zM12 5v14M3 9.500h3v5H3M21 9.500h-3v5h3"/><circle cx="12" cy="12" r="2.500"/>',
+  bank: '<path d="M3 14h18M4.500 6.500h15M4.500 10h15M6 6.500V14M18 6.500V14M5.500 14v6M18.500 14v6"/>',
+  picknick: '<path d="M5 7h14M9 7 6 20M15 7l3 13M2.500 13.500h19"/>',
+  fontein: '<path d="M5 21h9M9.500 21V8M9.500 8H13a3 3 0 0 1 3 3M6.500 8h3M9.500 5v3M16 14v.01M16 17v.01M16 20v.01"/>',
+  toilet: '<circle cx="7" cy="4.500" r="1.800"/><circle cx="17" cy="4.500" r="1.800"/><path d="M5 9h4v6H5zM6 15v6M8 15v6M17 9l-2.500 7h5zM16 16v5M18 16v5M12 3v18"/>',
+  kunst: '<path d="M7 21h10v-3.500H7zM9.500 17.500c-1-4 5.500-4.500 4.500-9.500M14.500 17.500c1-4-5.500-4.500-4.500-9.500"/><circle cx="12" cy="5.300" r="2.500"/>',
+  info: '<path d="M4 4h16v11H4zM7 15v6M17 15v6M12 7v.01M12 9.500V12"/>',
+  licht: '<path d="M7 21V6a3 3 0 0 1 3-3h5M4.500 21h5M13 3h6l1 4h-8zM14 10l-1 2.500M18 10l1 2.500M16 10v3"/>',
+  verkeersbord: '<circle cx="12" cy="8" r="5.500"/><path d="M12 13.500V21M9 8h6M9.500 21h5"/>',
+  verkeerslicht: '<path d="M8 3h8v14H8zM12 17v4M12 6v.01M12 10v.01M12 14v.01" /><circle cx="12" cy="6" r="1"/><circle cx="12" cy="10" r="1"/><circle cx="12" cy="14" r="1"/>',
+  paal: '<path d="M9 21V6a3 3 0 0 1 6 0v15zM9 9h6M9 12.500h6M5 21h14"/>',
+  hek: '<path d="M5 21V6l2-2 2 2v15zM15 21V6l2-2 2 2v15zM2.500 10H5M9 10h6M19 10h2.500M2.500 16H5M9 16h6M19 16h2.500"/>',
+  fiets: '<circle cx="6" cy="16" r="3.500"/><circle cx="18" cy="16" r="3.500"/><path d="M6 16 9.500 9h6L18 16M9.500 9l3 7H6M12.500 16l3-7M8 7h3M15.500 9 15 6h2.500"/>',
+  abri: '<path d="M2.500 6 4 4h17v2.500H2.500zM5 6.500V21M15 6.500V21M5 16h7M7 16v3M11 16v3M20 6.500V21M18.500 9.500h3v4h-3z"/>',
+  laadpaal: '<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M2.500 21h13M9.500 7 7.500 11h3l-2 4M14 12h2a1.500 1.500 0 0 1 1.500 1.500V17a1.500 1.500 0 0 0 3 0V9.500L18 7"/>',
+  pad: '<path d="M8 3 3 21M16 3l5 18M12 4v3M12 10.500v3M12 17v3.500"/>',
+  strooi: '<path d="M3 10h18l-1.500 11h-15zM3 10l2-4h14l2 4M12 13.500v5M9.800 14.800l4.400 2.400M14.200 14.800l-4.400 2.400"/>',
+  put: '<path d="M4 4h16v16H4zM8 8v8M12 8v8M16 8v8"/>',
+  brug: '<path d="M2 14h20M4 14V8M20 14V8M4 8c4 5 12 5 16 0M8 14v-3M12 14v-2.300M16 14v-3M6 14v5M18 14v5M9 19c1-1.500 2-1.500 3 0s2 1.500 3 0"/>',
+  vijver: '<path d="M3 13c1.500-1.500 3-1.500 4.500 0s3 1.500 4.500 0 3-1.500 4.500 0 3 1.500 4.500 0M3 18c1.500-1.500 3-1.500 4.500 0s3 1.500 4.500 0 3-1.500 4.500 0 3 1.500 4.500 0M14 9c0-4 2-6 6-6 0 4-2 6-6 6zM14 9l3-3"/>',
+  brandkraan: '<path d="M8 21V9a4 4 0 0 1 8 0v12M6 21h12M6.500 9h11M12 5V3M8 13H5v3h3M16 13h3v3h-3"/><circle cx="12" cy="14" r="1.500"/>',
+  aed: '<path d="M12 20.500C6 16 3 12.500 3 9a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 3.500-3 7-9 11.500zM13 8.500 10.500 12h3L11 15.500"/>',
+  overig: '<path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>',
   bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   tree: '<path d="M12 21v-9M12 15l4-3M12 3a5.5 5.5 0 0 1 5 7.500A4 4 0 0 1 15 17H9a4 4 0 0 1-2-6.500A5.500 5.500 0 0 1 12 3z"/>',
   climate: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM12 9v8"/>',
@@ -57,12 +92,34 @@ export const icon = (n, size = 20) => new Html(F[n] ? `<svg class="icon" width="
 
 export const STATUS = { crit: 'Vol', warn: 'Bijna vol', new: 'Leert nog', ok: 'In orde' };
 const ANDERS = { crit: 'Dringend', warn: 'Let op', offline: 'Geen signaal', new: 'Nog geen meting', ok: 'In orde' };
-export const statusNaam = (s, type = 'bin') => (type === 'bin' && STATUS[s]) || ANDERS[s];
-export const badge = (s, type) => html`<span class="badge ${s}">${statusNaam(s, type)}</span>`;
+const BEURT = { crit: 'Nu aan de beurt', warn: 'Bijna aan de beurt', new: 'Nieuw', ok: 'In orde' };
+/** Voor een lijst met van alles: gelijke namen voor elke soort. */
+export const ALGEMEEN = { crit: 'Nu doen', warn: 'Binnenkort', ok: 'In orde', new: 'Nieuw' };
+/** d: de asset, of alleen de soort. */
+export const statusNaam = (s, d = 'bin') => (d.beurt && BEURT[s]) || ((d.type ?? d) === 'bin' && STATUS[s]) || ANDERS[s];
+export const badge = (s, d) => html`<span class="badge ${s}">${statusNaam(s, d)}</span>`;
+/** Een termijn in dagen, zoals mensen hem zeggen. */
+export const termijn = n => { const [v, een, meer] = n >= 700 || n % 365 === 0 && n ? [n / 365, 'jaar', 'jaar'] : n >= 60 || Math.abs(n - 30) < 2 ? [n / 30.4, 'maand', 'maanden'] : n >= 14 ? [n / 7, 'week', 'weken'] : [n, 'dag', 'dagen'], r = Math.round(v); return `${r} ${r === 1 ? een : meer}`; };
+/** Hoe vaak iets moet gebeuren. */
+export const elke = n => ({ 1: 'elke dag', 7: 'elke week', 30: 'elke maand', 182: 'elk half jaar', 365: 'elk jaar' })[n] ?? `elke ${termijn(n)}`;
+const middernacht = t => new Date(t).setHours(0, 0, 0, 0);
+/** Hoeveel dagen tot de volgende beurt; negatief is te laat. */
+export const nogDagen = d => Math.round((middernacht(d.eta) - middernacht(Date.now())) / 864e5);
+export const taak = d => TAKEN[d.beurt.taak][0];
+/** Moet dit binnen zoveel dagen gebeuren? Een bak telt mee als hij (bijna) vol is of morgen vol raakt; een lege bak legen heeft geen zin. */
+export const aanBeurt = (d, dagen) => d.beurt ? !!d.beurt.dagen && (!d.eta || nogDagen(d) <= dagen) : d.type === 'bin' && (d.status === 'crit' || d.status === 'warn' || !!d.eta && nogDagen(d) <= Math.min(1, dagen));
+/** Wat je over een asset hebt vastgelegd, als [naam, waarde]. */
+export function feiten(d) {
+  const c = d.config, t = TYPES[d.type], b = d.beurt;
+  return [['Soort', t.label], ...(b ? [['Taak', b.dagen ? `${taak(d)}, ${elke(b.dagen)}` : taak(d)], ['Laatste keer', b.vorige ? ago(b.vorige) : 'nog niet'], ['Volgende keer', d.eta && new Date(d.eta).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })]] : []),
+    ['Staat', STAAT[c.staat]], ['Nummer', c.nummer], [t.merk ?? 'Merk of type', c.merk], [t.groep === 'groen' ? 'Geplant in' : 'Geplaatst in', c.jaar], ['Notitie', c.notitie]].filter(x => x[1]);
+}
+const beurtStand = d => { if (!d.eta) return ''; const n = nogDagen(d); return n < 0 ? `${termijn(-n)} te laat` : n === 0 ? 'Vandaag' : n === 1 ? 'Morgen' : termijn(n); };
+const beurtHerkomst = d => d.beurt.taak === 'geen' ? (d.beurt.vorige ? `Laatst bezocht ${ago(d.beurt.vorige)}` : 'Alleen bijhouden') : `${taak(d)}, ${d.beurt.vorige ? `laatst ${ago(d.beurt.vorige)}` : 'nog niet gedaan'}`;
 /** De stand zoals mensen hem lezen. Een schatting staat er als schatting. */
-export const stand = d => d.value === undefined ? '' : d.gemeld || (d.ingevuld && d.value === 100) ? 'Vol' : d.geschat ? d.value < 2.5 ? 'Leeg' : `± ${Math.round(d.value / 5) * 5}%` : fmt(TYPES[d.type].primary, d.value);
+export const stand = d => d.beurt ? beurtStand(d) : d.value === undefined ? '' : d.gemeld || (d.ingevuld && d.value === 100) ? 'Vol' : d.geschat ? d.value < 2.5 ? 'Leeg' : `± ${Math.round(d.value / 5) * 5}%` : fmt(TYPES[d.type].primary, d.value);
 /** Waar die stand vandaan komt. */
-export const herkomst = d => d.gemeld ? `Gemeld als vol, ${ago(d.gemeld)}` : d.value === undefined ? d.type !== 'bin' ? 'Nog geen meting' : d.geleegd ? `Leert nog: ${d.nodig} keer legen te gaan` : 'Nog niet geleegd' : d.geschat ? d.per_dag == null ? `${d.ingevuld ? `Ingevuld ${ago(d.ingevuld)}` : `Geleegd ${ago(d.geleegd)}`}. Voorspelt na nog ${d.nodig} keer legen` : d.ingevuld ? `Geschat, ingevuld ${ago(d.ingevuld)}` : `Geschat, geleegd ${ago(d.geleegd)}` : `Gemeten ${ago(d.last_seen)}`;
+export const herkomst = d => d.beurt ? beurtHerkomst(d) : d.gemeld ? `Gemeld als vol, ${ago(d.gemeld)}` : d.value === undefined ? d.type !== 'bin' ? 'Nog geen meting' : d.geleegd ? `Leert nog: ${d.nodig} keer legen te gaan` : 'Nog niet geleegd' : d.geschat ? d.per_dag == null ? `${d.ingevuld ? `Ingevuld ${ago(d.ingevuld)}` : `Geleegd ${ago(d.geleegd)}`}. Voorspelt na nog ${d.nodig} keer legen` : d.ingevuld ? `Geschat, ingevuld ${ago(d.ingevuld)}` : `Geschat, geleegd ${ago(d.geleegd)}` : `Gemeten ${ago(d.last_seen)}`;
 /** Een prullenbak die vol loopt. */
 export const bak = (v, status, cls = '') => {
   const y = 44 - Math.max(0, Math.min(100, v ?? 0)) * .33;
@@ -71,10 +128,12 @@ export const bak = (v, status, cls = '') => {
     <path class="rand" d="M6 11h28l-2.600 31a3 3 0 0 1-3 2.700H11.600a3 3 0 0 1-3-2.700z"/><path class="deksel" d="M4 5.500h32a1.500 1.500 0 0 1 1.500 1.500v2.500h-35V7A1.500 1.500 0 0 1 4 5.500zM15 2.500h10v3H15z"/></svg>`);
 };
 
-export const share = (type, v) => { const [a, b] = TYPES[type].scale; return Math.max(0, Math.min(1, ((v ?? a) - a) / (b - a))); };
-export const mini = d => html`<span class="mini ${d.status}"><i style="height:${share(d.type, d.value) * 100}%"></i></span>`;
+export const share = d => { const [a, b] = d.beurt ? [0, 100] : TYPES[d.type].scale; return Math.max(0, Math.min(1, ((d.value ?? a) - a) / (b - a))); };
+/** De meetwaarde van deze asset in tekst. */
+export const waarde = d => fmt(primair(d), d.value);
+export const mini = d => html`<span class="mini ${d.status}"><i style="height:${share(d) * 100}%"></i></span>`;
 
-const units = [[864e5, 'dag', 'dagen'], [3600e3, 'uur', 'uur'], [60e3, 'min', 'min']];
+const units = [[365 * 864e5, 'jaar', 'jaar'], [30.4 * 864e5, 'maand', 'maanden'], [864e5, 'dag', 'dagen'], [3600e3, 'uur', 'uur'], [60e3, 'min', 'min']];
 const span = ms => { for (const [u, one, many] of units) if (ms >= u) { const n = Math.round(ms / u); return `${n} ${n === 1 ? one : many}`; } return 'minder dan een minuut'; };
 export const ago = ts => ts ? (Date.now() - ts < 60e3 ? 'zojuist' : span(Date.now() - ts) + ' geleden') : 'nog nooit';
 export const until = ts => ts <= Date.now() ? 'nu' : 'over ' + span(ts - Date.now());
