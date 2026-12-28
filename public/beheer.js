@@ -52,18 +52,31 @@ export function beheer(x) {
   async function plaat(id) {
     const d = x.byId(id); if (!d) throw new Error('Deze asset bestaat niet meer'); if (d.blok) throw new Error('De code van deze asset is geblokkeerd. Zet hem eerst weer aan.');
     if (!x.S.borden[id]) { await x.api('POST', '/borden', { devices: [d.id] }); await x.load(); }
-    const [{ qrcode }, M] = await Promise.all([import('./vendor/qr.js'), import('./plaat3d.js'), document.fonts.load('800 20px "Public Sans"')]), { MAAT } = M;
+    const keus = { printer: '', stof: 'petg', ams: true, ...x.store.get('printer') };
+    const [{ qrcode }, M, B] = await Promise.all([import('./vendor/qr.js'), import('./plaat3d.js'), import('./bambu.js'), document.fonts.load('800 20px "Public Sans"')]), { MAAT } = M;
     const q = qrcode(0, 'M'); q.addData(new URL(adres).origin.toUpperCase() + '/', 'Alphanumeric'); q.addData('?b='); q.addData(x.S.borden[id], 'Alphanumeric'); q.make(); // hoofdletters passen in minder blokjes, dus het plaatje kan kleiner. Voor een webadres maakt het niet uit
     const n = q.getModuleCount(), { b, h, qr, qy, vlak, letter: l } = MAAT;
-    P3 = { M, naam: d.name, qr: Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, k) => +q.isDark(r, k))) };
+    P3 = { M, B, naam: d.name, qr: Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, k) => +q.isDark(r, k))) };
     const teken = (m, s, y) => { let p = ''; for (const [r, rij] of m.entries()) for (let k = 0; k < rij.length; k++) if (rij[k]) { let e = k; while (rij[e + 1]) e++; p += `M${((b - rij.length * s) / 2 + k * s).toFixed(2)} ${(h / 2 - y + (r - m.length / 2) * s).toFixed(2)}h${((e - k + 1) * s).toFixed(2)}v${s.toFixed(3)}H${((b - rij.length * s) / 2 + k * s).toFixed(2)}z`; k = e; } return p; };
     const gat = [MAAT.gatrand, b - MAAT.gatrand].flatMap(cx => [MAAT.gatrand, h - MAAT.gatrand].map(cy => `<circle cx="${cx}" cy="${cy}" r="${MAAT.kop / 2}" fill="#3a423e"/><circle cx="${cx}" cy="${cy}" r="${MAAT.gat / 2}" fill="#8b9690"/>`)).join('');
     const beeld = () => { Object.assign(P3, drukTekst($('#pboven').value.trim(), $('#ponder').value.trim(), MAAT)); $('#pbeeld').innerHTML = `<svg viewBox="0 0 ${b} ${h}" role="img" aria-label="Zo ziet het plaatje eruit"><rect width="${b}" height="${h}" rx="${MAAT.hoek}" fill="#171b19"/><rect x=".5" y=".5" width="${b - 1}" height="${h - 1}" rx="${MAAT.hoek - .5}" fill="none" stroke="#fff" stroke-opacity=".14"/>${gat}<rect x="${(b - vlak) / 2}" y="${h / 2 - qy - vlak / 2}" width="${vlak}" height="${vlak}" rx="${MAAT.vlakhoek}" fill="#fff"/><path fill="#111" shape-rendering="crispEdges" d="${teken(P3.qr, qr / n, qy)}"/><path fill="#fff" d="${teken(P3.boven, l, MAAT.boven[0]) + teken(P3.onder, l, MAAT.onder[0])}"/></svg>`; };
     open(html`${kop('3D-plaatje')}<div class="plaat3"><div id="pbeeld"></div><p><b>${d.name}</b><small>${mm(b / 10)} bij ${mm(h / 10)} cm. De NFC-tag zit straks onzichtbaar achter de QR-code.</small></p></div>
       <form data-form="plaat"><label>Tekst boven<input id="pboven" maxlength="20" value="${TYPES[d.type].groep === 'afval' ? 'Vol of kapot?' : 'Is er iets mis?'}"></label><label>Tekst naast het NFC-logo<input id="ponder" maxlength="20" value="Scan of tik"></label>
-      <label>NFC-tag<select name="tag" id="ptag"><option value="25">Rond, 25 mm</option><option value="30">Rond, 30 mm</option></select><small>De tag mag tot 1 mm dik zijn.</small></label><button class="btn">${icon('laag', 18)}Download STL</button></form><h3>Zo print je hem</h3><ol class="stappen"><li>Open het bestand in je printprogramma, bijvoorbeeld Bambu Studio. Laat het liggen zoals het ligt.</li><li>Neem <b>ASA</b> of PETG en lagen van <b>0,2 mm</b>, ook de eerste. Steun is niet nodig. Begin met <b>wit</b>.</li><li>Bereken de print en schuif in de voorvertoning naar de laag op <b>${mm(MAAT.dik - MAAT.voor + LAAG)} mm</b>. Zet daar met de rechtermuisknop een <b>pauze</b>. De printer stopt dan net voordat de holte dichtgaat.</li><li>Zet bij de laag op <b>${mm(MAAT.dik + LAAG)} mm</b> een <b>filamentwissel</b> naar zwart. Heb je geen AMS, zet daar dan ook een pauze en wissel zelf.</li><li>Koppel de NFC-tag eerst in de app en test hem. Leg hem bij de eerste pauze in de holte, met de voorkant naar boven, en print verder.</li><li>Test de QR-code en de tag. Zet hem vast met vier <b>M3-schroeven</b> met een veiligheidskop, of met popnagels.</li></ol>
+      <label>NFC-tag<select name="tag" id="ptag"><option value="25">Rond, 25 mm</option><option value="30">Rond, 30 mm</option></select><small>De tag mag tot 1 mm dik zijn.</small></label>
+      <label>Printer<select name="printer" id="pprinter" required><option value="">Kies je printer</option>${Object.entries(B.PRINTERS).map(([k, p]) => html`<option value="${k}" ${k === keus.printer && 'selected'}>Bambu Lab ${p.naam}</option>`)}<option value="stl" ${keus.printer === 'stl' && 'selected'}>Andere printer (alleen de vorm, STL)</option></select></label>
+      <div id="pbambu"><label>Materiaal<select name="stof" id="pstof"></select><small>Voor buiten: PETG of ASA. PLA wordt zacht in de zon, neem dat alleen voor een proef.</small></label>
+      <label>Kleur wisselen<select name="ams" id="pams"><option value="1">Ik heb een AMS, dat gaat vanzelf</option><option value="" ${!keus.ams && 'selected'}>Geen AMS, ik wissel zelf</option></select></label></div>
+      <button class="btn">${icon('laag', 18)}Download printbestand</button></form><div id="pzo"><h3>Zo print je hem</h3><ol class="stappen" id="pstap"></ol></div>
       <p class="note">Dit plaatje hoort alleen bij deze asset. Maak je later een nieuwe QR-code, dan heb je ook een nieuw plaatje nodig.</p>${x.PRE && html`<p class="note">Voorbeeld: in deze proefversie opent de code nog niets.</p>`}`);
     $('#pboven').oninput = $('#ponder').oninput = beeld; beeld();
+    const kies = () => {
+      const k = $('#pprinter').value, p = B.PRINTERS[k], oud = $('#pstof').value || keus.stof, ams = !!$('#pams').value; $('#pbambu').hidden = !p; $('#pzo').hidden = !k;
+      if (p) put($('#pstof'), html`${Object.entries(B.STOF).filter(([s]) => p[s]).map(([s, n]) => html`<option value="${s}" ${s === oud && 'selected'}>${n}</option>`)}`);
+      const tag = html`<li>De printer stopt ${p && 'vanzelf '}net voordat de holte dichtgaat. Leg de <b>NFC-tag</b> erin, met de voorkant naar boven, en druk op de printer op <b>doorgaan</b>. Koppel en test de tag vooraf in de app.</li>`, vast = html`<li>Test de QR-code en de tag. Zet hem vast met vier <b>M3-schroeven</b> met een veiligheidskop, of met popnagels.</li>`;
+      put($('#pstap'), p ? html`<li>Open het bestand in <b>Bambu Studio</b>, met <b>Bestand > Project openen</b>. Vraagt hij hoe je wilt openen, kies dan openen als project.</li><li>Kijk of de printer, de printplaat en het filament kloppen met wat jij hebt. ${ams ? 'Filament 1 is wit en filament 2 is zwart.' : 'Begin met wit.'}</li><li>Klik op <b>Slice plate</b>. Rechts bij de lagen zie je ${ams ? 'het woord Pause staan' : 'twee keer het woord Pause staan'}. Print hem dan.</li>${tag}<li>${ams ? 'Daarna wisselt de printer zelf naar zwart.' : html`Bij de <b>tweede stop</b> wissel je zelf naar zwart: haal het wit eruit, laad het zwart en druk op doorgaan.`}</li>${vast}`
+        : html`<li>Open het bestand in je printprogramma en laat het liggen zoals het ligt. Neem <b>ASA</b> of PETG en lagen van <b>0,2 mm</b>, ook de eerste. Begin met <b>wit</b>.</li><li>Zet zelf een <b>pauze</b> bij de laag op <b>${mm(MAAT.dik - MAAT.voor + LAAG)} mm</b> en een <b>filamentwissel</b> naar zwart bij de laag op <b>${mm(MAAT.dik + LAAG)} mm</b>. In een STL kan dat niet zitten.</li>${tag}${vast}`);
+    };
+    $('#pprinter').onchange = $('#pams').onchange = kies; kies();
   }
 
   /* ---------- huisstijl ---------- */
@@ -133,7 +146,8 @@ export function beheer(x) {
     },
     form: {
       plaat: async f => {
-        const { M, naam, ...rest } = P3, p = M.plaatje({ ...rest, tag: +f.tag }); download(`plaatje-${naam.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'asset'}.stl`, 'model/stl', M.stl(p.wit, p.zwart)); toast('Printbestand gemaakt');
+        const { M, B, naam, ...rest } = P3, p = M.plaatje({ ...rest, tag: +f.tag }), los = f.printer === 'stl', keus = { printer: f.printer, stof: f.stof || 'petg', ams: !!f.ams }; x.store.set('printer', keus);
+        download(`plaatje-${naam.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'asset'}.${los ? 'stl' : '3mf'}`, los ? 'model/stl' : 'model/3mf', los ? M.stl(p.wit, p.zwart) : await B.bambu(p, keus)); toast('Printbestand gemaakt');
       },
       stijl: async f => { await x.api('PUT', '/stijl', { kleur: f.kleur, logo }); Object.assign(x.S.org, { kleur: f.kleur, logo }); kleed(x.S.org); x.schil(); toast('Huisstijl opgeslagen'); },
       push: async f => { await x.api('POST', '/push', { wat: 'alles' }); toast('Meldingen staan aan'); toonPush(); },

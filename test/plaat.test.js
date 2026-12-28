@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { inflateRawSync } from 'node:zlib';
+import { bambu, instellingen, PRINTERS } from '../public/bambu.js';
 import { MAAT, plaatje, stl } from '../public/plaat3d.js';
 
 const rijen = (h, b, f) => Array.from({ length: h }, (_, r) => Array.from({ length: b }, (_, k) => +f(r, k))), tekst = ([, b, h]) => rijen(Math.round(h / .2), Math.round(b / .2), (r, k) => (k >> 2) % 3 > 0 && r > 5);
@@ -20,4 +22,17 @@ test('de STL klopt en is dicht', async () => { // een STL heeft geen nummers voo
   const x = plaatje({ qr, boven, onder }), s = new DataView(await stl(x.wit, x.zwart).arrayBuffer()), n = s.getUint32(80, true), rand = new Map(), plek = (t, k) => [0, 4, 8].map(o => s.getFloat32(84 + t * 50 + 12 + k * 12 + o, true)).join(); assert.equal(s.byteLength, 84 + 50 * n); assert.equal(n, x.wit.d.length + x.zwart.d.length);
   for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) { const a = plek(t, k), c = plek(t, (k + 1) % 3); assert.notEqual(a, c); rand.set(`${a}>${c}`, (rand.get(`${a}>${c}`) ?? 0) + 1); }
   for (const [r, k] of rand) assert.equal(rand.get(r.split('>').reverse().join('>')), k);
+});
+/** Pakt een zip uit via de lijst achterin, zoals een printprogramma dat doet. */
+async function uitpakken(blob) {
+  const b = Buffer.from(await blob.arrayBuffer()), uit = {}; let i = b.readUInt32LE(b.length - 6);
+  while (b.readUInt32LE(i) === 0x02014b50) { const n = b.readUInt16LE(i + 28), plek = b.readUInt32LE(i + 42), d = b.subarray(plek + 30 + n, plek + 30 + n + b.readUInt32LE(i + 20)), t = b.readUInt16LE(i + 10) ? inflateRawSync(d) : d; assert.equal(t.length, b.readUInt32LE(i + 24)); uit[b.toString('utf8', i + 46, i + 46 + n)] = t.toString(); i += 46 + n; }
+  return uit;
+}
+test('het Bambu-project heeft twee kleuren en stopt voor de tag', async () => {
+  const p = plaatje({ qr, boven, onder }), pauzes = z => [...z['Metadata/custom_gcode_per_layer.xml'].matchAll(/top_z="([\d.]+)" type="1"/g)].map(m => m[1]), kleuren = z => [...z['Metadata/model_settings.config'].matchAll(/<part.*?key="extruder" value="(\d)"/g)].map(m => m[1]);
+  const met = await uitpakken(await bambu(p, { printer: 'a1', stof: 'petg', ams: true })), zonder = await uitpakken(await bambu(p, { printer: 'x1c', stof: 'asa', ams: false }));
+  assert.deepEqual([pauzes(met), kleuren(met), pauzes(zonder), kleuren(zonder)], [['2.4'], ['1', '2'], ['2.4', '3.2'], ['1', '1']]);
+  assert.equal(met['3D/3dmodel.model'].match(/<triangle /g).length, p.wit.d.length + p.zwart.d.length); assert.match(met['3D/3dmodel.model'], /BambuStudio-/);
+  for (const k in PRINTERS) for (const stof of ['petg', 'pla', 'asa']) for (const ams of [true, false]) { if (!PRINTERS[k][stof]) { assert.throws(() => instellingen(k, stof, ams)); continue; } const i = instellingen(k, stof, ams), n = ams ? 2 : 1; for (const v of ['filament_settings_id', 'filament_colour', 'filament_self_index', 'filament_extruder_variant', 'filament_map']) assert.equal(i[v].length, n); assert.equal(i.different_settings_to_system.length, n + 2); assert.equal(i.flush_volumes_matrix.length, n * n); }
 });
