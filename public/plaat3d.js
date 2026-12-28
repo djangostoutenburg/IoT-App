@@ -1,20 +1,20 @@
-// Het 3D-plaatje van een asset: een vierkante QR-code en twee regels tekst in zwart, in een wit plaatje met een dichte holte voor een NFC-tag.
+// Het 3D-plaatje van een asset: een donker plaatje met witte tekst en een NFC-logo, een wit vlak met de QR-code en binnenin een dichte holte voor een NFC-tag.
 // Rekent alleen, zonder scherm, zodat de tests het kunnen nameten. Alle maten in mm, x naar rechts en y omhoog als je ervoor staat, t is de diepte vanaf de voorkant.
 import earcut from './vendor/earcut.js';
 
-/** De maten. dik en diep zijn een veelvoud van een laag van 0,2 mm. */
-export const MAAT = { b: 84, h: 108, dik: 4.4, qr: 66.6, letter: .25, zwart: .8, bobbel: .6, voor: 1.6, holte: 1.2, hoek: 8, schuin: .6, gat: 4.5, kop: 9 };
-const { b: B, h: H, dik: T, qr: Q } = MAAT, REGEL = 47, GATEN = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [x * (B / 2 - 7), y * (H / 2 - 7)]);
+/** De maten. Alle dieptes zijn een veelvoud van een laag van 0,2 mm. qy is het midden van de QR-code; boven en onder zijn de vakken voor tekst: [midden y, breed, hoog]. */
+export const MAAT = { b: 62, h: 88, dik: 3.6, qr: 42.9, qy: 2, vlak: 54, vlakhoek: 4, boven: [36.4, 40.6, 9], onder: [-34, 40.6, 13], letter: .2, zwart: .8, bobbel: .6, voor: 1.2, holte: 1.2, hoek: 8, schuin: .6, gat: 3.4, kop: 6.4, gatrand: 6.3 };
+const { b: B, h: H, dik: T, qr: Q } = MAAT, GATEN = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [x * (B / 2 - MAAT.gatrand), y * (H / 2 - MAAT.gatrand)]);
 const rond = v => Math.round(v * 1e4) / 1e4;
 
 const cirkel = (x, y, r, n = 48) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(i / n * 2 * Math.PI), y + r * Math.sin(i / n * 2 * Math.PI)]);
 const vak = ([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-/** De buitenrand, aan de voorkant iets afgeschuind zodat je er geen grip op krijgt. */
-function rand(t) {
-  const d = Math.max(0, MAAT.schuin - t), r = MAAT.hoek - d, uit = [];
-  for (const [x, y, a] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 12; i++) { const h = (a + i / 12) * Math.PI / 2; uit.push([x * (B / 2 - MAAT.hoek) + r * Math.cos(h), y * (H / 2 - MAAT.hoek) + r * Math.sin(h)]); }
-  return uit;
+/** Een rechthoek met ronde hoeken rond (0, y). */
+function ronde(b, h, r, y0 = 0) {
+  const uit = []; for (const [x, y, a] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 12; i++) { const w = (a + i / 12) * Math.PI / 2; uit.push([x * (b / 2 - r) + r * Math.cos(w), y0 + y * (h / 2 - r) + r * Math.sin(w)]); } return uit;
 }
+/** De buitenrand, aan de voorkant iets afgeschuind zodat je er geen grip op krijgt. */
+const rand = t => { const d = Math.max(0, MAAT.schuin - t); return ronde(B - 2 * d, H - 2 * d, MAAT.hoek - d); };
 /** Een schroefgat met een verzonken kop. */
 const gaten = t => GATEN.map(([x, y]) => cirkel(x, y, Math.max(MAAT.gat / 2, MAAT.kop / 2 - t)));
 
@@ -51,32 +51,29 @@ function blokjes(m, xs, ys, t0, t1, vol) {
     for (const [i, dk, dr] of [[0, 0, -1], [1, 1, 0], [2, 0, 1], [3, -1, 0]]) if (!op(k + dk, r + dr)) { const j = (i + 1) % 4; m.drie(v[i], a[i], a[j]); m.drie(v[i], a[j], v[j]); }
   }
 }
-/** De zwarte delen als blokjespatroon: de QR-code (rijen van boven naar beneden) en de twee regels tekst. */
-function velden({ qr, boven, onder }) {
-  const n = qr.length, stap = Q / n, reeks = (van, s, k) => Array.from({ length: k + 1 }, (_, i) => rond(van + i * s)), l = MAAT.letter;
-  return [{ xs: reeks(-Q / 2, stap, n), ys: reeks(-Q / 2, stap, n), vol: (k, r) => !!qr[n - 1 - r][k] },
-    ...[[boven, REGEL], [onder, -REGEL]].filter(([t]) => t?.length).map(([t, y]) => { const b = t[0].length, h = t.length; return { xs: reeks(-b * l / 2, l, b), ys: reeks(y - h * l / 2, l, h), vol: (k, r) => !!t[h - 1 - r][k] }; })];
+/** Een patroon van rijen (van boven naar beneden) rond (0, y), met vakjes van s mm. */
+function veld(rijen, s, y) {
+  const n = rijen.length, b = rijen[0].length, reeks = (m, k) => Array.from({ length: k + 1 }, (_, i) => rond(m + (i - k / 2) * s)); return { xs: reeks(0, b), ys: reeks(y, n), vol: (k, r) => !!rijen[n - 1 - r][k] };
+}
+const LOOP = .2; // zoveel loopt een patroon door in het vlak eromheen, dan zit alles aan elkaar
+const venster = ({ xs, ys }) => vak([xs[0] - LOOP, ys[0] - LOOP, xs.at(-1) + LOOP, ys.at(-1) + LOOP]);
+/** Alles wat in een patroon juist niet gevuld is, met een randje eromheen. */
+function omgekeerd(m, { xs, ys, vol }, t0, t1) {
+  const n = xs.length - 1, h = ys.length - 1, X = [xs[0] - 2 * LOOP, ...xs, xs.at(-1) + 2 * LOOP], Y = [ys[0] - 2 * LOOP, ...ys, ys.at(-1) + 2 * LOOP]; blokjes(m, X, Y, t0, t1, (k, r) => !(k > 0 && r > 0 && k <= n && r <= h && vol(k - 1, r - 1)));
 }
 /**
- * Bouwt het plaatje. qr, boven en onder zijn rijen met 0 en 1. tag is de middellijn van de NFC-tag.
+ * Bouwt het plaatje. qr is een vierkant van 0 en 1; boven en onder zijn rijen met 1 waar het wit moet worden. tag is de middellijn van de NFC-tag.
  * vlak: twee kleuren tegelijk, met de voorkant op het printbed. Anders ligt het zwart er bovenop en wissel je één keer van filament.
  * Geeft { wit, zwart } als { p: punten, d: driehoeken } en waar de printer moet stoppen.
  */
 export function plaatje({ qr, boven, onder, vlak = true, tag = 25 }) {
-  const kant = vlak ? (x, y, t) => [B / 2 - x, y + H / 2, t] : (x, y, t) => [x + B / 2, y + H / 2, T - t], wit = net(kant), zwart = net(kant), l = velden({ qr, boven, onder });
-  const h0 = MAAT.voor, h1 = h0 + MAAT.holte, holte = cirkel(0, 0, tag / 2 + .5, 72), laag = (a, b, extra = []) => plak(wit, a, b, t => [rand(t), ...gaten(t), ...extra]);
-  const ver = (MAAT.kop - MAAT.gat) / 2;
-  if (vlak) {
-    const w = .2; // zoveel loopt het wit van een venster door in de rand eromheen, dan zit alles aan elkaar
-    const venster = l.map(({ xs, ys }) => vak([xs[0] - w, ys[0] - w, xs.at(-1) + w, ys.at(-1) + w]));
-    laag(0, MAAT.schuin, venster); laag(MAAT.schuin, MAAT.zwart, venster);
-    for (const { xs, ys, vol } of l) {
-      const n = xs.length - 1, m = ys.length - 1, X = [xs[0] - 2 * w, ...xs, xs.at(-1) + 2 * w], Y = [ys[0] - 2 * w, ...ys, ys.at(-1) + 2 * w];
-      blokjes(wit, X, Y, 0, MAAT.zwart, (k, r) => !(k > 0 && r > 0 && k <= n && r <= m && vol(k - 1, r - 1))); blokjes(zwart, xs, ys, 0, MAAT.zwart, vol);
-    }
-    laag(MAAT.zwart, h0);
-  } else { laag(0, MAAT.schuin); laag(MAAT.schuin, h0); for (const { xs, ys, vol } of l) blokjes(zwart, xs, ys, -MAAT.bobbel, 0, vol); }
-  laag(h0, ver, [holte]); laag(ver, h1, [holte]); laag(h1, T);
+  const kant = vlak ? (x, y, t) => [B / 2 - x, y + H / 2, t] : (x, y, t) => [x + B / 2, y + H / 2, T - t], wit = net(kant), zwart = net(kant);
+  const v0 = vlak ? 0 : -MAAT.bobbel, v1 = vlak ? MAAT.zwart : 0, h0 = MAAT.voor, h1 = h0 + MAAT.holte, code = veld(qr, Q / qr.length, MAAT.qy), tekst = [[boven, MAAT.boven[0]], [onder, MAAT.onder[0]]].map(([r, y]) => veld(r, MAAT.letter, y));
+  const holte = cirkel(0, MAAT.qy, tag / 2 + .5, 72), kader = ronde(MAAT.vlak, MAAT.vlak, MAAT.vlakhoek, MAAT.qy), laag = (m, extra, ...t) => { for (let i = 1; i < t.length; i++) plak(m, t[i - 1], t[i], d => [rand(d - v0), ...gaten(d - v0), ...extra]); };
+  laag(zwart, [kader, ...tekst.map(venster)], ...new Set([v0, v0 + MAAT.schuin, v1])); for (const x of tekst) omgekeerd(zwart, x, v0, v1); blokjes(zwart, code.xs, code.ys, v0, v1, code.vol);
+  if (vlak) { plak(wit, v0, v1, () => [kader, venster(code)]); omgekeerd(wit, code, v0, v1); for (const x of tekst) blokjes(wit, x.xs, x.ys, v0, v1, x.vol); }
+  const ver = rond(v0 + (MAAT.kop - MAAT.gat) / 2), stap = (a, b) => ver > a && ver < b ? [a, ver, b] : [a, b];
+  laag(wit, [], ...stap(v1, h0)); laag(wit, [holte], ...stap(h0, h1)); laag(wit, [], h1, T);
   return { wit, zwart, stop: rond(vlak ? h1 : T - h0), wissel: vlak ? null : T };
 }
 
