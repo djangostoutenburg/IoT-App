@@ -36,8 +36,8 @@ export function thuis(x) {
     put(el, html`<div id="map"></div>${!n && html`<button class="tklap eerst" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel"><span>${leegkop()}</span>${icon('down', 18)}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${leeg()}</section>`}<div id="tkaart"></div>`);
     const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright', zoek: () => zoekt() }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
-    // Bij het openen de hele stad in beeld; inzoomen doe je zelf.
-    const begin = tel ? 12 : 13;
+    // Bij het openen de hele stad in beeld, of de zoom die bij het project is ingesteld.
+    const begin = x.P.zoom ?? (tel ? 12 : 13);
     map.setZoom(x.P.none ? 8 : begin, { animate: false });
     /** Vrije ruimte op de kaart, naast of boven de panelen. */
     const ruimte = () => tel ? { paddingTopLeft: [40, 96], paddingBottomRight: [40, Math.max(80, ($('#paneel')?.offsetHeight ?? 0) + 30)] } : { paddingTopLeft: uit ? [450, 110] : [70, 110], paddingBottomRight: [innerWidth > 1300 && gekozen !== null ? 400 : 70, 70] };
@@ -68,7 +68,7 @@ export function thuis(x) {
     }
     map.on('click', () => uit && klap(false)); el.onkeydown = e => { if (e.key === 'Escape' && uit) klap(false); };
     gekozen ??= null;
-    if (n) fit(map, x.S.devices, ruimte(), begin);
+    if (x.P.zoom) map.setView([x.P.lat, x.P.lng], begin, { animate: false }); else if (n) fit(map, x.S.devices, ruimte(), begin);
     update();
     const d = gekozen && x.S.devices.find(y => y.id === gekozen); if (d) { haal(d); if (tel) toonBij(d, 16); }
     return { update, kies };

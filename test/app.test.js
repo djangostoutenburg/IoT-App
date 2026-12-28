@@ -225,7 +225,10 @@ test('projecten: gescheiden gegevens, grens van het abonnement en veilig verwijd
   assert.equal((await other('GET', `/api/trend?project=${id}&type=climate`)).status, 404);
   assert.equal((await other('PUT', `/api/projects/${id}`, { kind: 'park', name: 'Weg', ...place })).status, 404);
   assert.equal((await other('DELETE', `/api/projects/${id}`)).status, 404);
-  assert.equal((await c('PUT', `/api/projects/${id}`, { kind: 'park', name: 'Slotpark', ...place })).status, 200);
+  assert.equal((await c('PUT', `/api/projects/${id}`, { kind: 'park', name: 'Slotpark', zoom: 16, ...place })).status, 200);
+  const zoom = async () => (await state(c)).projects.find(p => p.id === id).zoom;
+  assert.equal(await zoom(), 16);
+  await c('PUT', `/api/projects/${id}`, { kind: 'park', name: 'Slotpark', zoom: 99, ...place }); assert.equal(await zoom(), null, 'onzin wordt automatisch');
   assert.equal((await c('DELETE', `/api/projects/${id}`)).status, 400, 'heeft nog een eigen apparaat');
   await c('DELETE', `/api/devices/${d.id}`);
   assert.equal((await c('DELETE', `/api/projects/${id}`)).status, 200);

@@ -374,6 +374,7 @@ function projecten(el) {
   return { update };
 }
 let towns;
+const HOEVER = z => z < 10 ? 'Provincie' : z < 12 ? 'Regio' : z < 14 ? 'Hele stad' : z < 16 ? 'Wijk' : z < 18 ? 'Straat' : 'Heel dichtbij';
 async function projectForm(p) {
   towns ??= await fetch('gemeenten.json').then(r => r.json()).catch(() => []);
   const el = $('#dialog'), own = p && S.all.some(d => d.project === p.id && !d.config.public), n = p && S.all.filter(d => d.project === p.id).length;
@@ -383,14 +384,22 @@ async function projectForm(p) {
       <label id="townrow">Gemeente<input id="town" list="towns" placeholder="Typ de naam, bijvoorbeeld Amersfoort" autocomplete="off" value="${p?.kind === 'gemeente' ? p.name : ''}"><datalist id="towns">${towns.map(t => html`<option value="${t[0]}"></option>`)}</datalist></label>
       <label id="namerow">Naam<input name="name" maxlength="120" value="${p?.name ?? ''}" placeholder="Bijvoorbeeld Nieuwe aanplant Stationsplein"></label>
       <div><span class="lab">Middelpunt, ${TEL.matches ? 'tik' : 'klik'} op de kaart om te verplaatsen</span><div id="wmap"></div></div>
+      <fieldset class="kinds"><legend>Zoom bij het openen van de kaart</legend>${[['', 'Automatisch'], ['zelf', 'Zelf instellen']].map(([k, l]) => html`<label><input type="radio" name="zoomkeus" value="${k}" ${!k === !p?.zoom && 'checked'}><span>${l}</span></label>`)}</fieldset>
+      <p class="note" id="zauto">Alle assets komen vanzelf in beeld.</p>
+      <div id="zelf" class="zoomkeus"><div><output id="zhoe"></output><small>Zo ver staat de kaart ingezoomd, met het middelpunt in het midden.</small></div><input type="range" id="zoom" min="8" max="19" step="1" value="${p?.zoom ?? 13}" aria-label="Zoom van de kaart"></div>
       ${PRE ? html`<p class="note">Je project wordt bewaard in deze browser. Op een ander apparaat zie je het niet.</p>` : !CLOUD && html`<label class="check"><input type="checkbox" name="public" ${p?.public && 'checked'}><span>Openbare sensoren in de buurt tonen<br><small>Echte metingen van Sensor.Community, Luchtmeetnet en Rijkswaterstaat. Ze tellen niet mee voor je abonnement.</small></span></label>`}
       <div class="acts"><button class="btn">${p ? 'Opslaan' : 'Aanmaken'}</button>${p && (PRE || CLOUD || S.projects.length > 1) && (own ? html`<small>Verwijderen kan als er geen assets meer in staan.</small>` : html`<button type="button" class="btn danger" data-act="delproject" data-sure data-id="${p.id}">Verwijder project${n ? ` met ${n} plekken` : ''}</button>`)}</div></form>`);
   if (!el.open) el.showModal();
-  W.map = makeMap($('#wmap'), S); W.map.setView([W.lat, W.lng], p ? 12 : 8);
+  W.map = makeMap($('#wmap'), S); W.map.setView([W.lat, W.lng], p ? p.zoom ?? 12 : 8);
   W.set = pickPoint(W.map, W, at => { Object.assign(W, at); W.placed = true; });
+  const m = W.map, schuif = $('#zoom'), zelf = () => el.querySelector('[name=zoomkeus]:checked').value === 'zelf';
+  const toonZoom = () => { $('#zelf').hidden = !zelf(); $('#zauto').hidden = zelf(); put($('#zhoe'), HOEVER(+schuif.value)); schuif.setAttribute('aria-valuetext', HOEVER(+schuif.value)); };
+  const zoomNu = () => { toonZoom(); if (zelf()) m.setView([W.lat, W.lng], +schuif.value, { animate: false }); };
+  el.querySelectorAll('[name=zoomkeus]').forEach(i => { i.onchange = zoomNu; }); schuif.oninput = zoomNu; toonZoom();
+  m.on('zoomend', () => { if (schuif.isConnected && zelf()) { schuif.value = m.getZoom(); toonZoom(); } }); // zoomen op het kaartje zelf telt ook
   const kind = () => el.querySelector('[name=kind]:checked').value, rows = () => { $('#namerow').hidden = kind() === 'gemeente'; $('#townrow').firstChild.data = kind() === 'gemeente' ? 'Gemeente' : 'Ligt in gemeente (zet de kaart op de goede plek)'; };
   el.querySelectorAll('[name=kind]').forEach(i => { i.onchange = rows; }); rows();
-  $('#town').oninput = e => { const t = towns.find(x => x[0].toLowerCase() === e.target.value.trim().toLowerCase()); if (t) { W.set({ lat: t[1], lng: t[2] }); W.map.setView([t[1], t[2]], 12, { animate: false }); } };
+  $('#town').oninput = e => { const t = towns.find(x => x[0].toLowerCase() === e.target.value.trim().toLowerCase()); if (t) { W.set({ lat: t[1], lng: t[2] }); W.map.setView([t[1], t[2]], zelf() ? +schuif.value : 12, { animate: false }); } };
   if (!TEL.matches) $('#town').focus(); // op een telefoon springt anders meteen het toetsenbord op
 }
 
@@ -514,7 +523,7 @@ const form = {
     const town = $('#town', el).value.trim(), name = f.kind === 'gemeente' ? towns.find(t => t[0].toLowerCase() === town.toLowerCase())?.[0] : f.name.trim();
     if (!name) throw new Error(f.kind === 'gemeente' ? 'Kies een gemeente uit de lijst' : 'Geef het project een naam');
     if (!W.placed) throw new Error('Kies een gemeente of klik op de kaart');
-    const body = { kind: f.kind, name, lat: W.lat, lng: W.lng, public: !!f.public }, id = W.project;
+    const body = { kind: f.kind, name, lat: W.lat, lng: W.lng, zoom: f.zoomkeus ? +$('#zoom', el).value : null, public: !!f.public }, id = W.project;
     const got = await api(id ? 'PUT' : 'POST', id ? '/projects/' + id : '/projects', body);
     $('#dialog').close(); await load(); toast(id ? 'Opgeslagen' : `${name} is aangemaakt`);
     if (id) { choose(P.id); go(); } else openProject(got.id);

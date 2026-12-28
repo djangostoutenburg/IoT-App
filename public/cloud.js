@@ -1,7 +1,7 @@
 // De app op Firebase: inloggen via Authentication, gegevens in Firestore. Biedt app.js dezelfde aanroepen als de eigen server.
 import * as F from './vendor/firebase.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
-import { METRICS, PLANS, ROLES, TYPES, isAsset } from './shared/types.js';
+import { kaartZoom, METRICS, PLANS, ROLES, TYPES, isAsset } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
 import { LEER, VERS, bekijkBak, isVol } from './shared/schatting.js';
@@ -120,7 +120,7 @@ const GEGEVENS = ['nummer', 'merk', 'jaar', 'staat', 'notitie', 'taak', 'dagen',
 const conf = (type, c) => { const v = c.vol_dagen; need(v == null || (Number.isInteger(v) && v >= 1 && v <= 60), 'Kies 1 tot 60 dagen'); return { ...Object.fromEntries(Object.entries(c).filter(([k]) => !GEGEVENS.includes(k))), ...(type === 'bin' && { vol_dagen: v ?? null }), ...gegevens(type, c, need) }; };
 const wachtwoord = v => { need(typeof v === 'string' && v.length >= 10, 'Kies een wachtwoord van minstens 10 tekens'); return v; };
 const vind = (l, id) => { const x = l.find(y => String(y.id) === String(id)); need(x, 'Niet gevonden'); return x; };
-const project = b => ({ kind: b.kind, name: naam(b.name), ...plek(b) });
+const project = b => ({ kind: b.kind, name: naam(b.name), ...plek(b), zoom: kaartZoom(b.zoom) });
 
 const RANGES = { '24h': [DAG, 30 * 60e3], '7d': [7 * DAG, 2 * 3600e3], '30d': [30 * DAG, 8 * 3600e3] }, bereik = q => RANGES[q.get('range')] ?? RANGES['24h'];
 

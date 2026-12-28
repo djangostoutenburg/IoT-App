@@ -103,7 +103,7 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 
 Navigeren gebeurt in de app zelf (`shared/weg.js`, `public/navi.js`): de route komt uit het Nationaal Wegenbestand van Rijkswaterstaat via PDOK en wordt op het toestel berekend, zodat er geen locatie naar een routedienst gaat. Afslagverboden en afsluitingen staan niet in die bron. Rondes (`public/ronde.js`) gebruiken dezelfde wegen: eerst een volgorde op afstand, daarna op reistijd, beginnend bij je eigen plek en zonder terugrit. Straten zoeken (`public/zoek.js`) gaat via de PDOK Locatieserver: die krijgt de zoektekst en het midden van de kaart, afgerond op ongeveer 100 meter.
 
-Een organisatie verdeelt haar assets over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
+Een organisatie verdeelt haar assets over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Per project stel je in hoe ver de kaart is ingezoomd bij het openen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
 
 ## Openbare sensoren
 

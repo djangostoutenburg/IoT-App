@@ -55,6 +55,7 @@ add('orgs', 'stijl', 'TEXT');
 add('devices', 'gezet', 'INTEGER');
 add('visits', 'vol', 'INTEGER'); add('visits', 'kijk', 'INTEGER');
 add('devices', 'source', 'TEXT');
+add('projects', 'zoom', 'INTEGER');
 add('devices', 'project', 'INTEGER REFERENCES projects ON DELETE CASCADE');
 // Organisaties van voor de projecten krijgen er één, met hun naam, startpunt en apparaten.
 db.exec(`

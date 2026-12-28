@@ -113,6 +113,8 @@ export const PLANS = {
   stad: { label: 'Stad', devices: 5000, projects: 500 },
 };
 
+/** Zoom waarmee de kaart van een project opent; null is automatisch. */
+export const kaartZoom = z => Number.isInteger(z) && z >= 8 && z <= 19 ? z : null;
 export const KINDS = { gemeente: 'Gemeente', project: 'Project', wijk: 'Wijk', park: 'Park', terrein: 'Bedrijventerrein' };
 
 export const ROLES = { kijker: 0, medewerker: 1, beheerder: 2 };

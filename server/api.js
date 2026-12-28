@@ -1,5 +1,5 @@
 import { all, get, run, tx } from './db.js';
-import { KINDS, METRICS, TYPES, PLANS, ROLES, isAsset } from '../shared/types.js';
+import { kaartZoom, KINDS, METRICS, TYPES, PLANS, ROLES, isAsset } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { opgepakt, vakken } from '../shared/toets.js';
 import { LEER, VERS, bekijkBak, isVol } from '../shared/schatting.js';
@@ -28,9 +28,9 @@ export function createOrg(name, extra = {}) {
   createProject(id, extra.project ?? { kind: 'project', name, lat: 52.0907, lng: 5.1214 });
   return id;
 }
-export const createProject = (org, p) => Number(run('INSERT INTO projects(org,kind,name,lat,lng,public_on,created) VALUES(?,?,?,?,?,?,?)', org, p.kind, p.name, p.lat, p.lng, p.public ? 1 : 0, Date.now()).lastInsertRowid);
+export const createProject = (org, p) => Number(run('INSERT INTO projects(org,kind,name,lat,lng,zoom,public_on,created) VALUES(?,?,?,?,?,?,?,?)', org, p.kind, p.name, p.lat, p.lng, p.zoom ?? null, p.public ? 1 : 0, Date.now()).lastInsertRowid);
 const project = (org, id) => get('SELECT * FROM projects WHERE id = ? AND org = ?', Number(id), org) ?? need(false, 'Project niet gevonden', 404);
-const projectOf = b => { need(Object.hasOwn(KINDS, b.kind ?? ''), 'Kies een soort'); return { kind: b.kind, name: str(b.name, 'een naam'), lat: num(b.lat, -90, 90, 'Breedtegraad'), lng: num(b.lng, -180, 180, 'Lengtegraad') }; };
+const projectOf = b => { need(Object.hasOwn(KINDS, b.kind ?? ''), 'Kies een soort'); return { kind: b.kind, name: str(b.name, 'een naam'), lat: num(b.lat, -90, 90, 'Breedtegraad'), lng: num(b.lng, -180, 180, 'Lengtegraad'), zoom: kaartZoom(b.zoom) }; };
 const refill = id => sync(id).catch(e => console.warn('Openbare bron:', e.message));
 
 const device = (org, id) => get('SELECT * FROM devices WHERE id = ? AND org = ?', Number(id), org) ?? need(false, 'Apparaat niet gevonden', 404);
@@ -152,7 +152,7 @@ export const routes = [
       org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, plan: o.plan, demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
-      projects: all('SELECT id, kind, name, lat, lng, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
+      projects: all('SELECT id, kind, name, lat, lng, zoom, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
       devices: l.map(d => ({ ...view(d), ...g.get(d.id)?.d })),
       alerts: [...all('SELECT * FROM alerts WHERE org = ? AND closed IS NULL', user.org).filter(a => !g.has(a.device)), ...[...g.values()].flatMap(x => x.alerts.filter(a => !a.closed))].sort((a, b) => b.opened - a.opened),
       rules: all('SELECT id,type,metric,op,value,severity,enabled FROM rules WHERE org = ? ORDER BY id', user.org),
@@ -180,7 +180,7 @@ export const routes = [
     const old = project(user.org, id), p = projectOf(body), moved = old.lat !== p.lat || old.lng !== p.lng, on = !!body.public;
     const redo = on && (moved || !old.public_on);
     need(!redo || !limited('pub:' + user.org, 12, 600e3), 'Wacht even voor je weer openbare sensoren ophaalt', 429);
-    run('UPDATE projects SET kind = ?, name = ?, lat = ?, lng = ? WHERE id = ?', p.kind, p.name, p.lat, p.lng, old.id);
+    run('UPDATE projects SET kind = ?, name = ?, lat = ?, lng = ?, zoom = ? WHERE id = ?', p.kind, p.name, p.lat, p.lng, p.zoom, old.id);
     if (redo || on !== !!old.public_on) setPublic(old.id, on); // op een nieuwe plek horen andere sensoren
     changed(user.org); if (redo) refill(old.id);
     return { ok: true };
