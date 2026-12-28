@@ -118,6 +118,10 @@ const beurtStand = d => { if (!d.eta) return ''; const n = nogDagen(d); return n
 const beurtHerkomst = d => d.beurt.taak === 'geen' ? (d.beurt.vorige ? `Laatst bezocht ${ago(d.beurt.vorige)}` : 'Alleen bijhouden') : `${taak(d)}, ${d.beurt.vorige ? `laatst ${ago(d.beurt.vorige)}` : 'nog niet gedaan'}`;
 /** De stand zoals mensen hem lezen. Een schatting staat er als schatting. */
 export const stand = d => d.beurt ? beurtStand(d) : d.value === undefined ? '' : d.gemeld || (d.ingevuld && d.value === 100) ? 'Vol' : d.geschat ? d.value < 2.5 ? 'Leeg' : `± ${Math.round(d.value / 5) * 5}%` : fmt(TYPES[d.type].primary, d.value);
+/** Dezelfde stand voor op het scherm: het teken ± en % klein, zodat het getal eruit springt. kaal: zonder ±, als er al bij staat dat het geschat is. */
+export const cijfer = (d, kaal) => { const m = !d.beurt && /^(± )?(\d+)%$/.exec(stand(d)); return m ? html`<bdi class="cijfer">${m[1] && !kaal && html`<em class="ca">±</em>`}${m[2]}<em>%</em></bdi>` : stand(d); };
+/** In één woord waar de stand vandaan komt. */
+export const bron = d => d.beurt || d.value === undefined ? '' : d.gemeld ? 'gemeld' : !d.geschat ? 'gemeten' : d.per_dag != null ? 'geschat' : d.ingevuld ? 'ingevuld' : 'geleegd';
 /** Waar die stand vandaan komt. */
 export const herkomst = d => d.beurt ? beurtHerkomst(d) : d.gemeld ? `Gemeld als vol, ${ago(d.gemeld)}` : d.value === undefined ? d.type !== 'bin' ? 'Nog geen meting' : d.geleegd ? `Leert nog: ${d.nodig} keer legen te gaan` : 'Nog niet geleegd' : d.geschat ? d.per_dag == null ? `${d.ingevuld ? `Ingevuld ${ago(d.ingevuld)}` : `Geleegd ${ago(d.geleegd)}`}. Voorspelt na nog ${d.nodig} keer legen` : d.ingevuld ? `Geschat, ingevuld ${ago(d.ingevuld)}` : `Geschat, geleegd ${ago(d.geleegd)}` : `Gemeten ${ago(d.last_seen)}`;
 /** Een prullenbak die vol loopt. */

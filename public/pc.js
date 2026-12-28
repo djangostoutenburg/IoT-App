@@ -2,7 +2,7 @@
 import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
 import { TYPES } from './shared/types.js';
-import { html, put, renew, $, icon, when, nl, stand, toast, feiten, nogDagen } from './ui.js';
+import { html, put, renew, $, icon, when, nl, cijfer, toast, feiten, nogDagen } from './ui.js';
 import { widget } from './widgets.js';
 
 const DAG = 864e5;
@@ -36,7 +36,7 @@ export function pc(x) {
     if (!dagen.some(d => d.l.length)) return html`<p class="empty">De komende week staat er niets op de planning.</p>`;
     return html`<ol class="week">${dagen.map((d, i) => html`<li><b>${dagnaam(d.t, i)}</b><div>${d.l.slice(0, 6).map(s => html`<button data-act="open" data-id="${s.id}" class="${(vol.has(s.id) || s.beurt && s.status === 'crit') && 'nu'}">${icon(s.type, 15)}${s.name}</button>`)}${d.l.length > 6 && html`<small>en ${d.l.length - 6} meer</small>`}${!d.l.length && html`<small>geen</small>`}</div></li>`)}</ol>`;
   }
-  const ranglijst = l => { const b = bakken(l).sort((p, q) => q.value - p.value).slice(0, 12); return b.length ? html`<ol class="rang">${b.map(d => html`<li><button data-act="open" data-id="${d.id}"><span>${d.name}</span><i class="baan"><i class="${d.status}" style="width:${d.value}%"></i></i><b>${stand(d)}</b><small>${d.gemeld ? 'gemeld' : d.geschat ? 'geschat' : 'gemeten'}</small></button></li>`)}</ol>` : html`<p class="empty">Nog niets te schatten.</p>`; };
+  const ranglijst = l => { const b = bakken(l).sort((p, q) => q.value - p.value).slice(0, 12); return b.length ? html`<ol class="rang">${b.map(d => html`<li><button data-act="open" data-id="${d.id}"><span>${d.name}</span><i class="baan"><i class="${d.status}" style="width:${d.value}%"></i></i><b>${cijfer(d)}</b><small>${d.gemeld ? 'gemeld' : d.geschat ? 'geschat' : 'gemeten'}</small></button></li>`)}</ol>` : html`<p class="empty">Nog niets te schatten.</p>`; };
   /** Per soort: hoeveel er zijn en wat aandacht vraagt. */
   const soorten = l => html`<ul class="soortlijst">${Object.entries(TYPES).map(([k, t]) => [k, t, l.filter(d => d.type === k)]).filter(r => r[2].length).map(([k, t, r]) => { const nu = r.filter(d => d.status === 'crit').length, bijna = r.filter(d => d.status === 'warn').length; return html`<li><button data-act="soortlijst" data-v="${k}">${icon(k, 24)}<span><b>${r.length === 1 ? t.label : t.plural}</b><small class="${nu ? 'crit' : bijna ? 'warn' : ''}">${nu ? `${nu} nu${bijna ? `, ${bijna} binnenkort` : ''}` : bijna ? `${bijna} binnenkort` : 'in orde'}</small></span><strong>${r.length}</strong></button></li>`; })}</ul>`;
   const extra = (l, filter) => { const b = l.some(d => d.type === 'bin'), w = b || l.some(d => d.beurt); return html`${w && widget('week', 'Wat is wanneer aan de beurt', '', filter && !b ? 'c12' : 'c5')}${!filter && widget('soort', 'Per soort', '', w ? 'c7' : 'c12')}${b && widget('rang', 'Volste bakken', '', filter ? 'c7' : 'c12')}`; };

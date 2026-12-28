@@ -1,7 +1,7 @@
 // Het beginscherm: de kaart met een knop die de lijst opent, en het kaartje van de gekozen sensor. Op de telefoon is de lijst een lade onderaan.
 import { TYPES, rulesFor } from './shared/types.js';
 import { gedaan, primair } from './shared/beurt.js';
-import { html, put, renew, raw, $, icon, bak, share, stand, herkomst } from './ui.js';
+import { html, put, renew, raw, $, icon, bak, share, stand, cijfer, bron, herkomst } from './ui.js';
 import { makeMap, markers, fit, randkleur } from './map.js';
 import { zoeker } from './zoek.js';
 
@@ -21,7 +21,7 @@ export function thuis(x) {
     return { eerste, kleur, vak: html`<div class="tkop"><div><h2>${eerste}</h2><p>${nu && over ? `${telt(over)} vol, ${nu} ${nu === 1 ? 'asset' : 'assets'} aan de beurt` : nu && bijna ? `Nog ${bijna} bijna aan de beurt` : vol.size && droog ? dorst : over && haast ? `Nog ${haast} bijna vol` : straks ? `${vol.size ? 'Nog ' : ''}${straks} ${straks === 1 ? 'raakt' : 'raken'} binnen 24 uur vol` : `${dingen(S.devices.length)} in ${x.P.name}`}${S.org.demo ? ' (simulatie)' : ''}</p></div>
       ${beurt.length ? html`<button class="btn" data-act="ronde" data-v="alles">${icon('route')}<span>Start de ronde</span></button>` : vol.size > 0 ? html`<button class="btn" data-act="ronde">${icon('route')}<span>Start de ronde</span></button>` : droog ? html`<button class="btn" data-act="ronde" data-v="tree">${icon('route')}<span>Start de ronde</span></button>` : bakken && rest > 0 ? html`<a class="btn quiet" href="#meldingen">${icon('bell')}<span>Bekijk meldingen</span></a>` : ''}</div>` };
   }
-  const rij = d => html`<li><button data-act="tkies" data-id="${d.id}" aria-pressed="${d.id === gekozen}"><span>${icon(d.type, 18)}${d.name}</span><b class="${d.status}">${stand(d) || (d.beurt ? '' : 'Leert nog')}</b><i class="lijn2"><i class="${d.status}" style="width:${share(d) * 100}%"></i></i></button></li>`;
+  const rij = d => html`<li><button data-act="tkies" data-id="${d.id}" aria-pressed="${d.id === gekozen}"><span>${icon(d.type, 18)}${d.name}</span><b class="${d.status}">${cijfer(d) || (d.beurt ? '' : 'Leert nog')}</b><i class="lijn2"><i class="${d.status}" style="width:${share(d) * 100}%"></i></i></button></li>`;
   const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Meetpunten worden opgehaald' : 'Plaats je eerste asset';
   const leeg = () => { const { P } = x, none = P.none; return html`<div class="tleeg"><h2>${leegkop()}</h2>
     <p>${none ? 'Maak eerst een project of gemeente aan. Daarna plaats je alles wat er buiten staat.' : P.public && !x.PRE ? 'Ze verschijnen hier vanzelf, meestal binnen een minuut.' : `Een prullenbak, boom, speeltoestel, bank of iets anders. Kies wat het is en prik op de kaart waar het staat in ${P.name}. Je krijgt meteen een QR-sticker.`}</p>
@@ -37,7 +37,7 @@ export function thuis(x) {
   }
   function kaartje(d) {
     const klaar = gedaan(d), eta = d.status !== 'crit' && x.etaText(d);
-    return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><strong class="${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d)}</strong></header>
+    return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><div class="tstand ${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong>${bron(d) && html`<small>${bron(d)}</small>`}</span>`}</div></header>
       ${lijn(d)}${eta && html`<p class="teta">${eta[0].toUpperCase() + eta.slice(1)}</p>`}
       <div class="tknop">${klaar && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${klaar}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon('nav', 18)}Route</button></div></section>`;
   }

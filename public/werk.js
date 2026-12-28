@@ -4,7 +4,7 @@ import { TAKEN } from './shared/types.js';
 import { gedaan } from './shared/beurt.js';
 import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
-import { html, put, renew, $, icon, ago, bak as tekenBak, herkomst, stand, taak, toast, nl } from './ui.js';
+import { html, put, renew, $, icon, ago, bak as tekenBak, herkomst, stand, cijfer, taak, toast, nl } from './ui.js';
 import { makeMap, pickPoint } from './map.js';
 
 const DAG = 864e5, L = window.L;
@@ -101,7 +101,7 @@ export function werk(x) {
       const grens = x.S.rules.find(r => r.type === 'bin' && r.metric === 'fill' && r.severity === 'crit')?.value ?? 85, bak = x.S.devices.filter(d => !d.config.public && (d.type === 'bin' || d.beurt?.dagen)), iets = x.S.devices.some(d => !d.config.public);
       const nu = bak.filter(d => d.beurt ? d.status === 'crit' : d.value >= grens), rest = bak.filter(d => !nu.includes(d) && d.eta), zonder = bak.filter(d => !nu.includes(d) && !d.eta);
       const dagen = Array.from({ length: 7 }, (_, i) => { const t = Date.now() + i * DAG; return { t, l: rest.filter(d => datum(Math.max(d.eta, Date.now())) === datum(t)).sort((a, b) => a.eta - b.eta) }; }), later = rest.filter(d => !dagen.some(y => y.l.includes(d)));
-      let mee = [...nu]; const rij = (d, r) => html`<li><button class="link" data-act="open" data-id="${d.id}">${icon(d.type, 19)}<span><b>${d.name}</b><small>${r}</small></span></button><strong class="${d.beurt && 'woord'}">${d.beurt ? d.status === 'crit' && stand(d) : stand(d)}</strong></li>`;
+      let mee = [...nu]; const rij = (d, r) => html`<li><button class="link" data-act="open" data-id="${d.id}">${icon(d.type, 19)}<span><b>${d.name}</b><small>${r}</small></span></button><strong class="${d.beurt && 'woord'}">${d.beurt ? d.status === 'crit' && stand(d) : cijfer(d)}</strong></li>`;
       const vak = (kopje, l, r, extra) => html`<section class="panel plandag ${!l.length && 'leeg'}"><header><h2>${kopje}</h2>${extra}</header>${l.length ? html`<ul>${l.map(d => rij(d, r(d)))}</ul>` : html`<p class="note">Niets te doen</p>`}</section>`;
       const uur = d => d.beurt ? taak(d) : 'Legen, rond ' + new Date(d.eta).toLocaleTimeString('nl-NL', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Amsterdam' }).replace(/:\d\d$/, ':00');
       renew(el, !bak.length ? html`<section class="widget start"><h2>${iets ? 'Er staat niets op de planning' : 'Nog geen assets'}</h2><p>${iets ? 'Stel bij een asset in wat er moet gebeuren en hoe vaak.' : 'Zodra je assets hebt geplaatst, zie je hier wat er wanneer moet gebeuren.'}</p></section>` : html`<p class="note">${bak.some(d => d.type === 'bin') && `Wanneer een bak vol raakt, is een schatting: de app leert van elke leging. Een bak telt als vol vanaf ${nl(grens)}%. `}Een ronde neemt ook mee wat er eerder aan de beurt is.</p>

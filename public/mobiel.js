@@ -1,7 +1,7 @@
 // De telefoonversie: eigen schil, startscherm, kaart en sensorscherm. De overige schermen komen uit app.js met opmaak uit mobiel.css.
 import { TYPES, METRICS, KINDS, fmt, isAsset, rulesFor } from './shared/types.js';
 import { gedaan } from './shared/beurt.js';
-import { html, put, renew, $, icon, badge, ago, nl, bak, stand, herkomst, statusNaam, feiten, ALGEMEEN } from './ui.js';
+import { html, put, renew, $, icon, badge, ago, nl, bak, stand, cijfer, herkomst, statusNaam, feiten, ALGEMEEN } from './ui.js';
 import { plot } from './chart.js';
 
 export const TEL = matchMedia('(max-width:800px), (max-height:500px) and (pointer:coarse)');
@@ -84,7 +84,7 @@ export function telefoon(x) {
     if (S.devices.every(d => d.type === 'bin' && d.status === 'new')) return html`<section class="hero"><div><h2>De app leert je bakken kennen</h2><p>Leeg je een bak? Scan de sticker en tik aan hoe vol hij was.</p></div></section>`;
     return html`<section class="hero"><div><h2>Alles in orde</h2><p>${volst ? `${volst.name} is het volst: ${stand(volst)}` : 'Er is nu niets aan de beurt'}</p></div></section>`;
   }
-  const rij = d => html`<li><button data-act="open" data-id="${d.id}">${beeld(d)}<span><b>${d.name}</b><small>${herkomst(d)}</small></span><strong class="${d.status} ${d.beurt && 'woord'}">${stand(d)}</strong></button></li>`;
+  const rij = d => html`<li><button data-act="open" data-id="${d.id}">${beeld(d)}<span><b>${d.name}</b><small>${herkomst(d)}</small></span><strong class="${d.status} ${d.beurt && 'woord'}">${cijfer(d)}</strong></button></li>`;
   function overzicht(el) {
     const { S, P } = x;
     if (P.none || !S.devices.length) {
@@ -140,7 +140,7 @@ export function telefoon(x) {
       const d = x.byId(id); if (!d) { location.hash = 'kaart'; return; }
       $('#title').textContent = d.name;
       const eta = x.etaText(d);
-      renew($('#mstand'), html`${beeld(d)}<div><strong class="${d.beurt && 'woord'}">${d.geschat && stand(d).startsWith('±') ? html`<i class="circa">±</i>${stand(d).slice(2)}` : stand(d) || (d.beurt ? t.label : '?')}</strong>${badge(d.status, d)}<small>${herkomst(d)}</small>${eta && d.status !== 'crit' && html`<small class="eta">${eta[0].toUpperCase() + eta.slice(1)}</small>`}</div>`);
+      renew($('#mstand'), html`${beeld(d)}<div><strong class="${d.beurt && 'woord'}">${cijfer(d, true) || (d.beurt ? t.label : '?')}</strong>${badge(d.status, d)}<small>${herkomst(d)}</small>${eta && d.status !== 'crit' && html`<small class="eta">${eta[0].toUpperCase() + eta.slice(1)}</small>`}</div>`);
       renew($('#malarm'), x.S.alerts.filter(a => a.device === id).map(a => html`<div class="melding ${a.severity}"><span><b>${x.alertText(a)}</b><small>${a.ack_by ? 'Opgepakt door ' + a.ack_by : ago(a.opened)}</small></span>${!a.ack_by && x.can('medewerker') && html`<button class="btn small quiet" data-act="ack" data-id="${a.id}">Oppakken</button>`}</div>`));
       renew($('#mlijst2'), html`${(kaal || d.type === 'bin') && feiten(d).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}${kaal ? '' : d.type === 'bin' ? html`<div><dt>Vult per dag</dt><dd>${d.per_dag == null ? 'nog niet bekend' : 'ongeveer ' + nl(d.per_dag) + '%'}</dd></div><div><dt>Laatst geleegd</dt><dd>${d.geleegd ? ago(d.geleegd) : 'nog niet'}</dd></div>` : t.metrics.filter(k => k !== m && d.last[k] !== undefined).map(k => html`<div><dt>${METRICS[k].label}</dt><dd>${fmt(k, d.last[k])}</dd></div>`)}`);
       if ($('#mplot .empty')) teken();

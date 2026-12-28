@@ -1,7 +1,7 @@
 import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, ROLES, fmt, isAsset, rulesFor } from './shared/types.js';
 import { STAAT, dagenVan, gedaan, primair, taakVan } from './shared/beurt.js';
 import { VOL } from './shared/schatting.js';
-import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, stand, herkomst, statusNaam, taak, termijn, elke, nogDagen, ALGEMEEN } from './ui.js';
+import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, stand, cijfer, herkomst, statusNaam, taak, termijn, elke, nogDagen, ALGEMEEN } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
 import { pc } from './pc.js';
@@ -235,7 +235,7 @@ function apparaten(el) {
     const list = S.devices.filter(d => (!q.soort || d.type === q.soort) && (!q.status || d.status === q.status) && `${d.name} ${d.config.nummer ?? ''} ${d.config.merk ?? ''}`.toLowerCase().includes(q.text.toLowerCase()))
       .sort((a, b) => (q.om ? -1 : 1) * SORT[q.sort](a, b) || SORT.naam(a, b));
     el.querySelectorAll('[data-sort]').forEach(h => h.setAttribute('aria-sort', h.dataset.sort === q.sort ? q.om ? 'descending' : 'ascending' : 'none'));
-    put($('#tb'), list.length ? list.map(d => html`<tr><td><button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span>${d.name}</span></button></td><td class="wide">${TYPES[d.type].label}</td><td><span class="stand">${mini(d)}${stand(d) || '–'}</span></td><td>${badge(d.status, d)}</td><td class="wide">${d.status !== 'crit' && etaText(d) || '–'}</td><td class="wide">${d.geleegd ? ago(d.geleegd) : 'nog niet'}</td></tr>`)
+    put($('#tb'), list.length ? list.map(d => html`<tr><td><button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span>${d.name}</span></button></td><td class="wide">${TYPES[d.type].label}</td><td><span class="stand">${mini(d)}${cijfer(d) || '–'}</span></td><td>${badge(d.status, d)}</td><td class="wide">${d.status !== 'crit' && etaText(d) || '–'}</td><td class="wide">${d.geleegd ? ago(d.geleegd) : 'nog niet'}</td></tr>`)
       : html`<tr><td colspan="6" class="empty">${S.devices.length ? 'Geen assets met deze filters.' : 'Nog geen assets geplaatst.'}</td></tr>`);
   };
   $('#q').oninput = e => { q.text = e.target.value; update(); };
