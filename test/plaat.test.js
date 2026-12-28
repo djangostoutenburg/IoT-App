@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inflateRawSync } from 'node:zlib';
-import { bambu, instellingen, PRINTERS } from '../public/bambu.js';
+import { bambu, instellingen, past, plekken, PRINTERS } from '../public/bambu.js';
 import { MAAT, plaatje, stl } from '../public/plaat3d.js';
 
 const rijen = (h, b, f) => Array.from({ length: h }, (_, r) => Array.from({ length: b }, (_, k) => +f(r, k))), tekst = ([, b, h]) => rijen(Math.round(h / .2), Math.round(b / .2), (r, k) => (k >> 2) % 3 > 0 && r > 5);
@@ -31,8 +31,13 @@ async function uitpakken(blob) {
 }
 test('het Bambu-project heeft twee kleuren en stopt voor de tag', async () => {
   const p = plaatje({ qr, boven, onder }), pauzes = z => [...z['Metadata/custom_gcode_per_layer.xml'].matchAll(/top_z="([\d.]+)" type="1"/g)].map(m => m[1]), kleuren = z => [...z['Metadata/model_settings.config'].matchAll(/<part.*?key="extruder" value="(\d)"/g)].map(m => m[1]);
-  const met = await uitpakken(await bambu(p, { printer: 'a1', stof: 'petg', ams: true })), zonder = await uitpakken(await bambu(p, { printer: 'x1c', stof: 'asa', ams: false }));
+  const met = await uitpakken(await bambu([p], { printer: 'a1', stof: 'petg', ams: true })), zonder = await uitpakken(await bambu([p], { printer: 'x1c', stof: 'asa', ams: false }));
   assert.deepEqual([pauzes(met), kleuren(met), pauzes(zonder), kleuren(zonder)], [['2.4'], ['1', '2'], ['2.4', '3.2'], ['1', '1']]);
   assert.equal(met['3D/3dmodel.model'].match(/<triangle /g).length, p.wit.d.length + p.zwart.d.length); assert.match(met['3D/3dmodel.model'], /BambuStudio-/);
   for (const k in PRINTERS) for (const stof of ['petg', 'pla', 'asa']) for (const ams of [true, false]) { if (!PRINTERS[k][stof]) { assert.throws(() => instellingen(k, stof, ams)); continue; } const i = instellingen(k, stof, ams), n = ams ? 2 : 1; for (const v of ['filament_settings_id', 'filament_colour', 'filament_self_index', 'filament_extruder_variant', 'filament_map']) assert.equal(i[v].length, n); assert.equal(i.different_settings_to_system.length, n + 2); assert.equal(i.flush_volumes_matrix.length, n * n); }
+});
+test('meer plaatjes passen op één printplaat zonder elkaar te raken', async () => {
+  for (const k in PRINTERS) for (let n = 1; n <= past(k); n++) { const l = plekken(k, n), { bed, toren } = PRINTERS[k]; assert.equal(l.length, n); for (const [i, [a, c]] of l.entries()) { assert.ok(a >= 4 && c >= 4 && a + MAAT.b <= bed[0] - 4 && (n === 1 || c + MAAT.h <= toren[1] - 3)); for (const [d, e] of l.slice(i + 1)) assert.ok(Math.abs(a - d) >= MAAT.b + 3.9 || Math.abs(c - e) >= MAAT.h + 3.9); } }
+  assert.deepEqual([past('a1mini'), past('p1s'), past('h2s')], [6, 12, 24]); assert.throws(() => plekken('a1mini', 7));
+  const p = plaatje({ qr, boven, onder }), z = await uitpakken(await bambu([{ ...p, naam: 'Bak "1" <&>' }, { ...p, naam: 'Boom' }], { printer: 'a1mini', stof: 'petg', ams: true })); assert.equal(z['3D/3dmodel.model'].match(/<item /g).length, 2); assert.equal(new Set(z['3D/3dmodel.model'].match(/<object id="\d+"/g)).size, 6); assert.ok(z['Metadata/model_settings.config'].includes('Bak &#34;1&#34; &#60;&#38;&#62;'));
 });
