@@ -89,12 +89,12 @@ function schat(org, k, lijst) {
   const v = bezoeken(org), rules = all('SELECT * FROM rules WHERE org = ? AND enabled = 1', org), acks = k.open('acks');
   return new Map(lijst.filter(schatbaar).map(d => { const r = d.type !== 'bin' ? bekijkBeurt(view(d), { bezoeken: v.filter(x => x.device === d.id) }) : bekijkBak(view(d), { legingen: v.filter(x => x.device === d.id), gemeld: volGemeld(k, d.id), rules }); return [d.id, { ...r, alerts: r.alerts.map(a => opgepakt(a, acks)) }]; }));
 }
-const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.name bak, d.type FROM zaken z JOIN orgs o ON o.id = z.org JOIN devices d ON d.id = json_extract(z.data, '$.device') WHERE z.soort = 'borden' AND z.id = ?", leesBord(code) ?? '') ?? need(false, 'Deze code is niet meer in gebruik', 404);
+const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.type FROM zaken z JOIN orgs o ON o.id = z.org JOIN devices d ON d.id = json_extract(z.data, '$.device') WHERE z.soort = 'borden' AND z.id = ?", leesBord(code) ?? '') ?? need(false, 'Deze code is niet meer in gebruik', 404);
 
 // [methode, pad, minimale rol (null = openbaar), afhandeling]
 export const routes = [
   ...extraRoutes.map(([m, re, rol, fn]) => [m, re, rol, async ({ user, id, body, query }) => { try { return await fn(kast(user), id, body, query); } catch (e) { throw e instanceof Fail || e.constructor !== Error ? e : new Fail(400, e.message); } }]),
-  ['GET', /^\/bord\/(\w+)$/, null, ({ id, ip }) => { need(!limited('bord:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const b = bord(id); return { naam: b.bak, type: b.type, org: b.org_naam, kleur: KLEUR, logo: '', ...JSON.parse(b.stijl ?? '{}') }; }],
+  ['GET', /^\/bord\/(\w+)$/, null, ({ id, ip }) => { need(!limited('bord:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const b = bord(id); return { type: b.type, org: b.org_naam, kleur: KLEUR, logo: '', ...JSON.parse(b.stijl ?? '{}') }; }],
   ['POST', /^\/bord\/(\w+)$/, null, ({ id, ip, body }) => {
     need(!limited('meld:' + ip, 10, 600e3), 'Te veel meldingen, probeer het later opnieuw', 429); const b = bord(id); let v; try { v = bewonerMelding(body); } catch (e) { need(false, e.message); }
     need(!limited('bord1:' + b.id, 1, 60e3), 'Er is net al iets gemeld over deze plek. Probeer het over een minuut opnieuw.', 429);
@@ -203,7 +203,7 @@ export const routes = [
       return unique(() => run('INSERT INTO devices(org,project,type,name,lat,lng,key_hash,dev_eui,config,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
         user.org, p.id, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
     });
-    const bord = isAsset(type) ? nieuwBord() : undefined; if (bord) kast(user).zet('borden', bord, { device: Number(id), naam: name, soort: type });
+    const bord = isAsset(type) ? nieuwBord() : undefined; if (bord) kast(user).zet('borden', bord, { device: Number(id), naam: TYPES[type].label, soort: type });
     changed(user.org);
     return { id: Number(id), bord, ...(!code && { key }) };
   }],

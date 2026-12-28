@@ -91,7 +91,7 @@ service cloud.firestore {
     }
     // De publieke sleutel voor pushberichten; alleen de server schrijft hem.
     match /openbaar/push { allow get: if request.auth != null; }
-    // De QR-sticker op een asset. De code is te lang om te raden; wie hem scant, ziet alleen de naam en de soort.
+    // De QR-sticker op een asset. De code is te lang om te raden; wie hem scant, ziet alleen de soort.
     match /borden/{code} {
       allow get: if true;
       allow list: if lid(resource.data.org);

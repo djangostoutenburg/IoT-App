@@ -285,6 +285,7 @@ test('asset zonder sensor: plaatsen, aan de beurt, gedaan en melden', async () =
   await c('POST', `/api/devices/${g.id}/visit`); x = await zie(g.id); assert.equal(x.a.length, 0); assert.ok(Math.abs(x.d.eta - Date.now() - 30 * DAG) < 6e4);
   await c('PATCH', `/api/devices/${g.id}`, { config: { dagen: 7, taak: 'schoon', staat: '' } }); x = await zie(g.id); assert.deepEqual([x.d.beurt.taak, x.d.beurt.dagen, x.d.config.staat, x.d.config.jaar], ['schoon', 7, undefined, 2019]);
   for (const slecht of [{ dagen: 0 }, { taak: 'x' }, { staat: 'x' }, { jaar: 12 }, { laatst: Date.now() + 9 * DAG }]) assert.equal((await maak('bank', slecht)).status, 400, JSON.stringify(slecht));
+  assert.ok(!('naam' in (await client()('GET', '/api/bord/' + g.bord)).data), 'een bewoner ziet geen naam of nummer');
   assert.deepEqual([(await client()('GET', '/api/bord/' + g.bord)).data.type, (await client()('POST', '/api/bord/' + g.bord, { soort: 'gevaar' })).status], ['speeltoestel', 200]);
   const m = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Amsterdam' }).slice(0, 7); assert.deepEqual((await c('GET', `/api/maand?project=${p}&maand=${m}`)).data.werk, [{ type: 'speeltoestel', taak: 'schoon', aantal: 1, assets: 1 }]);
 });

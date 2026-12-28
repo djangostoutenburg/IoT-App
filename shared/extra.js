@@ -79,9 +79,9 @@ export const extraRoutes = [
   }],
   ['POST', /^\/ritten\/(\d+)\/klaar$/, 'medewerker', async (k, id) => { await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
 
-  ['POST', /^\/borden$/, 'medewerker', async (k, _, b) => { // maakt een code voor elke asset die er nog geen heeft
+  ['POST', /^\/borden$/, 'medewerker', async (k, _, b) => { // maakt een code voor elke asset die er nog geen heeft; de sticker is openbaar, dus de naam van de asset staat er niet in
     const heb = new Set(k.open('borden').map(x => x.device)), nodig = k.devices().filter(d => (b.devices ?? []).includes(d.id) && !heb.has(d.id));
-    for (const d of nodig) await k.zet('borden', nieuwBord(), { device: d.id, naam: d.name, soort: d.type });
+    for (const d of nodig) await k.zet('borden', nieuwBord(), { device: d.id, naam: TYPES[d.type].label, soort: d.type });
     return { nieuw: nodig.length };
   }],
   ['PUT', /^\/stijl$/, 'beheerder', async (k, _, b) => { await k.stijl(stijlVan(b)); return { ok: true }; }],

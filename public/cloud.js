@@ -210,13 +210,13 @@ const table = [
     mag('medewerker'); need(isAsset(b.type), 'Kies wat je wilt plaatsen');
     const max = PLANS[L.info.plan].devices; need(L.devices.length < max, `Je abonnement gaat tot ${max} assets`);
     const id = nieuwId(), bord = nieuwBord(), batch = F.writeBatch(db), d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: conf(b.type, b.config ?? {}) };
-    batch.set(docIn('devices', id), d); batch.set(F.doc(db, 'borden', bord), { org: L.org, device: id, naam: d.name, soort: d.type });
+    batch.set(docIn('devices', id), d); batch.set(F.doc(db, 'borden', bord), { org: L.org, device: id, naam: TYPES[d.type].label, soort: d.type });
     await wacht(batch.commit()); return { id, bord };
   }],
   ['PATCH', /^\/devices\/(\d+)$/, async (id, b) => {
     mag('medewerker'); const d = vind(L.devices, id), batch = F.writeBatch(db);
     batch.update(docIn('devices', id), { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: conf(d.type, { ...d.config, ...b.config }) });
-    const bord = L.borden.find(x => x.device === d.id); if (bord && b.name && b.name !== bord.naam) batch.update(F.doc(db, 'borden', bord.id), { naam: naam(b.name) });
+    const bord = L.borden.find(x => x.device === d.id); if (bord && bord.naam !== TYPES[d.type].label) batch.update(F.doc(db, 'borden', bord.id), { naam: TYPES[d.type].label }); // openbaar: alleen de soort
     await wacht(batch.commit()); return ok;
   }],
   ['DELETE', /^\/devices\/(\d+)$/, async id => {
@@ -291,7 +291,7 @@ const zonder = { // werkt ook als je niet bent ingelogd
 const bordRoute = {
   GET: async code => {
     const b = await wacht(F.getDoc(F.doc(db, 'borden', code))); need(b.exists(), 'Deze code is niet meer in gebruik');
-    const s = (await wacht(F.getDoc(F.doc(db, 'stijl', b.data().org)))).data(); return { naam: b.data().naam, type: b.data().soort ?? 'bin', org: s?.naam ?? '', kleur: s?.kleur ?? KLEUR, logo: s?.logo ?? '' };
+    const s = (await wacht(F.getDoc(F.doc(db, 'stijl', b.data().org)))).data(); return { type: b.data().soort ?? 'bin', org: s?.naam ?? '', kleur: s?.kleur ?? KLEUR, logo: s?.logo ?? '' };
   },
   POST: async (code, body) => {
     const v = bewonerMelding(body), ref = F.doc(db, 'borden', code), b = (await wacht(F.getDoc(ref))).data(), id = String(nieuwId()), batch = F.writeBatch(db); need(b, 'Deze code is niet meer in gebruik');
