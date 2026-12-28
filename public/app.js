@@ -479,7 +479,7 @@ const act = {
     const email = $('[data-form=login] [name=email]').value.trim(); if (!email) throw new Error('Vul eerst je e-mailadres in');
     await api('POST', '/reset', { email }); toast('Als dit adres bekend is, krijg je een e-mail met een link');
   },
-  logout: async () => { await api('POST', '/logout'); location.reload(); },
+  logout: async () => { await api('POST', '/logout'); if (DICHT || POORT) location.assign('inloggen'); else location.reload(); },
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
 };
@@ -549,14 +549,22 @@ function login(mode = 'login') {
     ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}
     ${pub.demo && html`<button class="btn quiet" data-act="demo">Bekijk de demo</button>`}</div></div>`);
 }
+/* Wie een sticker scant en de code uit het adres haalt, mag niet bij het inlogscherm uitkomen. Inloggen kan daarom alleen op /inloggen en in de app
+   op het beginscherm. In een tabblad waarin een sticker is gescand, gaat ook een ingelogde medewerker niet vanzelf door naar de app. */
+const POORT = /\/inloggen\/?$/.test(location.pathname), DICHT = !PRE && !POORT && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
+const gescand = zet => { try { if (zet === undefined) return !!sessionStorage.getItem('gescand'); if (zet) sessionStorage.setItem('gescand', '1'); else sessionStorage.removeItem('gescand'); } catch { /* opslag staat uit */ } };
 const bord = leesBord(new URLSearchParams(location.search).get('b'));
 async function start() {
   // De sticker met de gewone camera gescand: alleen anoniem melden over deze ene asset, ook voor wie is ingelogd. Meer kan door in de app te scannen.
-  if (bord) return (await import('./bewoner.js')).bewoner(bord, api);
+  const buiten = await import('./bewoner.js');
+  if (bord) { gescand(true); return buiten.bewoner(bord, api); }
+  if (DICHT && gescand()) return buiten.welkom();
   try { await load(); } catch (e) {
+    if (DICHT) return buiten.welkom();
     pub = await api('GET', '/public').catch(() => ({}));
     return login();
   }
+  gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
   shell(); go();
   if (!S.bewaard) live(); net();
 }

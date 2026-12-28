@@ -45,7 +45,7 @@ function stream(req, res, user) {
 
 async function serveFile(path, req, res) {
   let rel; try { rel = normalize(decodeURIComponent(path)); } catch { throw new Fail(400, 'Ongeldig pad'); }
-  if (rel === sep) rel = '/index.html';
+  if (rel === sep || rel === sep + 'inloggen') rel = '/index.html';
   const base = rel.startsWith('/shared/') ? root : join(root, 'public');
   if (rel.includes('..') || rel.includes('\0')) throw new Fail(404, 'Niet gevonden');
   const data = await readFile(join(base, rel)).catch(() => { throw new Fail(404, 'Niet gevonden'); });
@@ -102,4 +102,4 @@ const opruimen = () => { const oud = all("SELECT soort, id FROM zaken WHERE soor
 opruimen(); setInterval(opruimen, 24 * 3600e3).unref();
 
 const port = process.env.PORT ?? 3000;
-server.listen(port, () => console.log(`BOR-IoT draait op http://localhost:${server.address().port}`));
+server.listen(port, () => console.log(`BOR-IoT draait op http://localhost:${server.address().port}/inloggen`));

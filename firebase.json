@@ -5,6 +5,12 @@
   },
   "hosting": {
     "public": "web",
+    "rewrites": [
+      {
+        "source": "/inloggen",
+        "destination": "/index.html"
+      }
+    ],
     "predeploy": [
       "node scripts/firebase.js"
     ],

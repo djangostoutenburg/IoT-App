@@ -5,6 +5,12 @@ import { TYPES } from './shared/types.js';
 import { html, put, $, icon, toast } from './ui.js';
 import { kleed } from './beheer.js';
 
+/** De voorkant van de site voor wie geen sticker heeft gescand: hier valt niets in te loggen of te zien. */
+export function welkom() {
+  document.body.dataset.scherm = 'bewoner';
+  put($('#app'), html`<div class="bew klaar"><span>${icon('qr', 44)}</span><h1>Scan de QR-code</h1><p>Is er buiten iets vol, kapot of vies? Scan met de camera van je telefoon de sticker op de plek zelf. Dan kun je het anoniem melden.</p></div>`);
+}
+
 export async function bewoner(code, api) {
   const app = $('#app'), foot = html`<p class="bvoet">Werk je hier? Open de BOR-IoT app en scan de sticker daar. Dan kun je meer.</p>`;
   document.body.dataset.scherm = 'bewoner';
