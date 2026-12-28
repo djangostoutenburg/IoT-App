@@ -7,7 +7,7 @@ import { html, put, $, icon, toast } from './ui.js';
 const kop = t => html`<header><h2>${t}</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
 const FOUT = { NotAllowedError: 'Geef BOR-IoT toestemming voor NFC in de instellingen van Chrome.', NotSupportedError: 'Deze telefoon heeft geen NFC.', NotReadableError: 'NFC staat uit. Zet het aan bij de instellingen van je telefoon.',
   NetworkError: 'Dat lukte niet. Houd de telefoon stil tegen de tag. Lukt het steeds niet, dan staat de tag al op slot.' };
-const uitleg = e => new Error(FOUT[e.name] ?? 'De tag werkt niet mee. Probeer het opnieuw.');
+export const uitleg = e => new Error(FOUT[e.name] ?? 'De tag werkt niet mee. Probeer het opnieuw.');
 export const kanNfc = () => 'NDEFReader' in window;
 /** Waar de QR-code en de NFC-tag naartoe wijzen. */
 export const adresVan = x => x.CLOUD?.meld || (x.PRE ? 'https://bor-iot.web.app' : location.origin);

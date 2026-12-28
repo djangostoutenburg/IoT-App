@@ -6,7 +6,7 @@ import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
 import { html, put, renew, $, icon, ago, bak as tekenBak, herkomst, stand, cijfer, taak, toast, nl } from './ui.js';
 import { makeMap, pickPoint } from './map.js';
-import { kanNfc, luister } from './nfc.js';
+import { kanNfc, luister, uitleg } from './nfc.js';
 
 const DAG = 864e5, L = window.L;
 /** Verkleint een foto tot wat in de database past. */
@@ -141,14 +141,21 @@ export function werk(x) {
   function stopCamera() { if (!camera) return; camera.stop = true; camera.nfc?.abort(); camera.stream?.getTracks().forEach(t => t.stop()); camera = null; }
   const naarBak = code => { const id = Object.entries(x.S.borden ?? {}).find(([, c]) => c === code)?.[0]; if (!id || !x.byId(id)) throw new Error('Deze sticker hoort niet bij een asset van jouw organisatie'); if (x.byId(id).blok) throw new Error(`De code van ${x.byId(id).name} is geblokkeerd`); gescand(+id).catch(e => toast(e.message)); };
   async function scan() {
-    open(html`${kop('Scan een asset')}<div class="scan"><video id="svid" playsinline muted></video><i></i></div><p class="note" id="sstand" role="status">Richt de camera op de QR-sticker</p>
+    open(html`${kop('Scan een asset')}<div class="scan"><video id="svid" playsinline muted></video><i></i></div><p class="note" id="sstand" role="status">Richt de camera op de QR-code</p><div class="snfc" id="snfc"></div>
       <label>Sticker kapot of weg? Kies de asset<select id="skies"><option value="">Kies een asset</option>${[...x.S.devices].filter(d => !d.config.public).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => html`<option value="${d.id}">${d.name}</option>`)}</select></label>`);
     $('#skies').onchange = e => e.target.value && gescand(+e.target.value).catch(err => toast(err.message));
     const c = camera = {}, zeg = t => { if ($('#sstand')) $('#sstand').textContent = t; };
-    if (kanNfc()) { c.nfc = new AbortController(); luister(c.nfc.signal, code => { if (c.stop) return; try { if (!code) throw new Error('Op deze tag staat geen code van BOR-IoT'); naarBak(code); } catch (e) { zeg(e.message); } }).then(() => { if (c.stop) return; c.tags = true; zeg(c.dicht ? 'De camera is niet beschikbaar. Houd je telefoon tegen de NFC-tag of kies de asset hieronder.' : 'Richt de camera op de QR-sticker of houd je telefoon tegen de NFC-tag'); }, () => {}); }
+    const rij = (staat, kop, uitleg, weer) => { if (!$('#snfc') || c.stop) return; $('#snfc').className = 'snfc ' + staat; put($('#snfc'), html`<span>${icon('nfc', 26)}</span><p><b>${kop}</b><small>${uitleg}</small></p>${weer && html`<button type="button" class="btn quiet small">Opnieuw</button>`}`); const k = $('#snfc button'); if (k) k.onclick = tags; };
+    /** Luistert naar NFC-tags zolang dit venster open is. */
+    function tags() {
+      c.nfc?.abort(); c.nfc = new AbortController(); rij('', 'NFC', 'Even wachten…');
+      luister(c.nfc.signal, code => { if (c.stop) return; try { if (!code) throw new Error('Op deze tag staat geen code van BOR-IoT'); navigator.vibrate?.(80); naarBak(code); } catch (e) { zeg(e.message); } })
+        .then(() => rij('aan', 'NFC staat aan', 'Houd de achterkant van je telefoon tegen de tag.'), e => e.name !== 'AbortError' && rij('', 'NFC werkt nog niet', uitleg(e).message, e.name !== 'NotSupportedError'));
+    }
+    if (kanNfc()) tags(); else if (/iPhone|iPad/.test(navigator.userAgent)) rij('', 'NFC in de app kan niet op een iPhone', 'Scan de QR-code op hetzelfde plaatje. Je komt dan bij dezelfde asset.'); else if (/Android/.test(navigator.userAgent)) rij('', 'NFC werkt alleen in Chrome', 'Open BOR-IoT in Chrome, of scan de QR-code.'); else $('#snfc').remove();
     const { jsQR } = await import('./vendor/qr.js'), video = $('#svid');
     try { c.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); }
-    catch { c.dicht = true; zeg(c.tags ? 'De camera is niet beschikbaar. Houd je telefoon tegen de NFC-tag of kies de asset hieronder.' : 'De camera is niet beschikbaar. Geef BOR-IoT toestemming bij de instellingen van je telefoon, of kies de asset hieronder.'); return; }
+    catch { zeg('De camera is niet beschikbaar. Geef BOR-IoT toestemming bij de instellingen van je telefoon, of kies de asset hieronder.'); return; }
     if (c.stop || !video.isConnected) return c.stream.getTracks().forEach(t => t.stop());
     video.srcObject = c.stream; await video.play().catch(() => {}); const doek = document.createElement('canvas'), ctx = doek.getContext('2d', { willReadFrequently: true });
     const kijk = () => {
