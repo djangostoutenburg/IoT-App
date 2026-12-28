@@ -8,7 +8,8 @@ import { routes, Fail } from './api.js';
 import { userOf } from './auth.js';
 import { ROLES } from '../shared/types.js';
 import { bus, checkOffline } from './ingest.js';
-import { run } from './db.js';
+import { all, run } from './db.js';
+import { BEWAAR_MELDING } from '../shared/extra.js';
 import { syncAll } from './sources.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -95,6 +96,10 @@ setInterval(syncAll, 5 * 60e3).unref();
 setInterval(checkOffline, 60e3).unref();
 const keepDays = Number(process.env.RETENTION_DAYS) || 400;
 setInterval(() => run('DELETE FROM readings WHERE ts < ?', Date.now() - keepDays * 864e5), 6 * 3600e3).unref();
+
+// Opgeloste meldingen en hun foto's gaan na een jaar weg.
+const opruimen = () => { const oud = all("SELECT soort, id FROM zaken WHERE soort IN ('problemen','bewoners') AND status = 'klaar' AND json_extract(data, '$.klaar_ts') < ?", Date.now() - BEWAAR_MELDING); for (const x of oud) run("DELETE FROM zaken WHERE id = ? AND soort IN (?, 'fotos')", x.id, x.soort); };
+opruimen(); setInterval(opruimen, 24 * 3600e3).unref();
 
 const port = process.env.PORT ?? 3000;
 server.listen(port, () => console.log(`BOR-IoT draait op http://localhost:${server.address().port}`));

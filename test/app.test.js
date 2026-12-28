@@ -170,14 +170,6 @@ test('webhook wijst interne adressen af', () => {
   assert.ok(checkWebhook('http://x.nl')); assert.ok(checkWebhook('https://127.0.0.1/x')); assert.equal(checkWebhook('https://hooks.example.com/x'), null);
 });
 
-test('demosensor: bericht heen en terug voor bak en boom, met watermelding', async () => {
-  const { duid, naarMm, meldingen } = await import('../shared/toets.js'), { TYPES } = await import('../shared/types.js'), bak = { depth_cm: 66.5, full_cm: 13.5 };
-  for (const v of [0, 40, 91, 100]) assert.ok(Math.abs(duid('bin', bak, naarMm('bin', bak, v)).fill - v) < .2);
-  for (const v of [0, 14, 45, 100]) assert.deepEqual(duid('tree', {}, naarMm('tree', {}, v), 90), { soil: v, battery: 90 });
-  const rules = TYPES.tree.rules.map(r => ({ type: 'tree', enabled: 1, ...r })), nu = Date.now(), m = l => meldingen({ id: 1, type: 'tree', config: {} }, l.map((v, i) => ({ t: nu - 9e3 + i, values: { soil: v } })), rules, nu, nu);
-  assert.equal(m([40, 20])[0].severity, 'warn'); assert.equal(m([40, 14])[0].severity, 'crit'); assert.ok(m([14, 45])[0].closed);
-});
-
 test('ronde: kortste volgorde, ook als heen en terug verschillen', () => {
   let z = 7; const kans = () => (z = z * 16807 % 2147483647) / 2147483647, som = (t, p) => [0, ...p].reduce((s, a, i, l) => i ? s + t[l[i - 1]][a] : 0, 0);
   const alle = l => l.length < 2 ? [l] : l.flatMap((a, i) => alle([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [a, ...r]));
@@ -267,15 +259,17 @@ test('Firebase: meldingen en vulgraad worden in de browser uitgerekend', async (
   assert.deepEqual(vakken(p, 'fill', 0, 2 * U).map(x => x.value).length, 3 + (t0 % (2 * U) ? 1 : 0));
 });
 
-test('analyse: legingen, vulsnelheid en advies per bak', async () => {
-  const { rapport } = await import('../shared/toets.js'), U = 3600e3, t0 = Date.parse('2026-01-05T06:00:00Z'); // maandag 7 uur
-  const loop = (stap, leeg, n = 60) => { let v = 0; return Array.from({ length: n }, (_, i) => { const p = { ts: t0 + i * 4 * U, value: v }; v = v >= leeg ? 5 : Math.min(100, v + stap); return p; }); };
-  const snel = rapport(loop(5, 100)), vroeg = rapport(loop(5, 40)), goed = rapport(loop(5, 80));
-  assert.deepEqual([snel.advies, vroeg.advies, goed.advies, rapport([]).advies, rapport(loop(5, 100, 5)).advies], ['vaker', 'minder', 'goed', 'wacht', 'wacht']);
-  assert.equal(Math.round(goed.per_dag), 30); assert.equal(goed.bij, 80); assert.equal(goed.overvol_uur, 0); assert.ok(snel.overvol_uur > 12);
-  assert.deepEqual(rapport([{ ts: t0, value: 10 }, { ts: t0 + 2 * U, value: 30 }]).druk[0], [0, 0, 20, 0, 0, 0], 'maandag tussen 8 en 12 uur Nederlandse tijd');
-  const c = await login('a@test.nl'), S = await state(c), l = (await c('GET', `/api/report?project=${S.projects[0].id}&range=30d`)).data;
-  assert.equal(l.length, S.devices.filter(d => d.type === 'bin').length); assert.ok(l.every(r => Array.isArray(r.legingen)));
+test('bak zonder sensor: legen met hoe vol, schatting, bewoner meldt vol en rapport', async () => {
+  const c = await login('a@test.nl'), p = (await c('POST', '/api/projects', { kind: 'wijk', name: 'QR', lat: 52, lng: 5 })).data.id, { data: d } = await c('POST', '/api/devices', { project: p, type: 'bin', name: 'Plein', ...place, config: { vol_dagen: 4 } });
+  const kijk = async () => { const S = await state(c); return { ...S, devices: S.devices.filter(x => x.id === d.id), alerts: S.alerts.filter(x => x.device === d.id) }; };
+  assert.match(d.bord, /^[0-9A-Z]{16}$/); let b = (await kijk()).devices[0]; assert.deepEqual([b.geschat, b.last.fill, b.eta, b.geleegd], [true, undefined, null, null]);
+  assert.equal((await c('POST', `/api/devices/${d.id}/visit`, { vol: 60 })).status, 400); assert.equal((await c('POST', `/api/devices/${d.id}/visit`, { vol: 75 })).status, 200);
+  b = (await kijk()).devices[0]; assert.equal(Math.round(b.last.fill), 0); assert.ok(Math.abs(b.eta - Date.now() - 4 * .85 * 864e5) < 36e5, 'vol na 85% van vier dagen');
+  await new Promise(r => setTimeout(r, 5)); assert.equal((await client()('POST', '/api/bord/' + d.bord, { soort: 'vol' })).status, 200);
+  let S = await kijk(); assert.equal(S.devices[0].last.fill, 100); assert.equal(S.alerts[0].severity, 'crit'); assert.equal((await c('POST', `/api/alerts/${S.alerts[0].id}/ack`)).status, 200); assert.equal((await kijk()).alerts[0].ack_by, 'Sam');
+  await new Promise(r => setTimeout(r, 5)); await c('POST', `/api/devices/${d.id}/visit`, { vol: 100 }); S = await kijk(); assert.equal(S.alerts.length, 0); assert.equal(S.problemen.length, 0, 'de leging lost de melding op');
+  const [r] = (await c('GET', `/api/report?project=${p}&range=30d`)).data; assert.equal(r.legingen.length, 1, 'opnieuw tikken binnen een uur verbetert'); assert.equal(r.legingen[0].van, 100); assert.equal(r.vol, 1);
+  await c('DELETE', '/api/devices/' + d.id); assert.equal((await client()('GET', '/api/bord/' + d.bord)).status, 404, 'sticker van een verwijderde bak');
 });
 
 test('navigatie: eenrichtingsweg, bocht en rotonde', async () => {

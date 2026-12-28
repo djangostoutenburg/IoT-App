@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gezondheid, meldStap, nlTijd, weekritme } from '../shared/toets.js';
+import { meldStap, nlTijd, weekritme } from '../shared/toets.js';
 import { extraRoute, maandBegin, voortgang } from '../shared/extra.js';
 import { forecast } from '../shared/forecast.js';
 import { TYPES } from '../shared/types.js';
+import { bekijkBak, leer, legingRapport } from '../shared/schatting.js';
 import { breedte, kort, pdf } from '../public/pdf.js';
 const UUR = 3600e3, DAG = 24 * UUR, bin = { id: 1, type: 'bin', project: 1, name: 'Bak', lat: 52, lng: 5, config: { every_h: 4, offline_h: 9 } };
 
@@ -21,10 +22,30 @@ test('meldStap geeft één keer een melding, en opnieuw als het erger wordt', ()
   for (const fill of [50, 72, 71, 69, 73, 90, 92, 5, 75]) { const x = meldStap(s, { fill }, r, bin); s = x.stand; uit.push(x.nieuw.map(n => n.severity).join()); }
   assert.deepEqual(uit, ['', 'warn', '', '', '', 'crit', '', '', 'warn']);
 });
-test('gezondheid telt gemiste berichten en schat de batterij', () => {
-  const nu = Date.UTC(2026, 9, 30), b = []; for (let i = 180; i >= 0; i--) b.push({ t: nu - i * 4 * UUR, battery: 60 + i / 9, signaal: 17 });
-  const g = gezondheid(bin, b, nu); assert.equal(g.bereik, 100); assert.equal(g.signaal, 17); assert.ok(Math.abs((g.leeg - nu) / DAG - 75) < 2, String((g.leeg - nu) / DAG));
-  assert.ok(Math.abs(gezondheid(bin, b.filter((_, i) => i % 2), nu).bereik - 50) <= 4); assert.equal(gezondheid(bin, b.slice(-3), nu).leeg, null); assert.equal(gezondheid(bin, [], nu).bereik, null);
+const rules = TYPES.bin.rules.map(x => ({ type: 'bin', enabled: 1, ...x }));
+test('schatting leert van legingen hoe snel een bak vult, ook dat het in het weekend harder gaat', () => {
+  const tempo = t => nlTijd(t).dag >= 5 ? 2 : .7, l = []; let t = Date.UTC(2026, 8, 7, 8), v = 0; l.push({ ts: t, vol: 50 });
+  for (let i = 0; l.length < 14; i++) { v += tempo(t); t += UUR; if (i % 48 === 47) { l.push({ ts: t, vol: Math.min(100, Math.round(v / 25) * 25) }); v = 0; } }
+  const { tempo: g } = leer(l); assert.ok(g[5] > 1.5 * g[1], g.map(x => x.toFixed(2)).join());
+  let e = t, w = 0; while (w < 85) { w += tempo(e); e += UUR; } const r = bekijkBak(bin, { legingen: l, rules }, t + 1); assert.ok(Math.abs(r.d.eta - e) < .3 * (e - t), `${(r.d.eta - e) / UUR} uur ernaast`);
+});
+test('schatting: eerst leren, dan voorspellen, en een melding telt meteen', () => {
+  const nu = Date.UTC(2026, 9, 14, 12), kijk = (legingen, o = {}, config = {}, t = nu) => bekijkBak({ ...bin, config }, { legingen, rules, ...o }, t);
+  assert.deepEqual([kijk([]).d.nodig, kijk([{ ts: nu - DAG, vol: 50 }]).d.nodig, kijk([{ ts: nu - 3 * DAG, vol: 50 }, { ts: nu - DAG, vol: 50 }]).d.nodig], [3, 2, 1]);
+  assert.equal(kijk([{ ts: nu - DAG, vol: 50 }]).d.last.fill, undefined, 'nog geen verzonnen getal');
+  const drie = [9, 6, 3].map(d => ({ ts: nu - d * DAG, vol: 75 })), r = kijk(drie); assert.equal(r.d.last.fill, 75); assert.equal(r.d.nodig, 0); assert.ok(r.d.eta > nu && r.d.eta < nu + DAG); assert.equal(r.alerts[0].severity, 'warn'); assert.equal(r.alerts[0].closed, null);
+  assert.equal(kijk(drie, {}, {}, nu + 5 * UUR).alerts[0].since, r.alerts[0].since, 'het tijdstip van een melding verschuift niet'); assert.equal(kijk(drie, {}, {}, nu + 3 * DAG).d.last.fill, 100);
+  const m = kijk(drie, { gemeld: [nu - UUR] }); assert.deepEqual([m.d.last.fill, m.d.gemeld, m.alerts[0].severity], [100, nu - UUR, 'crit']); assert.equal(kijk(drie, { gemeld: [nu - 4 * DAG] }).d.gemeld, null, 'al geleegd na de melding');
+  assert.equal(kijk([], { gemeld: [nu] }).d.last.fill, 100); assert.ok(Math.abs(kijk([{ ts: nu - 2 * DAG, vol: null }], {}, { vol_dagen: 4 }).d.last.fill - 50) < .1);
+  assert.equal(kijk([9, 6, 3].map(d => ({ ts: nu - d * DAG, vol: 0 }))).d.eta, null, 'blijft leeg');
+});
+test('rapport: vaker, minder vaak of goed', () => {
+  const l = vol => [12, 9, 6, 3].map((d, i) => ({ ts: 1e12 - d * DAG, vol: vol[i] })), a = v => legingRapport(l(v), 0, 1e12).advies; assert.deepEqual([a([100, 100, 75, 75]), a([25, 50, 25, 25]), a([75, 75, 50, 75]), a([75, null, null, 75])], ['vaker', 'minder', 'goed', 'wacht']);
+});
+test('ochtendbericht noemt de bakken die waarschijnlijk vol zijn', async () => {
+  const { cpSync } = await import('node:fs'); cpSync('shared', 'functions/shared', { recursive: true }); const { berichtOchtend, volleBakken } = await import('../functions/push.js'), nu = Date.now();
+  const l = volleBakken([{ ...bin, config: { vol_dagen: 2 } }, { ...bin, id: 2, name: 'Leeg', config: { vol_dagen: 9 } }, { ...bin, id: 3, name: 'Gemeld', config: {} }], [{ visit: 1, ts: nu - 2 * DAG }, { visit: 2, ts: nu - DAG }], [{ device: 3, ts: nu - UUR }], rules, nu);
+  assert.deepEqual(l.sort(), ['Bak', 'Gemeld']); assert.match(berichtOchtend(l).titel, /^2 bakken/);
 });
 test('een maand begint om middernacht in Nederland', () => {
   assert.equal(new Date(maandBegin(2026, 12)).toISOString(), '2026-11-30T23:00:00.000Z'); assert.equal(new Date(maandBegin(2026, 7)).toISOString(), '2026-06-30T22:00:00.000Z'); assert.equal(maandBegin(2026, 13), maandBegin(2027, 1));

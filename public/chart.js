@@ -9,7 +9,7 @@ const nice = (lo, hi) => {
   lo = Math.floor(lo / step + 1e-9) * step; hi = Math.ceil(hi / step - 1e-9) * step; if (hi <= lo) hi = lo + step;
   return { lo, hi, step, ticks: Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => lo + i * step) };
 };
-/** Knipt een reeks waar metingen ontbreken, zodat een gat ook als gat zichtbaar is. */
+/** Knipt een reeks waar punten ontbreken, zodat een gat ook als gat zichtbaar is. */
 export function runs(pts) {
   if (pts.length < 3) return pts.length ? [pts] : [];
   const gaps = pts.slice(1).map((p, i) => p.ts - pts[i].ts).sort((a, b) => a - b), max = gaps[Math.floor(gaps.length / 2)] * 3.5;
@@ -20,7 +20,7 @@ export function runs(pts) {
  *  series: [{metric, name, pts}], limits: [{value, label}] bij de eerste reeks. */
 export function plot(el, series, { limits = [], keep = {} } = {}) {
   series = series.filter(s => s.pts.length > 1).map((s, i) => ({ ...s, i, id: s.metric }));
-  if (!series.length) return put(el, html`<p class="empty">Nog te weinig metingen voor een grafiek.</p>`);
+  if (!series.length) return put(el, html`<p class="empty">Nog te weinig gegevens voor een grafiek.</p>`);
   const t0 = Math.min(...series.map(s => s.pts[0].ts)), t1 = Math.max(...series.map(s => s.pts.at(-1).ts));
   const knip = 'knip' + ++teller; // elke grafiek een eigen uitsnede
   keep.off ??= new Set(); keep.win ??= [0, 1];

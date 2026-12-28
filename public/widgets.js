@@ -22,7 +22,7 @@ const ring = (r1, r2, a, b) => {
 };
 
 const TIME = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' };
-const stamp = ts => ts ? new Date(ts).toLocaleString('nl-NL', TIME) : '';
+const stamp = ts => typeof ts === 'string' ? ts : ts ? new Date(ts).toLocaleString('nl-NL', TIME) : '';
 const bare = (m, v) => v === undefined ? '–' : v.toLocaleString('nl-NL', { minimumFractionDigits: METRICS[m].digits, maximumFractionDigits: METRICS[m].digits });
 
 function dial(type, metric, v, rules, ts) {

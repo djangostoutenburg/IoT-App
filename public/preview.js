@@ -1,36 +1,41 @@
-import { KLEUR, extraRoute, extraStand } from './shared/extra.js';
+import { KLEUR, extraRoute, extraStand, geleegd, nieuwBord, volGemeld } from './shared/extra.js';
+import { bekijkBak, isVol } from './shared/schatting.js';
+import { opgepakt, vakken } from './shared/toets.js';
 // Alleen voor de losse versie zonder server (npm run preview): begint leeg en bewaart wat je maakt in deze browser.
 const { state, kaart } = await (await fetch('data/snapshot.json')).json();
 const KEY = 'bor-iot-eigen', keep = (() => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } })();
-const S = { ...state, org: { ...state.org, sensor: { ...state.org.sensor, ...keep.sensor } }, projects: keep.projects ?? [], devices: keep.devices ?? [], rules: state.rules.map(r => ({ ...r, ...keep.rules?.[r.id] })) }, visits = keep.visits ?? {};
+const S = { ...state, projects: keep.projects ?? [], devices: keep.devices ?? [], rules: state.rules.map(r => ({ ...r, ...keep.rules?.[r.id] })) }, visits = keep.visits ?? {};
 let next = keep.next ?? 1, ping = () => {};
 const zaken = keep.zaken ?? {}, NU = Symbol('nu'), vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? Date.now() : v])), lijst = s => zaken[s] ?? [];
 Object.assign(S.org, { kleur: KLEUR, logo: '' }, keep.stijl);
-const kast = { NU, me: S.me, id: () => next++, devices: () => S.devices, projects: () => S.projects, grens: () => 85, open: s => lijst(s).filter(x => x.status !== 'klaar'), klaar: async s => lijst(s).filter(x => x.status === 'klaar'),
+const kast = { NU, me: S.me, id: () => next++, devices: () => S.devices, projects: () => S.projects, open: s => lijst(s).filter(x => x.status !== 'klaar'), klaar: async s => lijst(s).filter(x => x.status === 'klaar'),
   tussen: async (s, van, tot) => lijst(s).filter(x => x.ts >= van && x.ts < tot), zet: async (s, id, o) => { (zaken[s] ??= []).push({ ...vul(o), id }); }, wijzig: async (s, id, o) => { Object.assign(lijst(s).find(x => x.id === +id), vul(o)); },
-  weg: async (s, id) => { zaken[s] = lijst(s).filter(x => x.id !== +id); }, foto: async id => lijst('fotos').find(x => x.id === +id)?.data, berichten: async () => [], stijl: async o => { Object.assign(S.org, o); } };
-const bezoeken = () => Object.entries(visits).flatMap(([d, l]) => l.map(v => ({ device: +d, ...v })));
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: S.projects, devices: S.devices, sensor: S.org.sensor, visits, zaken, stijl: { kleur: S.org.kleur, logo: S.org.logo }, next, rules: Object.fromEntries(S.rules.map(r => [r.id, { value: r.value, enabled: r.enabled }])) })); } catch { /* dan blijft het tot je ververst */ } };
+  weg: async (s, id) => { zaken[s] = lijst(s).filter(x => String(x.id) !== String(id)); }, foto: async id => lijst('fotos').find(x => x.id === +id)?.data, bezoeken: async () => bezoeken(), stijl: async o => { Object.assign(S.org, o); } };
+const bezoeken = () => Object.entries(visits).flatMap(([d, l]) => l.map(v => ({ device: +d, ...v }))).sort((a, b) => a.ts - b.ts);
+const bekijk = d => { const r = bekijkBak(d, { legingen: visits[d.id] ?? [], gemeld: volGemeld(kast, d.id), rules: S.rules }); return { ...r, alerts: r.alerts.map(a => opgepakt(a, lijst('acks'))) }; }, alles = () => S.devices.map(d => ({ d: { id: d.id, project: d.project, type: 'bin', name: d.name, lat: d.lat, lng: d.lng, config: d.config, ...bekijk(d).d }, alerts: bekijk(d).alerts }));
+const DUUR = { '24h': [864e5, 18e5], '7d': [7 * 864e5, 72e5], '30d': [30 * 864e5, 288e5] }, duur = p => DUUR[/range=(\w+)/.exec(p)[1]] ?? DUUR['7d'];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: S.projects, devices: S.devices, visits, zaken, stijl: { kleur: S.org.kleur, logo: S.org.logo }, next, rules: Object.fromEntries(S.rules.map(r => [r.id, { value: r.value, enabled: r.enabled }])) })); } catch { /* dan blijft het tot je ververst */ } };
 const dev = id => S.devices.find(d => d.id === +id), ok = { ok: true };
 const table = [
-  ['GET', /^\/state$/, () => structuredClone({ ...S, ...extraStand(kast, bezoeken()), now: Date.now() })],
-  ['GET', /^\/trend\?/, () => []], ['GET', /^\/report\?/, () => []], ['GET', /^\/alerts$/, () => []], ['GET', /^\/users$/, () => [S.me]],
-  ['GET', /^\/devices\/\d+\/series\?/, () => []],
-  ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: [], commands: [], visits: structuredClone(visits[id] ?? []) })],
-  ['POST', /^\/devices\/(\d+)\/visit$/, id => { (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now() }); return ok; }],
+  ['GET', /^\/state$/, () => { const x = alles(); return structuredClone({ ...S, ...extraStand(kast, bezoeken()), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)), now: Date.now() }); }],
+  ['GET', /^\/trend\?project=(\d+)(.*)/, (id, q) => { const [span, stap] = duur(q), s = Math.max(stap, 36e5); return vakken(S.devices.filter(d => d.project === +id).flatMap(d => bekijk(d).punten), 'fill', Date.now() - span, s); }],
+  ['GET', /^\/alerts$/, () => alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
+  ['POST', /^\/alerts\/([\w-]+)\/ack$/, id => { (zaken.acks ??= []).push({ alert: id, by: S.me.name, ts: Date.now() }); return ok; }], ['GET', /^\/users$/, () => [S.me]],
+  ['GET', /^\/devices\/(\d+)\/series\?(.*)/, (id, q) => { const [span, stap] = duur(q); return vakken(bekijk(dev(id)).punten, 'fill', Date.now() - span, stap); }],
+  ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(dev(id)).alerts.slice(0, 20), commands: [], visits: structuredClone(visits[id] ?? []) })],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null; if (vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol }); await geleegd(kast, +id); return ok; }],
   ['PATCH', /^\/devices\/(\d+)$/, (id, b) => { const d = dev(id); Object.assign(d, b, { config: { ...d.config, ...b.config } }); return ok; }],
-  ['DELETE', /^\/devices\/(\d+)$/, id => { S.devices = S.devices.filter(d => d.id !== +id); delete visits[id]; return ok; }],
+  ['DELETE', /^\/devices\/(\d+)$/, id => { S.devices = S.devices.filter(d => d.id !== +id); delete visits[id]; zaken.borden = lijst('borden').filter(x => x.device !== +id); return ok; }],
   ['POST', /^\/projects$/, b => { const id = next++; S.projects.push({ id, ...b }); return { id }; }],
   ['PUT', /^\/projects\/(\d+)$/, (id, b) => { Object.assign(S.projects.find(p => p.id === +id), b); return ok; }],
   ['DELETE', /^\/projects\/(\d+)$/, id => { S.projects = S.projects.filter(p => p.id !== +id); return ok; }],
-  ['POST', /^\/devices$/, b => { if (S.devices.some(d => d.code === b.code)) throw new Error('Deze sensor is al gekoppeld'); const id = next++; S.devices.push({ id, eta: null, last: {}, last_seen: null, ...b }); return { id }; }],
-  ['PUT', /^\/org\/sensor$/, b => { S.org.sensor = { ...S.org.sensor, ...b }; return ok; }],
+  ['POST', /^\/devices$/, b => { const id = next++, bord = nieuwBord(); S.devices.push({ id, ...b }); (zaken.borden ??= []).push({ id: bord, device: id, naam: b.name }); return { id, bord }; }],
   ['PUT', /^\/rules\/(\d+)$/, (id, b) => { if (b.value !== undefined && !Number.isFinite(b.value)) throw new Error('Vul een getal in'); Object.assign(S.rules.find(x => x.id === +id), b); ping(); return ok; }],
 ];
 window.borPreview = {
   kaart, live: f => { ping = f; },
   api: async (method, path, body) => {
-    for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) { const r = fn(...x.slice(1), body); if (method !== 'GET') save(); return r; } }
+    for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) { const r = await fn(...x.slice(1), body); if (method !== 'GET') save(); return r; } }
     const [pad, vraag] = path.split('?'), e = await extraRoute(kast, method, pad, structuredClone(body), new URLSearchParams(vraag)); if (e) { if (method !== 'GET') { save(); ping(); } return e.uit; }
     throw new Error('Dit werkt pas als de app op een server staat');
   },

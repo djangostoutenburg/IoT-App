@@ -2,7 +2,7 @@
   "name": "bor-iot",
   "version": "0.1.0",
   "private": true,
-  "description": "Sensorplatform voor de buitenruimte: prullenbakken, bomen, temperatuur, lucht en water",
+  "description": "Slimme planning voor prullenbakken in de buitenruimte, met een QR-sticker op elke bak",
   "type": "module",
   "engines": {
     "node": ">=22.13"

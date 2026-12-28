@@ -16,5 +16,5 @@ mkdirSync('preview/data', { recursive: true });
 mkdirSync('preview/k'); snap.kaart.forEach((n, i) => cpSync(`preview-kaart/${n}.json`, `preview/k/${i}.json`));
 writeFileSync('preview/data/snapshot.json', JSON.stringify(snap));
 writeFileSync('preview/index.html', readFileSync('public/index.html', 'utf8').replace('src="app.js"', 'src="preview.js"')
-  .replace('</title>', '</title>\n<meta name="claude:search" content="IoT-dashboard in het Nederlands voor de buitenruimte. Je maakt zelf projecten of gemeentes aan en plaatst sensoren voor prullenbakken, bomen, temperatuur, lucht, water en energie op een scherpe kaart van heel Nederland. Begint leeg, wit met groen. Ook: smart city dashboard, sensorbeheer.">'));
+  .replace('</title>', '</title>\n<meta name="claude:search" content="App in het Nederlands om prullenbakken in de buitenruimte slim te legen. Elke bak krijgt een QR-sticker; de app leert van elke leging en voorspelt wanneer een bak vol is.">'));
 console.log('Klaar: preview/'); process.exit(0);

@@ -1,4 +1,4 @@
-import { TYPES } from './shared/types.js';
+import { TYPES, fmt } from './shared/types.js';
 
 class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -55,8 +55,21 @@ const F = {
 };
 export const icon = (n, size = 20) => new Html(F[n] ? `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${F[n]}</svg>` : `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`);
 
-export const STATUS = { crit: 'Kritiek', warn: 'Let op', offline: 'Geen signaal', new: 'Wacht op meting', ok: 'In orde' };
-export const badge = s => html`<span class="badge ${s}">${STATUS[s]}</span>`;
+export const STATUS = { crit: 'Vol', warn: 'Bijna vol', new: 'Leert nog', ok: 'In orde' };
+const ANDERS = { crit: 'Dringend', warn: 'Let op', offline: 'Geen signaal', new: 'Nog geen meting', ok: 'In orde' };
+export const statusNaam = (s, type = 'bin') => (type === 'bin' && STATUS[s]) || ANDERS[s];
+export const badge = (s, type) => html`<span class="badge ${s}">${statusNaam(s, type)}</span>`;
+/** De stand zoals mensen hem lezen. Een schatting staat er als schatting. */
+export const stand = d => d.value === undefined ? '' : d.gemeld ? 'Vol' : d.geschat ? d.value < 2.5 ? 'Leeg' : `± ${Math.round(d.value / 5) * 5}%` : fmt(TYPES[d.type].primary, d.value);
+/** Waar die stand vandaan komt. */
+export const herkomst = d => d.gemeld ? `Gemeld als vol, ${ago(d.gemeld)}` : d.value === undefined ? d.type !== 'bin' ? 'Nog geen meting' : d.geleegd ? `Leert nog: ${d.nodig} keer legen te gaan` : 'Nog niet geleegd' : d.geschat ? `Geschat, geleegd ${ago(d.geleegd)}` : `Gemeten ${ago(d.last_seen)}`;
+/** Een prullenbak die vol loopt. */
+export const bak = (v, status, cls = '') => {
+  const y = 44 - Math.max(0, Math.min(100, v ?? 0)) * .33;
+  return raw(`<svg class="bak ${status} ${cls}" viewBox="0 0 40 48" aria-hidden="true"><path class="wand" d="M6 11h28l-2.600 31a3 3 0 0 1-3 2.700H11.600a3 3 0 0 1-3-2.700z"/>
+    <rect class="peil" x="5" y="${y.toFixed(1)}" width="30" height="${(44.6 - y).toFixed(1)}"/><path class="buiten" fill-rule="evenodd" d="M0 0h40v48H0zM6 11l2.600 31a3 3 0 0 0 3 2.700h16.800a3 3 0 0 0 3-2.700L34 11z"/>
+    <path class="rand" d="M6 11h28l-2.600 31a3 3 0 0 1-3 2.700H11.600a3 3 0 0 1-3-2.700z"/><path class="deksel" d="M4 5.500h32a1.500 1.500 0 0 1 1.500 1.500v2.500h-35V7A1.500 1.500 0 0 1 4 5.500zM15 2.500h10v3H15z"/></svg>`);
+};
 
 export const share = (type, v) => { const [a, b] = TYPES[type].scale; return Math.max(0, Math.min(1, ((v ?? a) - a) / (b - a))); };
 export const mini = d => html`<span class="mini ${d.status}"><i style="height:${share(d.type, d.value) * 100}%"></i></span>`;

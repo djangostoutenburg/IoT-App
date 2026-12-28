@@ -1,7 +1,7 @@
 // Navigeren van je eigen plek naar een sensor: route, gesproken aanwijzingen en een kaart die meebeweegt.
 import { TYPES, fmt } from './shared/types.js';
 import { km, volgorde } from './shared/route.js';
-import { html, put, renew, raw, $, icon, nl, ago, toast } from './ui.js';
+import { html, put, renew, raw, $, icon, nl, herkomst, stand, toast } from './ui.js';
 import { makeMap } from './map.js';
 import { VERVOER, meter, opLijn, wegennet, zoekRoute } from './shared/weg.js';
 
@@ -74,13 +74,13 @@ export function navigatie(x) {
       const k = komt()[0]; n.bak = null; if (k !== undefined) return naar(k, true);
       if (n.draait) draaiUit(); n.beurt++; n.fase = 'af'; [wit, weg, voet].forEach(y => y.setLatLngs([])); later.clearLayers(); n.vooruit = (n.vooruit ?? 0) + 1; n.tip = ookVol()[0]; klaar(); window.speechSynthesis?.cancel(); if (!rit.length && !n.tip) return sluit(); if (rit.length) spreek('De ronde is klaar'); pins(); toon();
     }
-    function leeg(i) {
-      const d = x.byId(i); af.set(i, 'leeg');
-      x.visit({ dataset: { id: i } }).then(pins, err => { af.delete(i); if (!n.dood) { pins(); toon(); } toast(`${d.name} is niet opgeslagen. Tik de bak aan en probeer het nog eens. ${err.message}`); });
+    async function leeg(i) {
+      const d = x.byId(i), vol = d.type === 'bin' ? await x.vraag(i) : null; if (vol === undefined || n.dood || klaarMet(d)) return; af.set(i, 'leeg');
+      x.visit({ dataset: { id: i }, vol }).then(pins, err => { af.delete(i); if (!n.dood) { pins(); toon(); } toast(`${d.name} is niet opgeslagen. Tik de bak aan en probeer het nog eens. ${err.message}`); });
       n.bak = null; pins(); if (i === id && n.fase !== 'af') verder(); else { vooruit(); toon(); }
     }
     function sla(i) { af.set(i, 'over'); n.bak = null; pins(); if (i === id) verder(); else { vooruit(); toon(); } }
-    const bakkaart = d => { const inRit = rit.includes(d.id) && !af.has(d.id), klaar = klaarMet(d), p = TYPES[d.type].primary; return html`<header><div><small class="nstop">${d.id === id && n.fase !== 'af' ? 'Hier ga je nu heen' : inRit ? `Stop ${rit.indexOf(d.id) + 1} van ${rit.length}` : n.plek ? `${afstand(km(n.plek, d) * 1000).replace('Nu', 'Vlakbij')} hiervandaan` : ''}</small><h2>${d.name}</h2><p>${klaar ? html`<b>${TYPES[d.type].visit}</b>` : d.value === undefined ? 'Nog niet gemeten' : html`${d.type === 'bin' ? 'Vol voor' : 'Bodemvocht'} ${fmt(p, d.value)}, gemeten ${ago(d.last_seen)}`}</p></div><button class="iconbtn" data-act="nbdicht" aria-label="Sluiten">${icon('x', 24)}</button></header>
+    const bakkaart = d => { const inRit = rit.includes(d.id) && !af.has(d.id), klaar = klaarMet(d), p = TYPES[d.type].primary; return html`<header><div><small class="nstop">${d.id === id && n.fase !== 'af' ? 'Hier ga je nu heen' : inRit ? `Stop ${rit.indexOf(d.id) + 1} van ${rit.length}` : n.plek ? `${afstand(km(n.plek, d) * 1000).replace('Nu', 'Vlakbij')} hiervandaan` : ''}</small><h2>${d.name}</h2><p>${klaar ? html`<b>${TYPES[d.type].visit}</b>` : d.type !== 'bin' && d.value !== undefined ? html`Bodemvocht ${fmt(p, d.value)}` : html`${stand(d)}${stand(d) && '. '}${herkomst(d)}`}</p></div><button class="iconbtn" data-act="nbdicht" aria-label="Sluiten">${icon('x', 24)}</button></header>
       <div class="nacts vol">${mag(d) && !klaar && html`<button class="btn" data-act="nleeg" data-id="${d.id}">${icon('check')}${TYPES[d.type].visit}</button>`}${(d.id !== id || n.fase === 'af') && !klaar && html`<button class="btn quiet" data-act="neerst" data-id="${d.id}">${icon('nav', 19)}${rit.length ? 'Hier eerst heen' : 'Hierheen'}</button>`}${inRit && html`<button class="btn quiet" data-act="nsla" data-id="${d.id}">Overslaan</button>`}${x.can('medewerker') && html`<button class="btn quiet" data-act="pnieuw" data-id="${d.id}">Probleem melden</button>`}</div>`; };
 
     /* ---------- tekenen ---------- */
@@ -99,7 +99,7 @@ export function navigatie(x) {
       $('#nonder').hidden = kaal && !n.info && !n.bak; $('#nsluit').hidden = !$('#nonder').hidden;
       const open = n.bak && x.byId(n.bak), straks = x.byId(komt()[0]), erbij = !rit.length && r && n.fase === 'kijk' ? ookVol().length : 0;
       renew($('#nonder'), open ? bakkaart(open)
-        : n.fase === 'af' ? html`<header><div><h2>${rit.length ? 'De ronde is klaar' : `${doel.name} is klaar`}</h2><p>${rit.length ? (() => { const a = [...af.values()], g = a.filter(v => v === 'leeg').length, o = a.length - g; return `${g} ${soort(g)} gedaan${o ? `, ${o} overgeslagen` : ''}`; })() : ''}${n.tip ? html`${rit.length ? '. ' : ''}Vlakbij: ${n.tip.name}, ${fmt(TYPES[n.tip.type].primary, n.tip.value)}` : ''}</p></div><button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header><div class="nacts">${n.tip && html`<button class="btn" data-act="neerst" data-id="${n.tip.id}">${icon('nav', 19)}Rijd erheen</button>`}<button class="btn ${n.tip && 'quiet'}" data-act="nstop">Klaar</button></div>`
+        : n.fase === 'af' ? html`<header><div><h2>${rit.length ? 'De ronde is klaar' : `${doel.name} is klaar`}</h2><p>${rit.length ? (() => { const a = [...af.values()], g = a.filter(v => v === 'leeg').length, o = a.length - g; return `${g} ${soort(g)} gedaan${o ? `, ${o} overgeslagen` : ''}`; })() : ''}${n.tip ? html`${rit.length ? '. ' : ''}Vlakbij: ${n.tip.name}, ${stand(n.tip)}` : ''}</p></div><button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header><div class="nacts">${n.tip && html`<button class="btn" data-act="neerst" data-id="${n.tip.id}">${icon('nav', 19)}Rijd erheen</button>`}<button class="btn ${n.tip && 'quiet'}" data-act="nstop">Klaar</button></div>`
         : n.fase === 'er' ? html`<header><div><h2>Je bent er</h2><p>${r?.voet > 25 && !n.dichtbij ? `Loop de laatste ${afstand(r.voet)} naar ${doel.name}` : doel.name}</p></div><button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header>
           <div class="nacts">${mag(doel) && html`<button class="btn" data-act="nleeg" data-id="${id}">${icon('check')}${TYPES[doel.type].visit}${straks ? ' en door' : ''}</button>`}${straks ? html`<button class="btn quiet" data-act="nsla" data-id="${id}">Overslaan</button>` : html`<button class="btn quiet" data-act="nstop">Klaar</button>`}</div>${straks && html`<p class="note">Hierna: ${straks.name}</p>`}`
         : n.fase === 'rijden' ? html`${kop}<div class="nacts"><button class="btn quiet" data-act="nstem" aria-pressed="${stem}">${icon(stem ? 'volume' : 'stil', 21)}${stem ? 'Stem aan' : 'Stem uit'}</button><button class="btn quiet" data-act="nlijst">${n.lijst ? 'Verberg stappen' : 'Alle stappen'}</button></div>${n.lijst && html`<ol class="nstappen">${r.stappen.filter(y => y.op > n.langs + 4).map(regel)}</ol>`}`

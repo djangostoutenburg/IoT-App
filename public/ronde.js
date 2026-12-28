@@ -1,6 +1,6 @@
 // Rondes: de snelste volgorde langs alle volle bakken, over de weg en vanaf je eigen plek.
-import { TYPES, fmt } from './shared/types.js';
-import { html, put, renew, $, icon, nl } from './ui.js';
+import { TYPES } from './shared/types.js';
+import { html, put, renew, $, icon, nl, stand } from './ui.js';
 import { makeMap, drawRoute, fit } from './map.js';
 import { km, volgorde } from './shared/route.js';
 import { VERVOER, bijWeg, tijden, zoekRoute } from './shared/weg.js';
@@ -13,7 +13,7 @@ export function rondrit(x) {
     const { S, R } = x, bin = R.type === 'bin', t = TYPES[R.type], n = nu = { dood: false, beurt: 0, sleutel: '', fase: 'plek', stops: [], los: [], kies: false };
     if (plek && plek.project !== x.P.id) plek = null;
     put(el, html`<section class="stage panel"><div id="map"></div></section><aside class="side panel" id="side">
-      <div class="seg"><button data-act="rtype" data-v="bin" aria-pressed="${bin}">${icon('bin')}Legen</button><button data-act="rtype" data-v="tree" aria-pressed="${!bin}">${icon('tree')}Water geven</button></div>
+      ${S.devices.some(d => d.type === 'tree') && html`<div class="seg"><button data-act="rtype" data-v="bin" aria-pressed="${bin}">${icon('bin')}Legen</button><button data-act="rtype" data-v="tree" aria-pressed="${!bin}">${icon('tree')}Water geven</button></div>`}
       <div id="ruit"></div><label class="slider"><span id="rl"></span><input id="rs" type="range" min="10" max="${bin ? 95 : 50}" step="5" value="${R[R.type]}"></label><div id="rb"></div></aside>`);
     const map = x.map = makeMap($('#map'), S); let laag, wekker;
     map.on('unload', () => { n.dood = true; clearTimeout(wekker); });
@@ -56,12 +56,12 @@ export function rondrit(x) {
       if (n.dood) return;
       const over = alle(), l = nodig(), klaar = l.filter(gedaan), u = n.uitslag;
       renew($('#ruit'), html`${x.ritten()}${R.keuze && html`<div class="keuzebalk"><span>${R.keuze.length} ${R.keuze.length === 1 ? 'bak' : 'bakken'} uit de planning</span><button class="btn quiet small" data-act="rvrij">Zelf kiezen</button></div>`}`);
-      $('.slider').hidden = !!R.keuze; $('#rl').textContent = bin ? `Bakken vanaf ${R.bin}% vol` : `Bomen met bodemvocht tot ${R.tree}%`;
-      let tel = 0; const rij = (d, i) => { const b = u?.benen[i]; tel += b?.sec ?? 0; return html`<li class="${gedaan(d) && 'done'}"><span class="stop ${d.status}">${gedaan(d) ? icon('check', 15) : i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${fmt(t.primary, d.value)}${b ? `, na ${duur(tel)}` : x.etaText(d) ? ', ' + x.etaText(d) : ''}</small></span></button>
+      $('.slider').hidden = !!R.keuze; $('#rl').textContent = bin ? `Bakken die ongeveer ${R.bin}% vol zijn of meer` : `Bomen met bodemvocht tot ${R.tree}%`;
+      let tel = 0; const rij = (d, i) => { const b = u?.benen[i]; tel += b?.sec ?? 0; return html`<li class="${gedaan(d) && 'done'}"><span class="stop ${d.status}">${gedaan(d) ? icon('check', 15) : i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${stand(d)}${b ? `, na ${duur(tel)}` : x.etaText(d) ? ', ' + x.etaText(d) : ''}</small></span></button>
         <button class="btn quiet small" data-act="navigeer" data-id="${d.id}">Route</button>${x.can('medewerker') && html`<button class="btn small" data-act="visit" data-id="${d.id}" ${gedaan(d) && 'disabled'}>${gedaan(d) ? 'Klaar' : t.visit}</button>`}</li>`; };
       const start = { ik: 'Vanaf je huidige locatie', kaart: 'Vanaf de plek die je hebt gekozen', project: `Je locatie is niet beschikbaar. We rekenen vanaf het midden van ${x.P.name}` }[plek?.soort];
       const schuif = $('.stops', $('#rb'))?.scrollTop;
-      renew($('#rb'), !l.length ? html`<p class="empty">${over.length ? 'Niets te doen bij deze grens.' : x.S.devices.some(d => d.type === R.type) ? 'Er zijn nog geen metingen binnen.' : `Koppel eerst ${t.plural.toLowerCase()}.`}</p>` : html`
+      renew($('#rb'), !l.length ? html`<p class="empty">${over.length ? 'Niets te doen bij deze grens.' : x.S.devices.some(d => d.type === R.type) ? 'De app leert nog hoe snel je bakken vullen. Leeg ze een paar keer en tik aan hoe vol ze waren.' : 'Plaats eerst je bakken.'}</p>` : html`
         ${n.fase === 'plek' || n.fase === 'reken' ? html`<div class="rbezig" role="status"><p>${n.fase === 'plek' ? 'Je locatie wordt gezocht' : n.stap ?? 'De route wordt berekend'}</p><div class="nlaad"><i></i></div></div>` : ''}
         ${n.fase === 'fout' && html`<p class="nfout" role="alert">${n.fout}</p>`}
         ${n.los.length > 0 && html`<p class="nfout">Geen weg gevonden bij ${n.los.map(d => d.name).join(', ')}. Die zit niet in de ronde. Staat de plek goed op de kaart?</p>`}

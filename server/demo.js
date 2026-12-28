@@ -73,18 +73,14 @@ async function create() {
       else { const k = spots.findIndex(s => !/brug|Fietsen|passage/i.test(s[0])); place = spots.splice(k, 1)[0]; }
       const conf = { offline_h: 6, ...(type === 'bin' && { depth_cm: 90 }), ...(type === 'tree' && { auto: { on: i % 3 === 0, below: 20, liters: 40 } }) };
       const id = Number(run('INSERT INTO devices(org,project,type,name,lat,lng,config,created) VALUES(?,?,?,?,?,?,?,?)', org, project, type, place[0], place[2], place[1], JSON.stringify(conf), now - 90 * 864e5).lastInsertRowid);
+      if (type === 'bin') { bakLegen(id, i, now); continue; }
       const s = { ...start[type](), battery: i === 5 ? 16.3 : 60 + rnd() * 40 };
-      const until = i === 7 && type === 'bin' ? now - 9 * H : now - 4 * 60e3, begin = now - 30 * 864e5;
+      const until = now - 4 * 60e3, begin = now - 30 * 864e5;
       let prev = null;
       for (let t = begin; t < until; t += H) {
         const m = step(type, s, 1, t);
         if (t > until - H) { run('UPDATE devices SET last_seen = ? WHERE id = ?', t, id); prev = { m, t }; break; }
         for (const [k, v] of Object.entries(m)) run(put, id, k, Math.round(t), v);
-        if (type === 'bin' && prev && prev.m.fill - m.fill > 40) {
-          run('INSERT INTO visits(device,by,ts) VALUES(?,?,?)', id, 'Buitendienst', Math.round(t));
-          run('INSERT INTO alerts(org,device,metric,severity,value,opened,closed,ack_by,ack_at) VALUES(?,?,?,?,?,?,?,?,?)', org, id, 'fill',
-            prev.m.fill >= 85 ? 'crit' : 'warn', prev.m.fill, Math.round(t - (3 + rnd() * 6) * H), Math.round(t), 'Buitendienst', Math.round(t - 2 * H));
-        }
         prev = { m, t };
       }
       queue.push([id, prev.m, until]);
@@ -94,6 +90,15 @@ async function create() {
   for (const [id, m, ts] of queue) ingest({ ...get('SELECT * FROM devices WHERE id = ?', id), last_seen: null }, { ...m, ts }, { quiet: true });
 }
 const queue = [];
+/** Drie maanden legingen: elke bak vult in zijn eigen tempo en in het weekend sneller. De laatste bak is nieuw. */
+function bakLegen(id, i, now) {
+  const rate = .5 + rnd() * 1.3, H = 3600e3; let v = 0, dag = 0;
+  for (let t = now - 90 * 864e5; t < now - H; t += H) {
+    const d = new Date(t); v += rate * ([0, 6].includes(d.getDay()) ? 1.6 : 1) * (.7 + rnd() * .6);
+    if (i === 19 && t < now - 4 * 864e5) continue; if (d.getHours() !== 9 || (++dag + i) % 3 || v < 45 + rnd() * 25) continue;
+    run('INSERT INTO visits(device,by,ts,vol) VALUES(?,?,?,?)', id, ['Sam', 'Mo', 'Bo'][Math.floor(rnd() * 3)], Math.round(t + rnd() * 2 * H), Math.min(100, Math.round(v / 25) * 25)); v = 0;
+  }
+}
 
 function tick() {
   const list = all(`SELECT d.*, (SELECT id FROM commands c WHERE c.device = d.id AND c.status = 'queued' LIMIT 1) cmd

@@ -1,8 +1,8 @@
 // Voor de mensen buiten: problemen met foto, planning, uitgezette rondes en het scannen van een bak.
-import { fmt } from './shared/types.js';
 import { PROBLEEM, FOTO_MAX, leesBord, voortgang } from './shared/extra.js';
+import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
-import { html, put, renew, $, icon, ago, toast, when, nl } from './ui.js';
+import { html, put, renew, $, icon, ago, bak as tekenBak, herkomst, stand, toast, nl } from './ui.js';
 import { makeMap, pickPoint } from './map.js';
 
 const DAG = 864e5, L = window.L;
@@ -19,9 +19,22 @@ const kop = t => html`<header><h2>${t}</h2><button class="iconbtn" data-act="wcl
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function werk(x) {
-  const dlg = $('#dialog'), hier = l => (l ?? []).filter(p => p.project === x.P.id); let N = null, camera = null;
-  const open = h => { put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
-  dlg.addEventListener('close', () => { N?.map?.remove(); N = null; stopCamera(); });
+  const dlg = $('#dialog'), hier = l => (l ?? []).filter(p => p.project === x.P.id); let N = null, camera = null, antwoord = null;
+  const los = v => { const k = antwoord; antwoord = null; k?.(v); }, open = h => { los(); stopCamera(); put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
+  dlg.addEventListener('close', () => { N?.map?.remove(); N = null; stopCamera(); los(); });
+
+  /* ---------- geleegd ---------- */
+  /** Vraagt hoe vol de bak was. Geeft 0 tot 100, null voor 'weet ik niet' of undefined als iemand het venster sluit. */
+  function vraag(id, gescand) {
+    const d = x.byId(id);
+    open(html`${kop(d.name)}<div class="hoevol">${gescand && html`<p class="note">${herkomst(d)}</p>`}<h3>Hoe vol was de bak toen je hem leegde?</h3>
+      <div class="volkeus">${Object.entries(VOL).map(([k, l]) => html`<button data-act="vol" data-v="${k}">${tekenBak(+k, k === '100' ? 'crit' : k === '75' ? 'warn' : 'ok')}<b>${l}</b></button>`)}</div>
+      <p class="note">Een schatting is genoeg. Hiervan leert de app wanneer de bak weer vol is.</p>
+      <div class="acts"><button class="btn quiet" data-act="vol" data-v="">Geleegd, weet ik niet meer</button>${gescand && html`<button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let', 19)}Probleem melden</button><button class="btn quiet" data-act="bekijk" data-id="${id}">Bak bekijken</button>`}</div></div>`);
+    return new Promise(klaar => { antwoord = klaar; });
+  }
+  /** Na het scannen meteen de vraag; wie alleen wil kijken, kiest Bak bekijken. */
+  async function gescand(id) { if (!x.can('medewerker')) { dlg.close(); location.hash = 'apparaat-' + id; return; } const vol = await vraag(id, true); if (vol !== undefined) await x.visit({ dataset: { id }, vol }); }
 
   /* ---------- problemen ---------- */
   const naamVan = p => x.byId(p.device)?.name ?? 'Plek op de kaart';
@@ -74,13 +87,13 @@ export function werk(x) {
       const grens = x.S.rules.find(r => r.type === 'bin' && r.metric === 'fill' && r.severity === 'crit')?.value ?? 85, bak = x.S.devices.filter(d => d.type === 'bin' && !d.config.public);
       const nu = bak.filter(d => d.value >= grens), rest = bak.filter(d => !nu.includes(d) && d.eta), zonder = bak.filter(d => !nu.includes(d) && !d.eta);
       const dagen = Array.from({ length: 7 }, (_, i) => { const t = Date.now() + i * DAG; return { t, l: rest.filter(d => datum(Math.max(d.eta, Date.now())) === datum(t)).sort((a, b) => a.eta - b.eta) }; }), later = rest.filter(d => !dagen.some(y => y.l.includes(d)));
-      let mee = [...nu]; const rij = (d, r) => html`<li><button class="link" data-act="open" data-id="${d.id}">${icon('bin', 18)}<span><b>${d.name}</b><small>${r}</small></span></button><strong>${fmt('fill', d.value)}</strong></li>`;
+      let mee = [...nu]; const rij = (d, r) => html`<li><button class="link" data-act="open" data-id="${d.id}">${icon('bin', 18)}<span><b>${d.name}</b><small>${r}</small></span></button><strong>${stand(d)}</strong></li>`;
       const vak = (kopje, l, r, extra) => html`<section class="panel plandag ${!l.length && 'leeg'}"><header><h2>${kopje}</h2>${extra}</header>${l.length ? html`<ul>${l.map(d => rij(d, r(d)))}</ul>` : html`<p class="note">Geen bak wordt vol</p>`}</section>`;
       const uur = d => 'rond ' + new Date(d.eta).toLocaleTimeString('nl-NL', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Amsterdam' }).replace(/:\d\d$/, ':00');
-      renew(el, !bak.length ? html`<section class="widget start"><h2>Nog geen bakken</h2><p>Zodra je sensor meet, zie je hier wanneer elke bak vol raakt.</p></section>` : html`<p class="note">Een bak telt als vol vanaf ${nl(grens)}%. De app leert per bak op welke dagen hij het snelst vult. Dat begint na twee weken meten; tot die tijd kijkt hij naar de laatste vier dagen. Een ronde neemt ook de bakken mee die eerder vol raken.</p>
-        <div class="plan">${nu.length > 0 && vak('Nu vol', nu, d => `gemeten ${ago(d.last_seen)}`, html`<button class="btn small" data-act="planronde" data-v="${nu.map(d => d.id).join()}">${icon('route', 17)}Ronde</button>`)}
+      renew(el, !bak.length ? html`<section class="widget start"><h2>Nog geen bakken</h2><p>Zodra je bakken hebt geplaatst en geleegd, zie je hier wanneer elke bak vol raakt.</p></section>` : html`<p class="note">Dit is een schatting. De app leert van elke leging hoe snel een bak vult en op welke dagen het harder gaat. Een bak telt als vol vanaf ${nl(grens)}%. Een ronde neemt ook de bakken mee die eerder vol raken.</p>
+        <div class="plan">${nu.length > 0 && vak('Nu vol', nu, d => herkomst(d), html`<button class="btn small" data-act="planronde" data-v="${nu.map(d => d.id).join()}">${icon('route', 17)}Ronde</button>`)}
         ${dagen.map(({ t, l }, i) => { mee = [...mee, ...l]; return vak(i === 0 ? 'Vandaag' : i === 1 ? 'Morgen' : dagnaam(t), l, uur, l.length > 0 && html`<button class="btn quiet small" data-act="planronde" data-v="${mee.map(d => d.id).join()}">${icon('route', 17)}Ronde met ${mee.length} ${mee.length === 1 ? 'bak' : 'bakken'}</button>`); })}</div>
-        ${later.length > 0 && html`<p class="note">Later aan de beurt: ${later.map(d => d.name).join(', ')}.</p>`}${zonder.length > 0 && html`<p class="note">Nog geen voorspelling, omdat er te weinig is gemeten of de bak niet voller wordt: ${zonder.map(d => d.name).join(', ')}.</p>`}`);
+        ${later.length > 0 && html`<p class="note">Later aan de beurt: ${later.map(d => d.name).join(', ')}.</p>`}${zonder.length > 0 && html`<p class="note">Nog geen voorspelling, omdat deze bakken nog te weinig zijn geleegd: ${zonder.map(d => d.name).join(', ')}.</p>`}`);
     };
     update(); return { update };
   }
@@ -105,12 +118,14 @@ export function werk(x) {
 
   /* ---------- een bak scannen ---------- */
   function stopCamera() { if (!camera) return; camera.stop = true; camera.stream?.getTracks().forEach(t => t.stop()); camera = null; }
-  const naarBak = code => { const id = Object.entries(x.S.borden ?? {}).find(([, c]) => c === code)?.[0]; if (!id || !x.byId(id)) throw new Error('Deze sticker hoort niet bij een bak van jouw organisatie'); dlg.close(); location.hash = 'apparaat-' + id; };
+  const naarBak = code => { const id = Object.entries(x.S.borden ?? {}).find(([, c]) => c === code)?.[0]; if (!id || !x.byId(id)) throw new Error('Deze sticker hoort niet bij een bak van jouw organisatie'); gescand(+id).catch(e => toast(e.message)); };
   async function scan() {
-    open(html`${kop('Scan een bak')}<div class="scan"><video id="svid" playsinline muted></video><i></i></div><p class="note" id="sstand" role="status">Richt de camera op de QR-sticker</p>`);
+    open(html`${kop('Scan een bak')}<div class="scan"><video id="svid" playsinline muted></video><i></i></div><p class="note" id="sstand" role="status">Richt de camera op de QR-sticker</p>
+      <label>Sticker kapot of weg? Kies de bak<select id="skies"><option value="">Kies een bak</option>${[...x.S.devices].filter(d => d.type === 'bin' && !d.config.public).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => html`<option value="${d.id}">${d.name}</option>`)}</select></label>`);
+    $('#skies').onchange = e => e.target.value && gescand(+e.target.value).catch(err => toast(err.message));
     const c = camera = {}, { jsQR } = await import('./vendor/qr.js'), video = $('#svid');
     try { c.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); }
-    catch { if ($('#sstand')) $('#sstand').textContent = 'De camera is niet beschikbaar. Geef BOR-IoT toestemming bij de instellingen van je telefoon.'; return; }
+    catch { if ($('#sstand')) $('#sstand').textContent = 'De camera is niet beschikbaar. Geef BOR-IoT toestemming bij de instellingen van je telefoon, of kies de bak hieronder.'; return; }
     if (c.stop || !video.isConnected) return c.stream.getTracks().forEach(t => t.stop());
     video.srcObject = c.stream; await video.play().catch(() => {}); const doek = document.createElement('canvas'), ctx = doek.getContext('2d', { willReadFrequently: true });
     const kijk = () => {
@@ -127,9 +142,10 @@ export function werk(x) {
 
   const vind = id => x.S.problemen.find(p => p.id === Number(id)), rit = id => x.S.ritten.find(r => r.id === Number(id));
   return {
-    problemen, planning, ritten, opKaart, naarBak, aantal: () => hier(x.S.problemen).length,
+    problemen, planning, ritten, opKaart, naarBak, vraag, gescand, aantal: () => hier(x.S.problemen).length,
     act: {
       pnieuw: e => meld(e?.dataset.id), scan,
+      vol: e => { const v = e.dataset.v === '' ? null : +e.dataset.v, k = antwoord; antwoord = null; dlg.close(); k?.(v); },
       pfoto: async e => { const { data } = await x.api('GET', `/problemen/${e.dataset.id}/foto`); if (!/^data:image\/jpeg;base64,/.test(data)) throw new Error('Deze foto kan niet getoond worden'); open(html`${kop('Foto')}<img class="groot" src="${data}" alt="Foto bij het probleem">`); },
       pkaart: e => { const p = vind(e.dataset.id); if (!p) return; if (p.device) return x.opKaart(p.device); location.hash = 'kaart'; setTimeout(() => x.map?.setView([p.lat, p.lng], 18), 80); },
       pklaar: async e => { const p = vind(e.dataset.id); await x.api('POST', `/problemen/${e.dataset.id}/klaar`, { bewoner: !!p?.bewoner }); x.S.problemen = x.S.problemen.filter(y => y !== p); toast('Opgelost'); x.view?.update?.(); x.refresh(); },

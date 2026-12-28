@@ -1,9 +1,10 @@
 // Problemen, uitgezette rondes, QR-stickers, bewonersmeldingen, huisstijl en rapporten. Eén uitwerking voor Firebase, de eigen server en de
 // proefversie. Elk daarvan levert een 'kast' met: me, devices(), projects(), id(), NU, open(soort), klaar(soort), tussen(soort, van, tot),
-// zet(soort, id, o), wijzig(soort, id, o), weg(soort, id), foto(id), berichten(device, van, tot) en stijl(o).
+// zet(soort, id, o), wijzig(soort, id, o), weg(soort, id), foto(id), bezoeken(van, tot) en stijl(o).
 import { ROLES } from './types.js';
 import { maakCode } from './bord.js';
-import { gezondheid, nlTijd, rapport } from './toets.js';
+import { legingRapport } from './schatting.js';
+import { nlTijd } from './toets.js';
 
 export const PROBLEEM = { kapot: 'Bak is kapot', graffiti: 'Graffiti of stickers', naast: 'Afval naast de bak', vol: 'Bak is vol', anders: 'Iets anders' };
 export const KLEUR = '#14803a', FOTO_MAX = 480e3, LOGO_MAX = 45e3;
@@ -22,6 +23,19 @@ const DAG = 864e5;
 /** Begin van een maand in Nederlandse tijd. m telt vanaf 1 en mag 13 zijn. */
 export function maandBegin(j, m) { const t = Date.UTC(j, m - 1, 1) - 3600e3; return nlTijd(t).uur === 0 ? t : t - 3600e3; }
 /** Hoe ver een uitgezette ronde is. Een stop is klaar als er na het uitzetten is geleegd of water gegeven. */
+/** Wanneer er bij deze bak is gemeld dat hij vol is, zolang die melding openstaat. */
+export const volGemeld = (k, id) => [...k.open('problemen'), ...k.open('bewoners')].filter(p => p.device === id && p.soort === 'vol').map(p => p.ts ?? Date.now());
+/** Een leging lost de open meldingen op dat de bak vol is. */
+export async function geleegd(k, id, ts = Date.now()) {
+  for (const s of ['problemen', 'bewoners']) for (const p of k.open(s).filter(p => p.device === id && p.soort === 'vol' && (p.ts ?? 0) <= ts + 6e4)) try { await k.wijzig(s, p.id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); } catch { /* een collega was net eerder */ }
+}
+/** Een sticker met een code die niet te raden is. */
+export const nieuwBord = () => maakCode([...crypto.getRandomValues(new Uint8Array(15))].map(x => x & 31));
+/** Zo lang blijft een opgeloste melding staan. */
+export const BEWAAR_MELDING = 365 * 864e5;
+export async function opruimen(k) {
+  for (const s of ['problemen', 'bewoners']) for (const p of await k.oud(s, Date.now() - BEWAAR_MELDING)) { if (p.foto) await k.weg('fotos', p.id); await k.weg(s, p.id); }
+}
 export const voortgang = (rit, visits) => { const klaar = rit.stops.filter(id => visits.some(v => v.device === id && v.ts >= rit.ts)); return { klaar, over: rit.stops.filter(id => !klaar.includes(id)) }; };
 
 /** Wat er in de toestand bij komt. */
@@ -64,23 +78,23 @@ export const extraRoutes = [
 
   ['POST', /^\/borden$/, 'medewerker', async (k, _, b) => { // maakt een code voor elke bak die er nog geen heeft
     const heb = new Set(k.open('borden').map(x => x.device)), nodig = k.devices().filter(d => (b.devices ?? []).includes(d.id) && !heb.has(d.id));
-    for (const d of nodig) await k.zet('borden', maakCode([...crypto.getRandomValues(new Uint8Array(15))].map(x => x & 31)), { device: d.id, naam: d.name });
+    for (const d of nodig) await k.zet('borden', nieuwBord(), { device: d.id, naam: d.name });
     return { nieuw: nodig.length };
   }],
   ['PUT', /^\/stijl$/, 'beheerder', async (k, _, b) => { await k.stijl(stijlVan(b)); return { ok: true }; }],
 
-  ['GET', /^\/gezondheid$/, 'kijker', async (k, _, b, q) => {
-    const l = k.devices().filter(d => String(d.project) === q.get('project') && !d.config.public), nu = Date.now();
-    return Promise.all(l.map(async d => ({ id: d.id, ...gezondheid(d, await k.berichten(d, nu - 30 * DAG, nu), nu) })));
+  // Hoe vaak elke bak is geleegd en hoe vol hij dan was.
+  ['GET', /^\/report$/, 'kijker', async (k, _, b, q) => {
+    const nu = Date.now(), van = nu - ({ '30d': 30, '90d': 90 }[q.get('range')] ?? 7) * DAG, alle = await k.bezoeken(van, nu);
+    return k.devices().filter(d => d.type === 'bin' && !d.config.public && String(d.project) === q.get('project') && (!q.get('device') || String(d.id) === q.get('device')))
+      .map(d => ({ id: d.id, ...legingRapport(alle.filter(v => v.device === d.id), van, nu + 1, d.config.vol_dagen) }));
   }],
   ['GET', /^\/maand$/, 'kijker', async (k, _, b, q) => {
     const m = /^(\d{4})-(\d{2})$/.exec(q.get('maand') ?? ''); need(m && m[2] >= 1 && m[2] <= 12, 'Kies een maand');
-    const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), grens = k.grens(), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
-    const bakken = await Promise.all(k.devices().filter(d => String(d.project) === p && d.type === 'bin' && !d.config.public).map(async d => {
-      const r = rapport((await k.berichten(d, van, tot)).filter(x => x.fill !== undefined).map(x => ({ ts: x.t, value: x.fill })), grens);
-      return { id: d.id, name: d.name, ...r, druk: undefined }; }));
+    const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), alle = await k.bezoeken(van, tot), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
+    const bakken = k.devices().filter(d => String(d.project) === p && d.type === 'bin' && !d.config.public).map(d => ({ id: d.id, name: d.name, ...legingRapport(alle.filter(v => v.device === d.id), van, tot, d.config.vol_dagen) }));
     const [eigen, bewoner] = await Promise.all(['problemen', 'bewoners'].map(async s => (await k.tussen(s, van, tot)).filter(hier)));
-    return { van, tot: Math.min(tot, Date.now()), grens, bakken, problemen: { eigen: eigen.length, bewoner: bewoner.length, klaar: [...eigen, ...bewoner].filter(x => x.status === 'klaar').length } };
+    return { van, tot: Math.min(tot, Date.now()), bakken, problemen: { eigen: eigen.length, bewoner: bewoner.length, klaar: [...eigen, ...bewoner].filter(x => x.status === 'klaar').length } };
   }],
 ];
 export async function extraRoute(k, method, pad, body, vraag) {

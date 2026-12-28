@@ -1,11 +1,10 @@
 // Het beginscherm: de kaart met een knop die de lijst opent, en het kaartje van de gekozen sensor. Op de telefoon is de lijst een lade onderaan.
-import { TYPES, fmt, rulesFor } from './shared/types.js';
-import { html, put, renew, raw, $, icon, ago, share, STATUS } from './ui.js';
+import { TYPES, rulesFor } from './shared/types.js';
+import { html, put, renew, raw, $, icon, bak, share, stand, herkomst } from './ui.js';
 import { makeMap, markers, fit, randkleur } from './map.js';
 import { zoeker } from './zoek.js';
 
-const DAG = 864e5, ORDE = { crit: 0, warn: 1, offline: 2, ok: 3, new: 4 };
-const waarde = d => d.value === undefined ? '' : fmt(TYPES[d.type].primary, d.value);
+const DAG = 864e5, ORDE = { crit: 0, warn: 1, ok: 3, new: 4 };
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function thuis(x) {
@@ -16,16 +15,16 @@ export function thuis(x) {
     const straks = S.devices.filter(d => d.type === 'bin' && d.eta && d.eta < Date.now() + DAG && !vol.has(d.id)).length, bakken = S.devices.some(d => d.type === 'bin');
     const droog = S.alerts.filter(a => a.metric === 'soil').length, dorst = `${droog} ${droog === 1 ? 'boom heeft' : 'bomen hebben'} water nodig`;
     const over = new Set(S.alerts.filter(a => a.metric === 'fill' && a.severity === 'crit').map(a => a.device)).size, haast = vol.size - over, telt = n => `${n} ${n === 1 ? 'bak' : 'bakken'}`;
-    const eerste = over ? `${telt(over)} ${over === 1 ? 'is' : 'zijn'} vol` : vol.size ? `${telt(vol.size)} bijna vol` : S.devices.every(d => d.status === 'new') ? 'Wacht op de eerste meting' : droog ? dorst : rest ? `${rest} ${rest === 1 ? 'sensor vraagt' : 'sensoren vragen'} aandacht` : 'Alles in orde';
+    const eerste = over ? `${telt(over)} waarschijnlijk vol` : vol.size ? `${telt(vol.size)} bijna vol` : S.devices.every(d => d.status === 'new') ? 'De app leert je bakken kennen' : droog ? dorst : rest ? `${rest} ${rest === 1 ? 'plek vraagt' : 'plekken vragen'} aandacht` : 'Alles in orde';
     const kleur = over ? 'crit' : vol.size || rest ? 'warn' : S.devices.every(d => d.status === 'new') ? 'new' : 'ok';
-    return { eerste, kleur, vak: html`<div class="tkop"><div><h2>${eerste}</h2><p>${vol.size && droog ? dorst : over && haast ? `Nog ${haast} bijna vol` : straks ? `${vol.size ? 'Nog ' : ''}${straks} ${straks === 1 ? 'raakt' : 'raken'} binnen 24 uur vol` : `${S.devices.length} ${S.devices.length === 1 ? 'sensor' : 'sensoren'} in ${x.P.name}`}${S.org.demo ? ' (simulatie)' : ''}</p></div>
+    return { eerste, kleur, vak: html`<div class="tkop"><div><h2>${eerste}</h2><p>${vol.size && droog ? dorst : over && haast ? `Nog ${haast} bijna vol` : straks ? `${vol.size ? 'Nog ' : ''}${straks} ${straks === 1 ? 'raakt' : 'raken'} binnen 24 uur vol` : `${S.devices.length} ${S.devices.length === 1 ? 'bak' : 'bakken'} in ${x.P.name}`}${S.org.demo ? ' (simulatie)' : ''}</p></div>
       ${vol.size > 0 ? html`<button class="btn" data-act="ronde">${icon('route')}<span>Start de ronde</span></button>` : droog ? html`<button class="btn" data-act="ronde" data-v="tree">${icon('route')}<span>Start de ronde</span></button>` : bakken && rest > 0 ? html`<a class="btn quiet" href="#meldingen">${icon('bell')}<span>Bekijk meldingen</span></a>` : ''}</div>` };
   }
-  const rij = d => html`<li><button data-act="tkies" data-id="${d.id}" aria-pressed="${d.id === gekozen}"><span>${icon(d.type, 18)}${d.name}${d.demo && html` <em class="demo">Demo</em>`}</span><b class="${d.status}">${d.status === 'offline' ? 'Geen signaal' : waarde(d) || 'Wacht op meting'}</b><i class="lijn2"><i class="${d.status}" style="width:${share(d.type, d.value) * 100}%"></i></i></button></li>`;
-  const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Sensoren worden opgehaald' : 'Koppel je eerste sensor';
+  const rij = d => html`<li><button data-act="tkies" data-id="${d.id}" aria-pressed="${d.id === gekozen}"><span>${icon(d.type, 18)}${d.name}</span><b class="${d.status}">${stand(d) || 'Leert nog'}</b><i class="lijn2"><i class="${d.status}" style="width:${share(d.type, d.value) * 100}%"></i></i></button></li>`;
+  const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Meetpunten worden opgehaald' : 'Plaats je eerste bak';
   const leeg = () => { const { P } = x, none = P.none; return html`<div class="tleeg"><h2>${leegkop()}</h2>
-    <p>${none ? 'Maak eerst een project of gemeente aan. Daarna koppel je je sensoren.' : P.public && !x.PRE ? 'Ze verschijnen hier vanzelf, meestal binnen een minuut.' : `Vul de sensorcode in en prik op de kaart waar de bak staat in ${P.name}.`}</p>
-    ${none ? x.can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus')}Project aanmaken</button>` : x.can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Sensor koppelen</button>${x.S.me.demo && html`<button class="btn quiet" data-act="adddemo">Demosensor maken</button>`}`}
+    <p>${none ? 'Maak eerst een project of gemeente aan. Daarna plaats je je bakken.' : P.public && !x.PRE ? 'Ze verschijnen hier vanzelf, meestal binnen een minuut.' : `Geef de bak een naam en prik op de kaart waar hij staat in ${P.name}. Je krijgt meteen een QR-sticker om erop te plakken.`}</p>
+    ${none ? x.can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus')}Project aanmaken</button>` : x.can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Bak plaatsen</button>`}
     ${!none && x.can('beheerder') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div>`; };
 
   /** Klein verloop van de laatste week, met de grens waarop een melding komt. */
@@ -37,13 +36,13 @@ export function thuis(x) {
   }
   function kaartje(d) {
     const t = TYPES[d.type], eta = d.status !== 'crit' && x.etaText(d);
-    return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}${d.demo && html` <em class="demo">Demo</em>`}</h2><p>${d.last_seen ? `${STATUS[d.status]}, ${ago(d.last_seen)}` : 'Wacht op de eerste meting'}</p></div><strong class="${d.status}">${icon(d.type, 26)}${waarde(d)}</strong></header>
+    return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><strong class="${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d)}</strong></header>
       ${lijn(d)}${eta && html`<p class="teta">${eta[0].toUpperCase() + eta.slice(1)}</p>`}
-      <div class="tknop">${t.visit && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon('nav', 18)}Route</button>${d.demo && x.can('medewerker') && html`<button class="btn quiet breed" data-act="demo2" data-id="${d.id}">Demosensor bedienen</button>`}</div></section>`;
+      <div class="tknop">${t.visit && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${t.waters ? 'Water gegeven' : 'Geleegd'}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon('nav', 18)}Route</button></div></section>`;
   }
 
   function kaart(el) {
-    const tel = x.tel(), n = x.S.devices.length, typen = [...new Set(x.S.devices.map(d => d.type))];
+    const tel = x.tel(), n = x.S.devices.length;
     if (project !== x.P.id) { project = x.P.id; gekozen = undefined; zoek = ''; lijnen = {}; }
     uit = lade = false; el.classList.remove('uitgeklapt', 'gekozen');
     put(el, html`<div id="map"></div><button class="tklap ${!n && 'eerst'}" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel">${n ? '' : html`<span>${leegkop()}</span>${icon('down', 18)}`}</button>
@@ -81,7 +80,7 @@ export function thuis(x) {
         const k = kop();
         renew($('#tkop'), k.vak); renew($('#tklap'), html`<i class="${k.kleur}"></i><span>${k.eerste}</span>${icon('down', 18)}`);
         const l = x.S.devices.filter(d => d.name.toLowerCase().includes(zoek.toLowerCase())).sort((a, b) => ORDE[a.status] - ORDE[b.status] || (b.value ?? -1) - (a.value ?? -1));
-        renew($('#mlist'), l.length ? l.map(rij) : html`<li class="empty">Geen sensor met die naam.</li>`);
+        renew($('#mlist'), l.length ? l.map(rij) : html`<li class="empty">Geen bak met die naam.</li>`);
       }
       toon();
     }

@@ -1,6 +1,23 @@
 # BOR-IoT
 
-Sensorplatform voor de buitenruimte: prullenbakken met vulgraadsensor, bodemvocht en irrigatie bij bomen, temperatuur, luchtkwaliteit, waterpeil en energie.
+Slimme planning voor prullenbakken, zonder sensor. Op elke bak zit een QR-sticker. De app leert van elke leging en schat wanneer de bak weer vol is.
+
+## Hoe het werkt
+
+1. *Bak plaatsen*: naam, plek op de kaart en als je het weet na hoeveel dagen hij meestal vol is. De sticker is meteen klaar om af te drukken.
+2. Een medewerker scant de sticker bij het legen en tikt aan hoe vol de bak was: leeg, kwart, half, driekwart of vol.
+3. Een bewoner meldt met dezelfde sticker dat de bak vol of kapot is, zonder account.
+4. Rondes, planning, navigatie, analyse en maandrapport rekenen met die legingen.
+
+De schatting (`shared/schatting.js`):
+
+- Vanaf drie legingen, of vanaf de eerste als er een vultijd is ingevuld. Daarvoor toont de app geen getal.
+- De snelheid geldt per weekdag en telt recente legingen zwaarder. Hij kijkt 180 dagen terug.
+- Een melding *Bak is vol* zet de bak op vol tot de volgende leging. Die leging lost de melding ook op.
+- Opnieuw tikken binnen een uur verbetert de vorige keer.
+- Alles wat geschat is, staat ook als schatting op het scherm.
+
+Opgeloste meldingen worden na twaalf maanden verwijderd.
 
 ## Starten
 
@@ -22,39 +39,26 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 1. Zet in de Firebase-console *Authentication > E-mail/wachtwoord* aan en maak bij *Firestore Database* een database (productiemodus, locatie in Europa).
 2. Log in met `npx firebase-tools login` en draai `npm run firebase`. Dat zet de app en `firestore.rules` online op https://bor-iot.web.app.
 
-- `public/cloud.js` vervangt de server: het biedt `app.js` dezelfde aanroepen. Meldingen worden in de browser uitgerekend uit de metingen (`shared/toets.js`).
-- De sensor stuurt rechtstreeks naar Firestore. Zijn code is het bewijs; de regels laten per code hooguit één meting per 20 seconden toe.
+- `public/cloud.js` vervangt de server: het biedt `app.js` dezelfde aanroepen. De browser berekent de stand en de meldingen uit de legingen.
+- Opruimen van oude meldingen gebeurt als een beheerder de app opent, hooguit één keer per dag.
 - Niet op Firebase: webhooks, LoRaWAN, openbare sensoren en bomen met een waterklep. Die werken alleen op de eigen server.
 - Grenzen van het abonnement controleert alleen de app. Een ander abonnement stel je in de console in, bij `orgs/{id}`, veld `plan`.
 - Testen: `npm run test:firebase` (Java 25 nodig). `public/vendor/firebase.js` is firebase 13.5.1, gebundeld met esbuild.
 
 ## Problemen, rondes, stickers en rapport
 
-- `shared/extra.js` bevat de afhandeling voor alle drie de versies. `public/werk.js` heeft de schermen voor buiten (problemen, planning, uitgezette rondes, scannen), `public/beheer.js` die voor de beheerder (sensorbeheer, stickers, huisstijl, push, maandrapport).
-- **Voorspelling:** `weekritme` in `shared/toets.js` leert per bak hoe snel hij per weekdag en dagdeel vult. Met minder dan twee weken metingen geldt de trend van de laatste vier dagen.
-- **QR-sticker:** opent `/?b=code`. Een bewoner meldt zonder account wat er is; dat kan één keer per minuut per bak en we bewaren niet wie het was. Een ingelogde medewerker komt meteen bij de bak uit.
+- `shared/extra.js` bevat de afhandeling voor alle drie de versies. `public/werk.js` heeft de schermen voor buiten (problemen, planning, uitgezette rondes, scannen), `public/beheer.js` die voor de beheerder (stickers, huisstijl, push, maandrapport).
+- **QR-sticker:** opent `/?b=code`. Een bewoner meldt zonder account wat er is; dat kan één keer per minuut per bak en we bewaren niet wie het was. Een ingelogde medewerker krijgt meteen de vraag hoe vol de bak was.
 - **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.
 - **Zonder internet** bewaart de telefoon Geleegd, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
-- **Op afstand instellen:** het meetritme werkt met elke sensor. Aantal metingen, wachttijd bij een mislukte verzending en signaalsterkte vragen het nieuwste programma op de sensor.
 
 ### Pushberichten
 
-Hiervoor is het Blaze-abonnement van Firebase nodig, want dan draait er code op de server (`functions/`). Daarna: `npm run firebase:push`. De server maakt zelf binnen een kwartier zijn sleutels aan; daarna kan iedereen bij Instellingen meldingen aanzetten. `npm run firebase` blijft werken zonder Blaze.
+Hiervoor is het Blaze-abonnement van Firebase nodig, want dan draait er code op de server (`functions/`). Daarna: `npm run firebase:push`. De server maakt zelf binnen een kwartier zijn sleutels aan; daarna kan iedereen bij Instellingen meldingen aanzetten. Elke ochtend om 7 uur volgt een bericht met de bakken die waarschijnlijk vol zijn. `npm run firebase` blijft werken zonder Blaze.
 
-## Vulgraadsensor koppelen
+## Later een eigen sensor
 
-De app hoort bij één sensor: de vulgraadsensor uit het 3D-ontwerp. Onderdelen: LilyGO T-SIM7080G-S3 (H606), M5Stack ToF Unit U010 (VL53L0X), Molicel M35A en een simkaart van 1NCE.
-
-1. Kies bij *Sensor koppelen*, tabblad *Instellen*, hoe de sensor moet werken en zet het programma op de sensor (`shared/bord.js`).
-2. De sensor maakt zelf een sensorcode van 16 tekens en toont die in de seriële monitor.
-3. Vul de code in de app in, geef de bak een naam en prik de plek. De sensor probeert het na het aanzetten tien minuten lang elke 20 seconden.
-4. Kies bij een lege bak *De bak is nu leeg*.
-
-- Nodig in Arduino: kern `esp32` 4.0 of nieuwer, XPowersLib en VL53L0X van Pololu.
-- De maker vermeldt niet op welke pinnen het klikstekkertje zit. Het programma zoekt de sensor daarom zelf op.
-- Het programma compileert en linkt met kern 4.0.0, maar is nog niet op een echt bord getest.
-- Ritme, vaker meten bij een volle bak, nachtpauze en afstanden kun je later per sensor in de app wijzigen. De server stuurt na elke meting `sleep_min` terug: zo lang slaapt de sensor.
-- APN, pincode, netwerk, metingen per keer en slaaptest staan vast in het programma. De pincode wordt niet bewaard.
+De schermen voor de eigen vulgraadsensor zijn weggehaald. De basis is blijven staan: het programma voor de sensor (`shared/bord.js`), de Firestore-regels voor `sensoren` en de ontvangst op de eigen server. Hangt er nog een sensor aan een bak die in de laatste 26 uur heeft gemeten, dan gaat die meting voor de schatting. De oude schermen staan in commit `cf359ab`.
 
 ## Andere apparaten via de API
 
@@ -84,9 +88,7 @@ curl -X POST https://jouw-domein/api/v1/measurements \
 
 Navigeren gebeurt in de app zelf (`shared/weg.js`, `public/navi.js`): de route komt uit het Nationaal Wegenbestand van Rijkswaterstaat via PDOK en wordt op het toestel berekend, zodat er geen locatie naar een routedienst gaat. Afslagverboden en afsluitingen staan niet in die bron. Rondes (`public/ronde.js`) gebruiken dezelfde wegen: eerst een volgorde op afstand, daarna op reistijd, beginnend bij je eigen plek en zonder terugrit. Straten zoeken (`public/zoek.js`) gaat via de PDOK Locatieserver: die krijgt de zoektekst en het midden van de kaart, afgerond op ongeveer 100 meter.
 
-Voor demonstraties op Firebase kunnen de accounts in `DEMO` (`public/cloud.js`, een SHA-256 van het e-mailadres) een demosensor maken. Die heeft een eigen sensorcode en stuurt hetzelfde bericht als een echte sensor; je kiest zelf de vulgraad. Hij kan ook een jonge boom nadoen: dan is `mm` het bodemvocht in tienden van procenten. Een echte bodemvochtsensor koppelen kan op Firebase nog niet.
-
-Een organisatie verdeelt haar sensoren over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
+Een organisatie verdeelt haar bakken over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
 
 ## Openbare sensoren
 

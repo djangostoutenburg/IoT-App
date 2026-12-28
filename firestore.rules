@@ -44,6 +44,7 @@ service cloud.firestore {
         allow read: if lid(org);
         allow create: if werkt(org) && request.resource.data.by == ik().name && request.resource.data.ts == request.time
           // op: wanneer iemand zonder internet op Geleegd tikte
+          && (!('vol' in request.resource.data) || request.resource.data.vol in [0, 25, 50, 75, 100]) // hoe vol de bak was
           && (!('op' in request.resource.data) || (request.resource.data.op is int && request.resource.data.op <= request.time.toMillis() + 60000));
         allow delete: if beheert(org);
       }

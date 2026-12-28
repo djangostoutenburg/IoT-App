@@ -5,7 +5,7 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { berichtBewoner, berichtRit, berichtStil, bijMeting, goedAdres, regels, stil, voor } from './push.js';
+import { LEER, berichtBewoner, berichtOchtend, berichtRit, bijMeting, goedAdres, regels, voor, volleBakken } from './push.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
 const db = getFirestore(), geheim = db.doc('geheim/push');
@@ -45,13 +45,15 @@ export const meting = onDocumentUpdated('sensoren/{code}', async e => {
 });
 export const ronde = onDocumentCreated('orgs/{org}/ritten/{id}', async e => { const r = e.data.data(), van = (await db.collection('users').where('org', '==', e.params.org).where('name', '==', r.by).get()).docs.map(d => d.id); if (!van.includes(r.voor)) await stuur(e.params.org, berichtRit(r), s => s.uid === r.voor); });
 export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name)); });
-/** Elk kwartier: sleutels klaarzetten. Elk uur: sensoren zoeken die stil zijn gevallen. */
-export const klok = onSchedule('every 15 minutes', async () => {
-  await sleutels(); if (new Date().getMinutes() >= 15) return;
-  const nu = Date.now(), l = await db.collection('sensoren').where('actief', '==', true).where('gezien', '<', Timestamp.fromMillis(nu - 3600e3)).get();
-  for (const s of l.docs) {
-    const d = s.data(), ref = db.doc('pushstand/' + s.id), oud = (await ref.get()).data(); if (oud?.stand?.offline) continue;
-    const p = await plek(s.id, d); if (!p || !stil(p.device, d.gezien.toMillis(), nu)) continue;
-    await ref.set({ laatste: d.laatste ?? '', stand: { ...oud?.stand, offline: 'warn' } }); await stuur(d.org, berichtStil(p.device));
+/** Elk kwartier: sleutels klaarzetten, zodat iedereen meldingen kan aanzetten. */
+export const klok = onSchedule('every 15 minutes', async () => { await sleutels(); });
+/** Elke ochtend om 7 uur: welke bakken zijn vandaag waarschijnlijk vol? */
+export const ochtend = onSchedule({ schedule: '0 7 * * *', timeZone: 'Europe/Amsterdam' }, async () => {
+  const nu = Date.now(), ms = d => ({ ...d.data(), id: Number(d.id) || d.id, ts: d.data().ts?.toMillis() });
+  for (const o of (await db.collection('orgs').get()).docs) {
+    if ((await o.ref.collection('push').limit(1).get()).empty) continue; // niemand krijgt meldingen
+    const vol = q => q.where('status', '==', 'open').where('soort', '==', 'vol').get(), [d, l, p, b] = await Promise.all([o.ref.collection('devices').get(), o.ref.collection('acties').where('ts', '>', Timestamp.fromMillis(nu - LEER)).get(), vol(o.ref.collection('problemen')), vol(db.collection('bewoners').where('org', '==', o.id))]);
+    const bakken = volleBakken(d.docs.map(y => ({ ...y.data(), id: Number(y.id) })), l.docs.map(ms), [...p.docs, ...b.docs].map(ms), regels(o.data().rules), nu);
+    if (bakken.length) await stuur(o.id, berichtOchtend(bakken));
   }
 });

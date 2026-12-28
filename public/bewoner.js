@@ -10,7 +10,8 @@ export async function bewoner(code, api, inloggen) {
   kleed(b);
   put(app, html`<div class="bew">${b.logo ? html`<img src="${b.logo}" alt="${b.org}">` : b.org && html`<p class="borg">${b.org}</p>`}<h1>${b.naam}</h1><p>Wat is er aan de hand met deze bak?</p>
     <form><fieldset class="keus groot"><legend class="weg">Soort melding</legend>${Object.entries(PROBLEEM).map(([k, l]) => html`<label><input type="radio" name="soort" value="${k}" required><span>${l}</span></label>`)}</fieldset>
-      <label>Toelichting (mag je leeg laten)<textarea name="tekst" rows="3" maxlength="300"></textarea><small>Vul geen namen of telefoonnummers in. We bewaren niet wie je bent.</small></label><button class="btn">Verstuur melding</button></form>${foot}</div>`);
+      <label>Toelichting (mag je leeg laten)<textarea name="tekst" rows="3" maxlength="300"></textarea><small>Vul geen namen of telefoonnummers in. We bewaren niet wie je bent.</small></label><button class="btn">Verstuur melding</button></form>
+    <details class="bprivacy"><summary>Wat gebeurt er met je melding?</summary><p>Je melding gaat naar ${b.org || 'de beheerder van deze bak'}. Die gebruikt hem alleen om de bak te legen of het probleem op te lossen.</p><p>We bewaren welke bak het is, wat je kiest, je toelichting en het tijdstip. We vragen geen naam en geen locatie. Om de melding te versturen, verwerkt de server net als bij elke website je IP-adres; dat komt niet bij de melding te staan.</p><p>Een opgeloste melding wordt na 12 maanden verwijderd. Heb je een vraag of wil je dat je melding weg gaat? Neem dan contact op met ${b.org || 'de beheerder'}.</p></details>${foot}</div>`);
   $('[data-bin]').onclick = inloggen;
   $('form', app).onsubmit = async e => {
     e.preventDefault(); const k = $('.btn', e.target); k.disabled = true;

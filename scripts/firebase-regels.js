@@ -50,6 +50,7 @@ const actie = by => set(`orgs/${A}/acties/${id()}`, { visit: 1, by }, now('ts'))
 assert.equal(await commit(m.t, actie('Mo')), OK); assert.equal(await commit(m.t, actie('Sam')), NEE, 'namens een ander'); assert.equal(await commit(k.t, actie('Sam')), NEE);
 assert.equal(await commit(m.t, set(`orgs/${A}/projects/1`, { name: 'x' })), NEE); assert.equal(await commit(a.t, set(`orgs/${A}/projects/1`, { name: 'x' })), OK);
 for (const col of ['projects/1', 'devices/1']) { assert.equal(await get(k.t, `orgs/${A}/${col}`), OK); assert.equal(await get(b.t, `orgs/${A}/${col}`), NEE); }
+const leging = vol => set(`orgs/${A}/acties/${id()}`, { visit: 1, by: 'Mo', vol }, now('ts')); assert.equal(await commit(m.t, leging(75)), OK, 'hoe vol'); assert.equal(await commit(m.t, leging(60)), NEE); assert.equal(await commit(m.t, leging('vol')), NEE);
 // problemen, foto's en rondes
 const upd = (path, o, m, t) => set(path, o, { ...mask(...m), ...(t && now(t)) }), prob = { soort: 'kapot', tekst: '', project: 1, device: 1, lat: 52, lng: 5, foto: false, by: 'Mo', status: 'open' }, klaar = (path, by) => upd(path, { status: 'klaar', klaar_by: by }, ['status', 'klaar_by'], 'klaar_ts');
 assert.equal(await commit(m.t, set(`orgs/${A}/problemen/1`, prob, now('ts'))), OK); assert.equal(await commit(k.t, set(`orgs/${A}/problemen/2`, { ...prob, by: 'Sam' }, now('ts'))), NEE); assert.equal(await commit(b.t, set(`orgs/${A}/problemen/3`, prob, now('ts'))), NEE);
