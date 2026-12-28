@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAAT, drieMf, plaatje } from '../public/plaat3d.js';
+import { MAAT, drieMf, plaatje, stl } from '../public/plaat3d.js';
 
 const rijen = (h, b, f) => Array.from({ length: h }, (_, r) => Array.from({ length: b }, (_, k) => +f(r, k)));
 const qr = rijen(33, 33, (r, k) => (Math.imul(r * 33 + k + 7, 2654435761) >>> 13) & 1), tekst = ([, b, h]) => rijen(Math.round(h / .2), Math.round(b / .2), (r, k) => (k >> 2) % 3 > 0 && r > 5), boven = tekst(MAAT.boven), onder = tekst(MAAT.onder);
@@ -19,4 +19,11 @@ test('het 3D-plaatje is dicht, heeft de goede maten en een holte voor de tag', (
     assert.deepEqual([Math.min(...z), Math.max(...z), Math.min(...x), Math.max(...x)], [0, MAAT.dik, 0, MAAT.b]); assert.equal(klein.stop, 2.4); assert.equal(klein.wissel, vlak ? null : MAAT.dik);
   }
 });
-test('het printbestand is een geldige zip', async () => { const b = new Uint8Array(await (await drieMf(plaatje({ qr, boven, onder }))).arrayBuffer()); assert.deepEqual([...b.slice(0, 4)], [80, 75, 3, 4]); assert.equal(new DataView(b.buffer).getUint16(b.length - 12, true), 3); const c = await drieMf(plaatje({ qr, boven, onder }), true); assert.equal(new DataView(await c.arrayBuffer()).getUint16(c.size - 12, true), 4, 'met de delen voor PrusaSlicer'); });
+test('de printbestanden kloppen', async () => {
+  const x = plaatje({ qr, boven, onder }), b = new DataView(await (await drieMf(x)).arrayBuffer()); assert.equal(b.getUint32(0), 0x504b0304); assert.equal(b.getUint16(b.byteLength - 12, true), 4);
+  for (const m of [x.wit, x.zwart]) { // een STL heeft geen nummers voor de punten: ook dan moet elk deel dicht zijn
+    const s = new DataView(await stl(m).arrayBuffer()), n = s.getUint32(80, true), rand = new Map(), plek = (t, k) => [0, 4, 8].map(o => s.getFloat32(84 + t * 50 + 12 + k * 12 + o, true)).join(); assert.equal(s.byteLength, 84 + 50 * n); assert.equal(n, m.d.length);
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) { const a = plek(t, k), c = plek(t, (k + 1) % 3); assert.notEqual(a, c); rand.set(`${a}>${c}`, (rand.get(`${a}>${c}`) ?? 0) + 1); }
+    for (const [r, k] of rand) assert.equal(rand.get(r.split('>').reverse().join('>')), k);
+  }
+});

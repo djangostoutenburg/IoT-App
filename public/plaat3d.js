@@ -43,7 +43,8 @@ function blokjes(m, xs, ys, t0, t1, vol) {
   const nk = xs.length - 1, nr = ys.length - 1, op = (k, r) => k >= 0 && r >= 0 && k < nk && r < nr && vol(k, r), hoeken = new Map();
   const hoek = (k, r, vk, vr, achter) => { // (k, r) is een kruispunt, (vk, vr) het vakje dat het gebruikt
     const schuin = op(k - 1, r - 1) === op(k, r) && op(k - 1, r) === op(k, r - 1) && op(k, r) !== op(k - 1, r), s = `${k},${r},${achter},${schuin ? vk : ''}`;
-    let i = hoeken.get(s); if (i === undefined) hoeken.set(s, i = m.punt(xs[k], ys[r], achter ? t1 : t0)); return i;
+    let i = hoeken.get(s); const d = schuin ? .01 : 0; // een STL kent geen losse hoeken, dus zet ze een haartje uit elkaar
+    if (i === undefined) hoeken.set(s, i = m.punt(xs[k] + (vk < k ? -d : d), ys[r] + (vr < r ? -d : d), achter ? t1 : t0)); return i;
   };
   for (let r = 0; r < nr; r++) for (let k = 0; k < nk; k++) {
     if (!op(k, r)) continue; const h = [[k, r], [k + 1, r], [k + 1, r + 1], [k, r + 1]], v = h.map(([a, b]) => hoek(a, b, k, r, false)), a = h.map(([c, b]) => hoek(c, b, k, r, true));
@@ -92,16 +93,21 @@ async function zip(bestanden) {
   const lang = lijst.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, bestanden.length, true); e.setUint16(10, bestanden.length, true); e.setUint32(12, lang, true); e.setUint32(16, plek, true);
   return new Blob([...uit, ...lijst, new Uint8Array(e.buffer)], { type: 'model/3mf' });
 }
-/**
- * Eén bestand met twee delen, wit en zwart, die samen één voorwerp zijn. PrusaSlicer legt gewone onderdelen als losse voorwerpen naast elkaar.
- * Daarvoor (prusa) staan beide in één net, met in een eigen bestandje welke driehoeken bij welk deel en welke printkop horen.
- */
-export function drieMf({ wit, zwart, wissel }, prusa = false) {
-  const een = { p: [...wit.p, ...zwart.p], d: [...wit.d, ...zwart.d.map(t => t.map(i => i + wit.p.length))] }, n = wit.d.length;
+/** Een STL van één deel. Elk printprogramma kan dit lezen. Wit en zwart hebben dezelfde plek, dus samen geladen passen ze op elkaar. */
+export function stl({ p, d }) {
+  const b = new DataView(new ArrayBuffer(84 + 50 * d.length)); b.setUint32(80, d.length, true);
+  for (const [n, t] of d.entries()) {
+    const [q, r, s] = t.map(i => p[i]), u = r.map((v, i) => v - q[i]), w = s.map((v, i) => v - q[i]), k = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...k) || 1;
+    [...k.map(v => v / l), ...q, ...r, ...s].forEach((v, i) => b.setFloat32(84 + n * 50 + i * 4, v, true));
+  }
+  return new Blob([b.buffer], { type: 'model/stl' });
+}
+/** Een 3MF voor PrusaSlicer: beide delen in één net, met in een eigen bestandje welke driehoeken bij welk deel en welke printkop horen. Gewone 3MF-onderdelen legt PrusaSlicer los naast elkaar. */
+export function drieMf({ wit, zwart, wissel }) {
+  const p = [...wit.p, ...zwart.p], d = [...wit.d, ...zwart.d.map(t => t.map(i => i + wit.p.length))], n = wit.d.length;
   const volume = (naam, kop, a, b) => `<volume firstid="${a}" lastid="${b}"><metadata type="volume" key="name" value="${naam}"/><metadata type="volume" key="volume_type" value="ModelPart"/>${wissel ? '' : `<metadata type="volume" key="extruder" value="${kop}"/>`}</volume>`;
-  const deel = (id, naam, kleur, m) => `<object id="${id}" name="${naam}" type="model" pid="1" pindex="${kleur}"><mesh><vertices>${m.p.map(([x, y, z]) => `<vertex x="${x}" y="${y}" z="${z}"/>`).join('')}</vertices><triangles>${m.d.map(([a, b, c]) => `<triangle v1="${a}" v2="${b}" v3="${c}"/>`).join('')}</triangles></mesh></object>`;
   return zip([['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'],
     ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'],
-    ['3D/3dmodel.model', `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="nl" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><basematerials id="1"><base name="Wit" displaycolor="#FFFFFF"/><base name="Zwart" displaycolor="#000000"/></basematerials>${prusa ? deel(4, 'Plaatje', 0, een) : `${deel(2, 'Wit', 0, wit)}${deel(3, 'Zwart', 1, zwart)}<object id="4" name="Plaatje" type="model"><components><component objectid="2"/><component objectid="3"/></components></object>`}</resources><build><item objectid="4"/></build></model>`],
-    ...(prusa ? [['Metadata/Slic3r_PE_model.config', `<?xml version="1.0" encoding="UTF-8"?><config><object id="4" instances_count="1"><metadata type="object" key="name" value="Plaatje"/>${volume('Wit', 1, 0, n - 1)}${volume('Zwart', 2, n, een.d.length - 1)}</object></config>`]] : [])]);
+    ['3D/3dmodel.model', `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="nl" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" name="Plaatje" type="model"><mesh><vertices>${p.map(([x, y, z]) => `<vertex x="${x}" y="${y}" z="${z}"/>`).join('')}</vertices><triangles>${d.map(([a, b, c]) => `<triangle v1="${a}" v2="${b}" v3="${c}"/>`).join('')}</triangles></mesh></object></resources><build><item objectid="1"/></build></model>`],
+    ['Metadata/Slic3r_PE_model.config', `<?xml version="1.0" encoding="UTF-8"?><config><object id="1" instances_count="1"><metadata type="object" key="name" value="Plaatje"/>${volume('Wit', 1, 0, n - 1)}${volume('Zwart', 2, n, d.length - 1)}</object></config>`]]);
 }

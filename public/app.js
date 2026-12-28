@@ -530,8 +530,8 @@ const form = {
 document.addEventListener('submit', async ev => {
   const el = ev.target.closest('[data-form]'); if (!el) return;
   ev.preventDefault();
-  const b = $('button:not([type=button])', el); b.disabled = true;
-  try { await form[el.dataset.form](Object.fromEntries(new FormData(el)), el); } catch (e) { toast(e.message); } finally { b.disabled = false; }
+  const b = ev.submitter ?? $('button:not([type=button])', el); b.disabled = true;
+  try { await form[el.dataset.form]({ ...Object.fromEntries(new FormData(el)), ...(b?.name && { [b.name]: b.value }) }, el); } catch (e) { toast(e.message); } finally { b.disabled = false; }
 });
 Object.assign(form, straat.form, baas.form);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { view?.resize?.(); }, 200); });
