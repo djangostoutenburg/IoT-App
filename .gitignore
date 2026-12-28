@@ -9,3 +9,5 @@ node_modules/
 /functions/shared/
 .firebase/
 *-debug.log
+/web-meld/
+/firebase.deploy.json

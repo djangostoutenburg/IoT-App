@@ -10,7 +10,8 @@ import { navigatie } from './navi.js';
 import { rondrit } from './ronde.js';
 import { TEL, telefoon } from './mobiel.js';
 import { werk } from './werk.js';
-import { beheer, kleed } from './beheer.js';
+import { beheer } from './beheer.js';
+import { kleed } from './kleur.js';
 import { leesBord } from './shared/extra.js';
 import { makeMap, markers, fit, pickPoint, projectPins } from './map.js';
 
@@ -556,6 +557,7 @@ const gescand = zet => { try { if (zet === undefined) return !!sessionStorage.ge
 const bord = leesBord(new URLSearchParams(location.search).get('b'));
 async function start() {
   // De sticker met de gewone camera gescand: alleen anoniem melden over deze ene asset, ook voor wie is ingelogd. Meer kan door in de app te scannen.
+  if (bord && CLOUD?.meld) { gescand(true); return location.replace(`${CLOUD.meld}/?b=${bord}`); } // een oude sticker, van voor de losse meldsite
   const buiten = await import('./bewoner.js');
   if (bord) { gescand(true); return buiten.bewoner(bord, api); }
   if (DICHT && gescand()) return buiten.welkom();

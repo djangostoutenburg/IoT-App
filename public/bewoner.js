@@ -3,7 +3,7 @@
 import { PROBLEEM, problemenVan } from './shared/extra.js';
 import { TYPES } from './shared/types.js';
 import { html, put, $, icon, toast } from './ui.js';
-import { kleed } from './beheer.js';
+import { kleed } from './kleur.js';
 
 /** De voorkant van de site voor wie geen sticker heeft gescand: hier valt niets in te loggen of te zien. */
 export function welkom() {
@@ -12,7 +12,7 @@ export function welkom() {
 }
 
 export async function bewoner(code, api) {
-  const app = $('#app'), foot = html`<p class="bvoet">Werk je hier? Open de BOR-IoT app en scan de sticker daar. Dan kun je meer.</p>`;
+  const app = $('#app'), foot = html`<p class="bvoet">Werk je hier? Scan de sticker in de app, dan kun je meer.</p>`;
   document.body.dataset.scherm = 'bewoner';
   let b; try { b = await api('GET', '/bord/' + code); } catch (e) { put(app, html`<div class="bew"><h1>Dat lukt niet</h1><p>${e.message}</p></div>`); return; }
   kleed(b); const t = TYPES[b.type] ?? TYPES.overig;

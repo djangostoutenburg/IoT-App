@@ -47,7 +47,7 @@ npm run preview   # de app zonder server: begint leeg, bewaart in de browser
 De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen via Authentication, gegevens in Firestore, de app zelf op Hosting.
 
 1. Zet in de Firebase-console *Authentication > E-mail/wachtwoord* aan en maak bij *Firestore Database* een database (productiemodus, locatie in Europa).
-2. Log in met `npx firebase-tools login` en draai `npm run firebase`. Dat zet de app en `firestore.rules` online op https://bor-iot.web.app. Inloggen gaat op https://bor-iot.web.app/inloggen.
+2. Log in met `npx firebase-tools login` en draai `npm run firebase`. Dat zet de app en `firestore.rules` online op https://bor-iot.web.app, en de meldsite op een eigen adres (zie hieronder). Inloggen gaat op https://bor-iot.web.app/inloggen.
 
 - `public/cloud.js` vervangt de server: het biedt `app.js` dezelfde aanroepen. De browser berekent de stand en de meldingen uit de legingen.
 - Opruimen van oude meldingen gebeurt als een beheerder de app opent, hooguit één keer per dag.
@@ -59,6 +59,7 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 
 - `shared/extra.js` bevat de afhandeling voor alle drie de versies. `public/werk.js` heeft de schermen voor buiten (problemen, planning, uitgezette rondes, scannen), `public/beheer.js` die voor de beheerder (stickers, huisstijl, push, maandrapport).
 - **QR-sticker:** opent `/?b=code`. Wie hem met de gewone camera scant, gaat eerst akkoord en meldt dan anoniem wat er is met alleen die asset, ook als hij is ingelogd; dat kan één keer per minuut per asset en we bewaren niet wie het was. Een medewerker scant in de app zelf: die ziet de stand en open problemen, meldt het werk klaar en kan door naar route, gegevens, aanpassen en sticker.
+- **Eigen adres voor de stickers:** `scripts/online.js` maakt in het Firebase-project een tweede gratis site aan (`scan-en-meld`, of met een toevoeging als die naam bezet is) en zet daar alleen `web-meld/` op: `public/meld.js` met de meldpagina, zonder inlogscherm, kaart of Firebase-login. De QR-codes wijzen daarheen. Oude stickers met het adres van de app gaan er vanzelf naartoe. De naam van een site die er al is blijft altijd dezelfde, want hij staat op de stickers; verwijder hem dus niet.
 - **Inloggen los van melden:** het gewone adres van de site toont alleen dat je een sticker moet scannen. Het inlogscherm staat op `/inloggen` en in de app op het beginscherm. Dat houdt bewoners uit de buurt; de echte beveiliging blijft het account en de Firestore-regels.
 - **Blokkeren:** een beheerder zet bij de sticker van een asset de QR-code uit (`blok` in `borden`). Elke link heeft een eigen code van 75 bits willekeur (`nieuwBord`) die niets over de asset zegt; niemand kan de codes als lijst opvragen. Een sticker blijft te fotograferen: *Maak nieuwe QR-code* laat de oude link dan voorgoed stoppen. Bij blokkeren geldt: scannen werkt dan nergens meer en de Firestore-regels weigeren meldingen, tot hij weer aan staat.
 - **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.

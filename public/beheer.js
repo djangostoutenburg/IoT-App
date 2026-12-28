@@ -3,16 +3,9 @@ import { KLEUR, LOGO_MAX } from './shared/extra.js';
 import { TAKEN, TYPES, isAsset } from './shared/types.js';
 import { html, put, raw, $, icon, toast, nl } from './ui.js';
 import { kort, pdf } from './pdf.js';
+import { kleed, leesbaar } from './kleur.js';
 
-const DAG = 864e5, rgb = k => [1, 3, 5].map(i => parseInt(k.slice(i, i + 2), 16));
-const licht = k => { const [r, g, b] = rgb(k).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
-/** Donker genoeg voor witte letters, anders zijn knoppen niet te lezen. */
-export function leesbaar(k) { while (1.05 / (licht(k) + .05) < 4.6) k = '#' + rgb(k).map(v => Math.floor(v * .94).toString(16).padStart(2, '0')).join(''); return k; }
-/** Zet kleur en logo van de organisatie in de app. De kleuren van meldingen veranderen niet mee. */
-export function kleed({ kleur, logo }) {
-  const r = document.documentElement, eigen = kleur && kleur !== KLEUR, k = eigen ? leesbaar(kleur) : null;
-  r.classList.toggle('eigen', !!eigen); for (const v of ['--btn', '--merk']) k ? r.style.setProperty(v, k) : r.style.removeProperty(v); return logo;
-}
+const DAG = 864e5;
 const download = (naam, soort, data) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: soort })); a.download = naam; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2e4); };
 const kop = t => html`<header><h2>${t}</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
 export function beheer(x) {
@@ -20,16 +13,17 @@ export function beheer(x) {
   const eigen = () => x.S.devices.filter(d => !d.config.public);
 
   /* ---------- QR-stickers ---------- */
+  const adres = x.CLOUD?.meld || (x.PRE ? 'https://bor-iot.web.app' : location.origin);
   async function stickers(id, nieuw, soort = '') {
     const mijn = eigen().filter(d => isAsset(d.type)), soorten = Object.keys(TYPES).filter(t => mijn.some(d => d.type === t)), l = id ? [x.byId(id)] : mijn.filter(d => !soort || d.type === soort); if (!l.length) throw new Error('Er zijn nog geen assets');
     if (l.some(d => !x.S.borden[d.id])) { await x.api('POST', '/borden', { devices: l.map(d => d.id) }); await x.load(); }
     if (id && l[0].blok) return open(html`${kop('QR-code geblokkeerd')}<div class="qrblok"><span>${icon('lock', 34)}</span><p>De QR-code van <b>${l[0].name}</b> werkt niet meer. Wie hem scant, ziet dat hij geblokkeerd is en kan niets melden. Ook in de app doet hij niets.</p></div>
       ${x.can('beheerder') ? html`<div class="acts"><button class="btn" data-act="qrblok" data-id="${id}" data-v="">Zet weer aan</button><button class="btn quiet" data-act="qrnieuw" data-sure data-id="${id}">Maak nieuwe QR-code</button></div><p class="note">Met een nieuwe QR-code stopt de oude sticker voorgoed. Druk daarna de nieuwe af.</p>` : html`<p class="note">Alleen een beheerder kan hem weer aanzetten.</p>`}`);
     const uit = l.filter(d => d.blok).length, { qrcode } = await import('./vendor/qr.js'), { S } = x;
-    const code = d => { const q = qrcode(0, 'M'); q.addData(`${x.PRE ? 'https://bor-iot.web.app' : location.origin}/?b=${S.borden[d.id]}`); q.make(); const n = q.getModuleCount(); let p = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c} ${r}h1v1h-1z`; return raw(`<svg viewBox="-3 -3 ${n + 6} ${n + 6}" shape-rendering="crispEdges" role="img" aria-label="QR-code"><rect x="-3" y="-3" width="${n + 6}" height="${n + 6}" fill="#fff"/><path d="${p}" fill="#000"/></svg>`); };
+    const code = d => { const q = qrcode(0, 'M'); q.addData(`${adres}/?b=${S.borden[d.id]}`); q.make(); const n = q.getModuleCount(); let p = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c} ${r}h1v1h-1z`; return raw(`<svg viewBox="-3 -3 ${n + 6} ${n + 6}" shape-rendering="crispEdges" role="img" aria-label="QR-code"><rect x="-3" y="-3" width="${n + 6}" height="${n + 6}" fill="#fff"/><path d="${p}" fill="#000"/></svg>`); };
     open(html`${kop(nieuw ? l[0].name + ' is geplaatst' : id ? 'QR-sticker' : 'QR-stickers')}<p>${id && l[0].type === 'bin' ? 'Plak de sticker op de bak. Een medewerker scant hem in de app bij het legen en tikt aan hoe vol de bak was. Een bewoner scant hem met de camera en meldt anoniem dat de bak vol of kapot is.' : 'Plak de sticker op of bij de asset. Een medewerker scant hem in de app en tikt aan dat het werk gedaan is. Een bewoner scant hem met de camera en meldt anoniem wat er mis is.'}</p>
       ${!id && soorten.length > 1 && html`<label>Voor welke assets?<select id="stsoort"><option value="">Alles (${mijn.length})</option>${soorten.map(t => html`<option value="${t}" ${t === soort && 'selected'}>${TYPES[t].plural} (${mijn.filter(d => d.type === t).length})</option>`)}</select></label>`}
-      <div class="acts"><button class="btn ${nieuw && 'quiet'}" data-act="sprint">${icon('print', 18)}Afdrukken</button>${nieuw && html`<button class="btn" data-act="add" data-v="${l[0].type}">${icon('plus', 18)}Nog een ${l[0].type === 'overig' ? 'asset' : l[0].type === 'aed' ? 'AED' : TYPES[l[0].type].label.toLowerCase()}</button><button class="btn quiet" data-act="add">Iets anders plaatsen</button>`}</div>${x.PRE && html`<p class="note">Voorbeeld: in deze proefversie opent de sticker nog niets.</p>`}<p class="note">Gebruik weerbestendig stickervel. Afdrukken gaat het makkelijkst op een computer.</p>
+      <div class="acts"><button class="btn ${nieuw && 'quiet'}" data-act="sprint">${icon('print', 18)}Afdrukken</button>${nieuw && html`<button class="btn" data-act="add" data-v="${l[0].type}">${icon('plus', 18)}Nog een ${l[0].type === 'overig' ? 'asset' : l[0].type === 'aed' ? 'AED' : TYPES[l[0].type].label.toLowerCase()}</button><button class="btn quiet" data-act="add">Iets anders plaatsen</button>`}</div>${x.PRE && html`<p class="note">Voorbeeld: in deze proefversie opent de sticker nog niets.</p>`}<p class="note">Gebruik weerbestendig stickervel. Afdrukken gaat het makkelijkst op een computer.${x.CLOUD?.meld && html` De QR-code opent ${adres.replace('https://', '')}.`}</p>
       ${uit > 0 && html`<p class="note">${uit === 1 ? '1 geblokkeerde QR-code staat er niet bij.' : `${uit} geblokkeerde QR-codes staan er niet bij.`}</p>`}<div class="vel">${l.filter(d => !d.blok).map(d => html`<section class="plak" style="--k:${leesbaar(S.org.kleur ?? KLEUR)}">${S.org.logo ? html`<img src="${S.org.logo}" alt="">` : html`<strong>${S.org.name}</strong>`}${code(d)}<b>${TYPES[d.type].groep === 'afval' ? 'Vol of kapot?' : 'Is er iets mis?'}</b><span>Scan en meld het</span><small>${d.name}</small></section>`)}</div>${id && !nieuw && x.can('beheerder') && html`<div class="blokrij"><h3>Beveiliging</h3><p class="note">Deze link is uniek en niet te raden. Is de sticker gekopieerd of wordt hij misbruikt? Maak dan een nieuwe: de oude stopt meteen en voorgoed. Of blokkeer hem tijdelijk.</p><div class="acts"><button class="btn quiet" data-act="qrnieuw" data-sure data-id="${id}">Maak nieuwe QR-code</button><button class="btn danger" data-act="qrblok" data-sure data-id="${id}" data-v="1">Blokkeer QR-code</button></div></div>`}`);
     if ($('#stsoort')) $('#stsoort').onchange = e => stickers(null, false, e.target.value).catch(err => toast(err.message));
   }

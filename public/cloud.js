@@ -1,6 +1,6 @@
 // De app op Firebase: inloggen via Authentication, gegevens in Firestore. Biedt app.js dezelfde aanroepen als de eigen server.
 import * as F from './vendor/firebase.js';
-import { FIREBASE } from './shared/firebase.js';
+import { FIREBASE, MELD } from './shared/firebase.js';
 import { METRICS, PLANS, ROLES, TYPES, isAsset } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
@@ -314,7 +314,7 @@ async function route(method, path, body) {
   throw new Error('Dit kan niet in deze versie');
 }
 window.borCloud = {
-  project: FIREBASE.projectId, live: f => { ping = f; },
+  project: FIREBASE.projectId, meld: MELD, live: f => { ping = f; },
   api: async (method, path, body) => {
     try {
       const [pad] = path.split('?'), bord = /^\/bord\/(\w+)$/.exec(pad), los = zonder[`${method} ${pad}`];
