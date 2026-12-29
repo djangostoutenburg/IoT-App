@@ -296,6 +296,7 @@ function instellingen(el) {
       ${!CLOUD && !PRE?.vrij && admin && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
       <div class="acts"><button class="btn">Opslaan</button>${!CLOUD && !PRE?.vrij && admin && html`<button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button>`}</div></form></section>`}
     ${stijl && baas.stijlVak()}${baas.pushVak()}
+    ${!PRE && html`<section class="panel"><h2>Uitleg</h2><p>Loop stap voor stap door de app, met voorbeeldgegevens. Er verandert niets aan jullie eigen gegevens.</p><div class="acts"><a class="btn quiet" href="${uitlegLink()}">${icon('eye', 19)}Bekijk de uitleg</a></div></section>`}
     ${!PRE?.vrij && html`<section class="panel"><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section>`}</div>`);
   baas.naInstellingen();
   return {};
@@ -539,7 +540,8 @@ document.addEventListener('click', async ev => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#dialog').open) { const b = $('.widget.max [data-act=max]'); if (b) act.max(b); } });
 
 const form = {
-  login: async f => { await api('POST', '/login', f); binnen(); },
+  login: async f => { const r = await api('POST', '/login', f); if (!r?.nieuw) return binnen(); tijdelijk = f.password; return start(); },
+  eerste: async f => { await api('POST', '/password', { current: f.current ?? tijdelijk, password: f.password }); tijdelijk = ''; await start(); },
   register: async f => { await api('POST', '/register', f); binnen(); },
   org: async f => { await api('PUT', '/org', f); toast('Opgeslagen'); },
   password: async (f, el) => { await api('POST', '/password', f); el.reset(); toast('Wachtwoord gewijzigd'); },
@@ -578,6 +580,20 @@ async function binnen() {
   // de gegevens komen alvast binnen, maar de app wordt pas opgebouwd als de film klaar is: samen gaat de film haperen
   const vooraf = load(); vooraf.catch(() => {}); $('.login')?.classList.add('vertrekt'); await film.speel(() => start(vooraf));
 }
+let tijdelijk = ''; // het wachtwoord waarmee iemand net voor het eerst inlogde, zodat die het niet nog eens hoeft te typen
+const uitlegLink = () => `demo?welkom=${can('beheerder') ? 'beheer' : 'werk'}`;
+/** Voor het eerst ingelogd: eerst een eigen wachtwoord kiezen, dan de uitleg. Geeft true als de app nog moet wachten. */
+function nieuweling() {
+  const n = S.me.nieuw ?? 0;
+  if (location.hash === '#klaar') { history.replaceState(null, '', location.pathname); if (n === 1) { S.me.nieuw = 0; api('POST', '/gezien').catch(() => {}); setTimeout(() => toast(`Welkom ${S.me.name}, dit is je eigen app`), 600); } if (n < 2) return false; }
+  if (n >= 2) {
+    put($('#app'), html`<div class="login"><div class="poster"><img src="poster.webp" alt=""></div><div class="entry"><a class="logo">${LOGO}</a><h1>Kies een eigen wachtwoord</h1><p class="note">Welkom ${S.me.name}. Je bent ingelogd met een tijdelijk wachtwoord. Kies er nu zelf een, dan weet alleen jij het.</p>
+      <form data-form="eerste"><input type="email" name="email" value="${S.me.email}" autocomplete="username" hidden>${!tijdelijk && html`<label>Tijdelijk wachtwoord<input name="current" type="password" required autocomplete="current-password"></label>`}
+        <label>Nieuw wachtwoord<span class="ww"><input name="password" type="password" required minlength="10" autocomplete="new-password"><button type="button" data-act="toonww" aria-label="Wachtwoord tonen">Toon</button></span><small>Minstens 10 tekens</small></label><button class="btn">Opslaan en verder</button></form><button class="link" data-act="logout">Uitloggen</button></div></div>`); return true;
+  }
+  if (n === 1 && navigator.onLine) { location.replace(uitlegLink()); return true; }
+  return false;
+}
 /** Een offerte of demo aanvragen, ook zonder account. */
 const aanvraag = soort => vraagAan(api, { soort });
 /** De prijscalculator, ook zonder account. */
@@ -614,6 +630,7 @@ async function start(vooraf) {
     pub = await api('GET', '/public').catch(() => ({}));
     return login(location.hash === '#hoofdaccount' ? 'register' : 'login'); // het hoofdaccount maakt zichzelf één keer aan
   }
+  if (!PRE && !S.bewaard && nieuweling()) return;
   if (!PRE?.demo) gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
   if (PRE?.demo) history.replaceState(null, '', '#kaart');
   shell(); go(); if (PRE?.vrij) demobalk({ PRE, act, R, get S() { return S; }, ronde: ids => navi.ronde(ids) }); else if (PRE?.demo) import('./uitleg.js').then(u => u.uitleg({ get S() { return S; }, act }));

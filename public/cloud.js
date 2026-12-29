@@ -252,8 +252,8 @@ async function maakLogin(email, bewaar) {
   try { uit = await bewaar(user); } catch (e) { await F.deleteUser(user).catch(() => {}); throw e; } // anders blijft er een half account achter
   await F.signOut(a2); return { ...uit, password };
 }
-async function nieuwBedrijf(o, u) {
-  const ref = F.doc(F.collection(db, 'orgs')), batch = F.writeBatch(db); batch.set(ref, { ...o, owner: u.id }); batch.set(F.doc(db, 'users', u.id), { org: ref.id, name: u.name, email: u.email, role: 'beheerder', ...(o.tot && { tot: o.tot }) });
+async function nieuwBedrijf(o, u, nieuw = 0) {
+  const ref = F.doc(F.collection(db, 'orgs')), batch = F.writeBatch(db); batch.set(ref, { ...o, owner: u.id }); batch.set(F.doc(db, 'users', u.id), { org: ref.id, name: u.name, email: u.email, role: 'beheerder', ...(nieuw && { nieuw }), ...(o.tot && { tot: o.tot }) });
   await wacht(batch.commit()); return { id: ref.id };
 }
 const offerte = d => { const o = d.data(); return { ...o, id: d.id, antwoord: o.antwoord && { ...o.antwoord, ts: ms(o.antwoord.ts) ?? Date.now() } }; };
@@ -266,9 +266,9 @@ const teamkast = () => {
     me: ik(), users: async org => (await lees(org === null ? U : F.query(U, F.where('org', '==', org)))).sort((a, b) => a.name.localeCompare(b.name, 'nl')),
     user: async id => { const s = await wacht(F.getDoc(van(id))).catch(() => null); return s?.exists() ? persoon(s) : null; }, org: async id => { const s = await wacht(F.getDoc(F.doc(db, 'orgs', String(id)))); return s.exists() ? { id: s.id, ...s.data() } : null; },
     orgs: async () => (await wacht(F.getDocs(F.collection(db, 'orgs')))).docs.map(d => ({ id: d.id, ...d.data() })),
-    maakUser: (org, u) => maakLogin(u.email, async user => { await wacht(F.setDoc(van(user.uid), { org: org.id, name: u.name, email: user.email, role: u.role, rechten: u.rechten, ...(org.dicht && { dicht: true }), ...(org.tot && { tot: org.tot }) })); }),
+    maakUser: (org, u) => maakLogin(u.email, async user => { await wacht(F.setDoc(van(user.uid), { org: org.id, name: u.name, email: user.email, role: u.role, rechten: u.rechten, nieuw: 2, ...(org.dicht && { dicht: true }), ...(org.tot && { tot: org.tot }) })); }),
     zetUser: (u, o) => wacht(F.updateDoc(van(u.id), o)), wegUser: u => wacht(F.deleteDoc(van(u.id))), reset: async u => { await F.sendPasswordResetEmail(auth, u.email); return { mail: true }; },
-    zetRollen: (org, rollen, l, rechten) => bij(org, { rollen }, l, { rechten }), maakOrg: (o, u) => maakLogin(u.email, user => nieuwBedrijf(o, { id: user.uid, name: u.name, email: user.email })), zetOrg: (org, o, l) => bij(org, o, l, { dicht: o.dicht, tot: o.tot }),
+    zetRollen: (org, rollen, l, rechten) => bij(org, { rollen }, l, { rechten }), maakOrg: (o, u) => maakLogin(u.email, user => nieuwBedrijf(o, { id: user.uid, name: u.name, email: user.email }, 2)), zetOrg: (org, o, l) => bij(org, o, l, { dicht: o.dicht, tot: o.tot }),
     tarief: async () => { const [t, o] = await Promise.all([los('tarief', 'nu'), los('openbaar', 'prijzen')]); if (t && (!o || 'contact' in o)) F.setDoc(F.doc(db, 'openbaar', 'prijzen'), openbaar(t)).catch(() => {}); return t; }, // opgeslagen voordat het inlogscherm prijzen had
     zetTarief: t => { const b = F.writeBatch(db); b.set(F.doc(db, 'tarief', 'nu'), t); b.set(F.doc(db, 'openbaar', 'prijzen'), openbaar(t)); return wacht(b.commit()); },
     tickets: async ({ uid, klaar }) => (await wacht(F.getDocs(F.query(F.collection(db, 'tickets'), ...(uid ? [F.where('uid', '==', uid), F.where('org', '==', L.me.org)] : [klaar ? F.where('status', '==', 'klaar') : F.where('status', 'in', ['open', 'antwoord'])]))))).docs.map(ticket),
@@ -338,10 +338,11 @@ const table = [
   }],
   ['PUT', /^\/org$/, async (_, b) => { mag('stijl'); await wacht(F.updateDoc(F.doc(db, 'orgs', L.org), { name: naam(b.name) })); await wacht(F.setDoc(F.doc(db, 'stijl', L.org), { kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '', naam: naam(b.name) })); return ok; }],
   ['POST', /^\/password$/, async (_, b) => {
-    const nieuw = wachtwoord(b.password);
+    const nieuw = wachtwoord(b.password); need(nieuw !== b.current, 'Kies een ander wachtwoord dan je huidige');
     await F.reauthenticateWithCredential(auth.currentUser, F.EmailAuthProvider.credential(auth.currentUser.email, b.current)).catch(e => { throw ['auth/invalid-credential', 'auth/wrong-password'].includes(e.code) ? new Error('Je huidige wachtwoord klopt niet') : e; });
-    await F.updatePassword(auth.currentUser, nieuw); return ok;
+    await F.updatePassword(auth.currentUser, nieuw); if (L.me.nieuw === 2) await wacht(F.updateDoc(F.doc(db, 'users', L.uid), { nieuw: 1 })); return ok;
   }],
+  ['POST', /^\/gezien$/, async () => { if (L.me.nieuw === 1) await wacht(F.updateDoc(F.doc(db, 'users', L.uid), { nieuw: 0 })); return ok; }], // de uitleg bekeken of overgeslagen
   ['GET', /^\/push$/, async () => { const s = await abonnement(); if (!s) return { aan: false }; const d = await wacht(F.getDoc(docIn('push', await pushId(s)))).catch(() => null); return { aan: !!d?.exists(), wat: d?.data()?.wat }; }],
   ['POST', /^\/push$/, async (_, b) => {
     need(L.push, 'Pushberichten staan nog niet aan op de server'); need(await Notification.requestPermission() === 'granted', 'Je hebt meldingen geweigerd. Zet ze aan bij de instellingen van je telefoon of browser.');
@@ -364,7 +365,7 @@ const zonder = { // werkt ook als je niet bent ingelogd
       try { await wacht(batch.commit()); return ok; } catch (e) { if (e.code !== 'permission-denied') throw e; if (n > 1) throw new Error('Het is even druk. Probeer het over een minuut opnieuw.'); await new Promise(r => setTimeout(r, 5500)); }
     }
   },
-  'POST /login': async b => { await F.signInWithEmailAndPassword(auth, b.email.trim(), b.password); await open(); return ok; },
+  'POST /login': async b => { await F.signInWithEmailAndPassword(auth, b.email.trim(), b.password); await open(); return { ok: true, nieuw: L.me.nieuw ?? 0 }; },
   'POST /reset': async b => { await F.sendPasswordResetEmail(auth, b.email.trim()); return ok; },
   'POST /register': async b => { // alleen voor het hoofdaccount, de eerste keer
     need(await isHoofd(b.email), 'Je kunt niet zelf een account maken. Vraag je beheerder of BOR-IoT.'); const name = naam(b.name, 'je naam'), org = naam(b.org, 'de naam van je organisatie'); wachtwoord(b.password);

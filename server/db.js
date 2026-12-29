@@ -55,6 +55,7 @@ const add = (table, col, def) => db.prepare(`SELECT 1 FROM pragma_table_info('${
 add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
 add('orgs', 'sensor', 'TEXT');
 add('orgs', 'stijl', 'TEXT'); add('orgs', 'rollen', 'TEXT'); add('orgs', 'abo', 'TEXT'); add('orgs', 'dicht', 'INTEGER NOT NULL DEFAULT 0'); add('users', 'uit', 'INTEGER NOT NULL DEFAULT 0');
+add('users', 'nieuw', 'INTEGER NOT NULL DEFAULT 0'); // 2: eerst een eigen wachtwoord, dan de uitleg. 1: nog de uitleg. 3: alleen een nieuw wachtwoord
 add('devices', 'gezet', 'INTEGER');
 add('visits', 'vol', 'INTEGER'); add('visits', 'kijk', 'INTEGER'); add('visits', 'vak', 'TEXT'); add('visits', 'heel', 'INTEGER');
 add('devices', 'source', 'TEXT');

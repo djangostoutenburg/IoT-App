@@ -21,17 +21,18 @@ service cloud.firestore {
       allow get: if request.auth != null && (request.auth.uid == uid || beheert(resource.data.org) || hoofd());
       allow list: if beheert(resource.data.org) || recht(resource.data.org, 'ronde') || hoofd();
       // Niemand maakt zelf een account: een beheerder voegt een collega toe, en het hoofdaccount iedereen.
-      allow create: if goed() && request.resource.data.keys().hasOnly(['org', 'name', 'email', 'role', 'rechten', 'dicht', 'tot']) && tekst(request.resource.data.email, 200)
+      allow create: if goed() && request.resource.data.keys().hasOnly(['org', 'name', 'email', 'role', 'rechten', 'dicht', 'tot', 'nieuw']) && tekst(request.resource.data.email, 200)
         && (hoofd() || (request.auth.uid != uid && beheert(request.resource.data.org) && !('dicht' in request.resource.data) && request.resource.data.get('tot', 0) == ik().get('tot', 0)));
       allow update: if goed() && (
         (request.auth.uid == uid && beheert(resource.data.org) && wijzigt(['name'])) // je eigen rol pas je niet zelf aan
+        || (request.auth.uid == uid && wijzigt(['nieuw']) && request.resource.data.nieuw < resource.data.get('nieuw', 0)) // eigen wachtwoord gekozen (1), uitleg gezien (0)
         || (request.auth.uid != uid && !hoofdmail(resource.data.email) && ((beheert(resource.data.org) && wijzigt(['name', 'role', 'rechten', 'uit'])) || (hoofd() && wijzigt(['name', 'role', 'rechten', 'uit', 'dicht', 'tot'])))));
       allow delete: if request.auth.uid != uid && !hoofdmail(resource.data.email) && (beheert(resource.data.org) || hoofd());
       function wijzigt(l) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(l); }
       function goed() {
         return request.auth != null && tekst(request.resource.data.name, 120) && request.resource.data.role.matches('^[a-z0-9]{2,20}$')
           && request.resource.data.get('rechten', []).hasOnly(['werk', 'meld', 'ronde', 'plaats', 'pas', 'weg', 'code', 'blok', 'project', 'regels', 'stijl'])
-          && request.resource.data.get('uit', false) is bool && request.resource.data.get('dicht', false) is bool && request.resource.data.get('tot', 0) is int;
+          && request.resource.data.get('uit', false) is bool && request.resource.data.get('dicht', false) is bool && request.resource.data.get('tot', 0) is int && request.resource.data.get('nieuw', 0) in [0, 1, 2];
       }
     }
 

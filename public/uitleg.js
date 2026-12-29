@@ -1,6 +1,9 @@
 // De rondleiding in de demo: elke stap laat het echte scherm zien met uitleg erbij. Zelf klikken in de app kan niet; na de laatste stap gaat het terug naar het inlogscherm.
 import { $, html, icon, put, raw } from './ui.js';
 
+/** Wie voor het eerst inlogt, krijgt dezelfde rondleiding als welkom: beheer (alles) of werk (zonder het beheer). Daarna door naar de eigen app. */
+const WELKOM = new URLSearchParams(location.search).get('welkom'), TERUG = WELKOM ? 'inloggen#klaar' : 'inloggen';
+
 const BAK = 'apparaat-100', telefoon = matchMedia('(max-width:800px), (max-height:500px) and (pointer:coarse)');
 
 /** Een voorbeeld van de sticker. De code opent gewoon het inlogscherm. */
@@ -15,7 +18,7 @@ const overal = () => html`<div class="ubeeld uover"><span>${icon('chart', 30)}Co
 
 /* Een stap: hoofdstuk, titel, tekst, scherm (hash), doel (wat er oplicht; [pc, telefoon] als dat verschilt), doe (iets openen), beeld. */
 const STAPPEN = [
-  { h: 'Welkom', t: 'Dit is BOR-IoT', p: 'Alles wat buiten staat op één kaart: prullenbakken, bomen, speeltoestellen, banken en meer. In een paar minuten zie je wat de app kan. Alle gegevens zijn verzonnen.', hash: 'kaart', midden: true },
+  { h: 'Welkom', t: 'Dit is BOR-IoT', p: 'Alles wat buiten staat op één kaart: prullenbakken, bomen, speeltoestellen, banken en meer. In een paar minuten zie je wat de app kan. Alle gegevens zijn verzonnen.', hash: 'kaart', midden: true, welkom: { t: 'Welkom bij BOR-IoT', p: 'Fijn dat je er bent. In een paar minuten zie je hoe de app werkt. Je kijkt nu naar voorbeeldgegevens. Daarna ga je naar je eigen app.' } },
   { h: 'Kaart', t: 'Alles op één kaart', p: 'Staan er veel assets bij elkaar, dan zie je een bolletje met het aantal. Zoom je in, dan valt het uit elkaar. Groen is in orde, oranje is bijna aan de beurt en rood moet nu.', hash: 'kaart' },
   { h: 'Kaart', t: 'Zoeken en filteren', p: 'Zoek een straat, ga naar je eigen plek of laat alleen bomen of alleen prullenbakken zien. Je kunt ook lagen aan- en uitzetten.', hash: 'kaart', doel: '.leaflet-right .leaflet-control:not(.leaflet-control-attribution)' },
   { h: 'Assets', t: 'Een asset plaatsen', p: 'Kies wat je wilt bijhouden en prik het op de kaart. Er zijn tientallen soorten, van afvalbak tot brug. Je legt ook merk, jaar, staat en een notitie vast.', hash: 'kaart', doe: x => x.act.add(), doel: '#ksoorten' },
@@ -25,27 +28,27 @@ const STAPPEN = [
   { h: 'Melden', t: 'Een bewoner meldt iets', p: 'Een bewoner scant de code met de camera van zijn telefoon en meldt anoniem wat er mis is. Zonder app en zonder account. Hij ziet alleen die ene asset.', hash: BAK, beeld: bewoner, midden: true },
   { h: 'Melden', t: 'De melding komt meteen binnen', p: 'Deze bak is door een bewoner als vol gemeld. Je ziet waar het is en wat er aan de hand is. Collega’s melden hier ook problemen, met een foto erbij. Is het klaar, dan tik je op Opgelost.', hash: 'problemen', doel: '#popen li' , een: true },
   { h: 'Melden', t: 'Je mist niets', p: 'Hier staat alles wat aandacht nodig heeft, zoals een volle bak of een boom die water moet. Je kunt er ook een pushbericht van krijgen op je telefoon.', hash: 'meldingen', doel: '#open' },
-  { h: 'Melden', t: 'Jij bepaalt de grens', p: 'Met slimme regels stel je in wanneer je een melding krijgt. Bijvoorbeeld bij 70% een waarschuwing en bij 85% vol.', hash: 'regels', doel: '.rules' },
+  { h: 'Melden', t: 'Jij bepaalt de grens', p: 'Met slimme regels stel je in wanneer je een melding krijgt. Bijvoorbeeld bij 70% een waarschuwing en bij 85% vol.', hash: 'regels', beheer: true, doel: '.rules' },
   { h: 'Buiten', t: 'De slimste ronde', p: 'De app zoekt alles wat aan de beurt is en maakt daar de kortste route van, over echte straten. Zo rijd je niet langs bakken die nog leeg zijn.', hash: 'rondes', doel: ['.stage, #side', '#map'] },
   { h: 'Buiten', t: 'Navigeren van stop naar stop', p: 'De app wijst de weg van je huidige plek naar elke stop, met gesproken aanwijzingen. Onderweg tik je aan dat een bak geleegd is en je rijdt door naar de volgende.', hash: 'navigeer-100', doel: [null, '#nonder'], rechts: true },
   { h: 'Buiten', t: 'Werk afvinken', p: 'Scan de code of open de asset en tik aan hoe vol de bak was. Daarna staat hij weer op leeg. Bomen, speeltoestellen en al het andere vink je net zo makkelijk af. Ook zonder internet.', hash: BAK, doe: x => x.act.visit({ dataset: { id: '100' } }), doel: '#dialog' },
   { h: 'Buiten', t: 'Gras maaien per vak', p: 'Een grasveld is verdeeld in vakken. Is een vak voor 80% overgereden, dan kleurt het groen en staat het als gemaaid genoteerd, met de datum erbij.', hash: x => 'navigeer-' + (x.S.devices.find(d => d.type === 'gras')?.id ?? 100), doel: [null, '#nonder'], rechts: true },
   { h: 'Planning', t: 'De hele week vooruit', p: 'De app zet al het werk vanzelf op de goede dag: legen, water geven, controleren en maaien. Je verplaatst werk en maakt zelf klussen aan.', hash: 'planning', doe: () => wijze('week', 'dag'), doel: '#pinhoud' },
-  { h: 'Planning', t: 'Wie doet wat?', p: 'Verdeel het werk over je medewerkers. Je ziet per persoon hoe druk de week is. Een vaste medewerker per asset kan ook.', hash: 'planning', doe: () => wijze('team'), doel: '#pinhoud' },
+  { h: 'Planning', t: 'Wie doet wat?', p: 'Verdeel het werk over je medewerkers. Je ziet per persoon hoe druk de week is. Een vaste medewerker per asset kan ook.', hash: 'planning', doe: () => wijze('team'), beheer: true, doel: '#pinhoud' },
   { h: 'Inzicht', t: 'Dashboard', p: 'In één oogopslag zie je hoe de buitenruimte ervoor staat. Je kiest zelf welke blokken je wilt zien en waar ze staan.', hash: 'overzicht', doel: '#kpis', alleen: 'pc' },
   { h: 'Inzicht', t: 'Slimmer legen', p: 'De analyse laat zien hoe vaak je leegt en hoe vol de bakken dan waren. Zo zie je welke bak vaker moet en welke minder vaak kan. Dat scheelt ritten.', hash: 'analyse', doel: ['.board .widget', '.kpis'], een: true },
-  { h: 'Inzicht', t: 'Rapport met één klik', p: 'Maak een maandrapport voor je leidinggevende of de gemeente, of download alles voor Excel.', hash: 'analyse', doel: '#view .tools' },
+  { h: 'Inzicht', t: 'Rapport met één klik', p: 'Maak een maandrapport voor je leidinggevende of de gemeente, of download alles voor Excel.', hash: 'analyse', beheer: true, doel: '#view .tools' },
   { h: 'Inzicht', t: 'De hele lijst', p: 'Al je assets onder elkaar, met stand, laatste keer en volgende keer. Zoek op naam of nummer en filter op soort.', hash: 'apparaten', doel: ['#view .panel', '#view .tools'] },
-  { h: 'Beheer', t: 'Projecten en gemeentes', p: 'Werk je voor meer wijken of gemeentes? Geef elk een eigen project met een eigen kaart en wissel hier.', hash: 'kaart', doel: ['.switch', '.switch, .kop'], een: true },
-  { h: 'Beheer', t: 'Wie mag wat', p: 'Geef collega’s een eigen account. Per rol bepaal je precies wat iemand mag, bijvoorbeeld alleen kijken of alleen werk afvinken.', hash: 'gebruikers', doe: () => $('[data-act=gtab][data-v=rollen]')?.click(), doel: '#gvak' },
-  { h: 'Beheer', t: 'Helemaal van jullie', p: 'De app werkt op de computer en de telefoon en krijgt jullie eigen naam, kleur en logo. Elke organisatie ziet alleen haar eigen gegevens.', hash: 'kaart', beeld: overal, midden: true },
-  { h: 'Klaar', t: 'Dit was BOR-IoT', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een gratis online demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true },
+  { h: 'Beheer', t: 'Projecten en gemeentes', p: 'Werk je voor meer wijken of gemeentes? Geef elk een eigen project met een eigen kaart en wissel hier.', hash: 'kaart', beheer: true, doel: ['.switch', '.switch, .kop'], een: true },
+  { h: 'Beheer', t: 'Wie mag wat', p: 'Geef collega’s een eigen account. Per rol bepaal je precies wat iemand mag, bijvoorbeeld alleen kijken of alleen werk afvinken.', hash: 'gebruikers', beheer: true, doe: () => $('[data-act=gtab][data-v=rollen]')?.click(), doel: '#gvak' },
+  { h: 'Beheer', t: 'Helemaal van jullie', p: 'De app werkt op de computer en de telefoon en krijgt jullie eigen naam, kleur en logo. Elke organisatie ziet alleen haar eigen gegevens.', hash: 'kaart', verkoop: true, beeld: overal, midden: true },
+  { h: 'Klaar', t: 'Dit was BOR-IoT', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een gratis online demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true, welkom: { t: 'Je kunt beginnen', p: 'Dit was de uitleg. Wil je hem later nog eens zien? Je vindt hem bij Instellingen.' } },
 ];
 const wijze = (...namen) => namen.map(v => $(`[data-act=pwijze][data-v=${v}]`)).find(Boolean)?.click();
 const even = ms => new Promise(r => setTimeout(r, ms));
 
 export function uitleg(x) {
-  const tel = telefoon.matches, stappen = STAPPEN.filter(s => !s.alleen || (s.alleen === 'tel') === tel), dlg = $('#dialog'), app = $('#app');
+  const tel = telefoon.matches, stappen = STAPPEN.filter(s => (!s.alleen || (s.alleen === 'tel') === tel) && !(WELKOM && s.verkoop) && !(WELKOM === 'werk' && s.beheer)).map(s => WELKOM && s.welkom ? { ...s, ...s.welkom } : s), dlg = $('#dialog'), app = $('#app');
   document.body.classList.add('demo'); app.inert = dlg.inert = true; dlg.showModal = dlg.show; // een gewoon venster, zodat de uitleg ernaast kan staan
   const licht = document.createElement('div'), kaart = document.createElement('section'); licht.id = 'ulicht'; kaart.id = 'uitleg'; kaart.setAttribute('aria-label', 'Rondleiding'); document.body.append(licht, kaart);
   let nr = 0, beurt = 0, doel = null;
@@ -73,8 +76,8 @@ export function uitleg(x) {
     doel = null; if (dlg.open) dlg.close();
     put(kaart, html`<div class="ukop"><span>${s.h}</span><small>${nr + 1} van ${stappen.length}</small></div><div class="ubalk"><i style="width:${(nr + 1) / stappen.length * 100}%"></i></div>
       ${beeld}<h2 tabindex="-1">${s.t}</h2><p>${s.p}</p>
-      ${s.eind ? html`<div class="uknop eind"><a class="btn" href="inloggen#offerte">${icon('mail', 18)}Offerte of demo aanvragen</a><a class="btn quiet" href="inloggen#prijs">Wat kost het?</a><a class="btn quiet" href="inloggen">Terug naar inloggen</a></div><button type="button" class="ustop" data-u="0">Bekijk de uitleg nog een keer</button>`
-        : html`<div class="uknop">${nr > 0 && html`<button type="button" class="btn quiet" data-u="${nr - 1}">Vorige</button>`}<button type="button" class="btn" data-u="${nr + 1}">${nr ? 'Volgende' : 'Start de uitleg'}</button></div><a class="ustop" href="inloggen">Terug naar inloggen</a>`}`);
+      ${s.eind && WELKOM ? html`<div class="uknop eind"><a class="btn" href="${TERUG}">Naar mijn app</a></div><button type="button" class="ustop" data-u="0">Bekijk de uitleg nog een keer</button>` : s.eind ? html`<div class="uknop eind"><a class="btn" href="inloggen#offerte">${icon('mail', 18)}Offerte of demo aanvragen</a><a class="btn quiet" href="inloggen#prijs">Wat kost het?</a><a class="btn quiet" href="inloggen">Terug naar inloggen</a></div><button type="button" class="ustop" data-u="0">Bekijk de uitleg nog een keer</button>`
+        : html`<div class="uknop">${nr > 0 && html`<button type="button" class="btn quiet" data-u="${nr - 1}">Vorige</button>`}<button type="button" class="btn" data-u="${nr + 1}">${nr ? 'Volgende' : 'Start de uitleg'}</button></div><a class="ustop" href="${TERUG}">${WELKOM ? 'Sla de uitleg over' : 'Terug naar inloggen'}</a>`}`);
     $('h2', kaart).focus({ preventScroll: true }); volg(); zetKaart();
     if (location.hash !== hash) { location.replace(hash); await even(80); } else await even(20); // vervangen, zodat de terugknop de demo verlaat
     if (ik !== beurt) return; scrollTo(0, 0);

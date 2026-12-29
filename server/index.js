@@ -78,6 +78,7 @@ export const server = http.createServer(async (req, res) => {
       user = userOf(req);
       if (!user) throw new Fail(401, 'Log eerst in');
       if (!heeft(user, r.role)) throw new Fail(403, 'Hiervoor heb je geen rechten');
+      if (user.nieuw >= 2 && !['/api/state', '/api/password', '/api/logout'].includes(url.pathname)) throw new Fail(403, 'Kies eerst een eigen wachtwoord');
     }
     const body = req.method === 'GET' ? {} : await readBody(req, user && url.pathname === '/api/problemen' ? 600e3 : undefined); // een foto mag groter zijn
     // Achter een eigen proxy staat het echte adres achteraan in x-forwarded-for.

@@ -108,13 +108,13 @@ const ticket = r => r && { ...JSON.parse(r.data), id: r.id, status: r.status, la
 const leesOfferte = id => { const r = get('SELECT data FROM offertes WHERE id = ?', id); return r && { ...JSON.parse(r.data), id }; }, zetInOfferte = (id, o) => { const { id: _, ...oud } = leesOfferte(id); run('UPDATE offertes SET data = ? WHERE id = ?', JSON.stringify({ ...oud, ...o }), id); };
 const delen = ({ extra, zonder, vanaf, tot }) => ({ extra, zonder, vanaf, tot }), perOrg = wat => Object.fromEntries(all('SELECT id FROM orgs').map(o => [o.id, abo(o.id)[wat]]));
 const team = me => {
-  const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', o, email(u.email), u.name, hash, u.role)) }; };
+  const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role,nieuw) VALUES(?,?,?,?,?,2)', o, email(u.email), u.name, hash, u.role)) }; };
   return {
     me, users: org => (org === null ? all(U + ' ORDER BY name') : all(U + ' WHERE org = ? ORDER BY name', Number(org))).map(persoon), user: id => persoon(get(U + ' WHERE id = ?', Number(id))),
     org: id => bedrijf(get('SELECT id, name, plan, rollen, dicht FROM orgs WHERE id = ?', Number(id))), orgs: () => all('SELECT id, name, plan, rollen, dicht FROM orgs WHERE demo = 0').map(bedrijf),
     maakUser: async (org, u) => { const m = await maak(org, u); m.voeg(org.id); return { password: m.password }; },
     zetUser: (u, o) => { run('UPDATE users SET name = ?, role = ?, uit = ? WHERE id = ?', o.name, o.role ?? u.role, (o.uit ?? u.uit) ? 1 : 0, u.id); if (o.uit) run('DELETE FROM sessions WHERE user = ?', u.id); changed(u.org); },
-    reset: async u => { const password = newToken('').slice(0, 14); run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(password), u.id); run('DELETE FROM sessions WHERE user = ?', u.id); return { password }; },
+    reset: async u => { const password = newToken('').slice(0, 14); run('UPDATE users SET pass = ?, nieuw = CASE WHEN nieuw IN (1, 2) THEN 2 ELSE 3 END WHERE id = ?', await hashPassword(password), u.id); run('DELETE FROM sessions WHERE user = ?', u.id); return { password }; },
     wegUser: u => run('DELETE FROM users WHERE id = ?', u.id), zetRollen: (org, rollen) => { run('UPDATE orgs SET rollen = ? WHERE id = ?', JSON.stringify(rollen), org.id); changed(org.id); },
     tarief: () => abo(me.org).tarief, zetTarief: tarief => zetAbo(me.org, { tarief }),
     tickets: ({ uid, klaar }) => (uid ? all('SELECT * FROM tickets WHERE uid = ?', uid) : all(`SELECT * FROM tickets WHERE status ${klaar ? '=' : '<>'} 'klaar'`)).map(ticket), ticket: id => ticket(get('SELECT * FROM tickets WHERE id = ?', id)), wegTicket: id => run('DELETE FROM tickets WHERE id = ?', id),
@@ -171,7 +171,7 @@ export const routes = [
     need(await checkPassword(String(body.password ?? '').slice(0, 200), u?.pass), 'E-mailadres of wachtwoord klopt niet', 401);
     need(!u.uit && !get('SELECT dicht FROM orgs WHERE id = ?', u.org).dicht, 'Dit account staat uit. Vraag je beheerder om hulp.', 403);
     setCookie(startSession(u.id));
-    return { ok: true };
+    return { ok: true, nieuw: u.nieuw };
   }],
   ['POST', '/api/demo-login', null, ({ setCookie }) => {
     need(process.env.DEMO, 'Niet gevonden', 404);
@@ -187,16 +187,18 @@ export const routes = [
     need(!limited('pw:' + user.id, 10, 900e3), 'Te veel pogingen, wacht een kwartier', 429);
     const u = get('SELECT pass FROM users WHERE id = ?', user.id);
     need(await checkPassword(String(body.current ?? '').slice(0, 200), u.pass), 'Je huidige wachtwoord klopt niet');
-    run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(password(body.password)), user.id);
+    need(body.password !== body.current, 'Kies een ander wachtwoord dan je huidige');
+    run('UPDATE users SET pass = ?, nieuw = CASE nieuw WHEN 2 THEN 1 WHEN 3 THEN 0 ELSE nieuw END WHERE id = ?', await hashPassword(password(body.password)), user.id);
     run('DELETE FROM sessions WHERE user = ?', user.id);
     setCookie(startSession(user.id));
     return { ok: true };
   }],
+  ['POST', '/api/gezien', 'kijker', ({ user }) => { run('UPDATE users SET nieuw = 0 WHERE id = ? AND nieuw = 1', user.id); return { ok: true }; }], // de uitleg bekeken of overgeslagen
 
   ['GET', '/api/state', 'kijker', ({ user }) => {
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return {
-      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder },
+      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw },
       org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
