@@ -8,7 +8,7 @@ const PRE = window.borPreview; let source;
 const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';
 
 /** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */
-export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt } = {}) {
+export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt, filter } = {}) {
   const map = L.map(el, { zoomControl: false, fadeAnimation: false, minZoom: 7, maxZoom: 21, maxBounds: PRE && [[50.3, 2.6], [54, 7.8]] }), pdok = state.tiles === 'pdok';
   // Leaflet geeft de kaart focus bij het indrukken; zonder dit verspringt het scherm en mist de klik.
   el.focus = () => HTMLElement.prototype.focus.call(el, { preventScroll: true });
@@ -27,6 +27,11 @@ export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt } = {
   if (zoek && pdok && !PRE) { // PDOK kent alleen Nederland, en de proefversie mag niet naar buiten
     const c = L.control({ position: 'topright' });
     c.onAdd = () => { const box = L.DomUtil.create('div', 'leaflet-bar'), b = L.DomUtil.create('button', 'mapbtn', box); L.DomEvent.disableClickPropagation(box); b.type = 'button'; b.title = 'Zoek een straat of adres'; b.setAttribute('aria-label', b.title); put(b, icon('search', 21)); b.onclick = () => zoek(); return box; };
+    c.addTo(map);
+  }
+  if (filter) {
+    const c = L.control({ position: 'topright' });
+    c.onAdd = () => { const box = L.DomUtil.create('div', 'leaflet-bar'), b = L.DomUtil.create('button', 'mapbtn', box); L.DomEvent.disableClickPropagation(box); b.type = 'button'; b.dataset.knop = 'filter'; b.title = 'Lagen kiezen'; b.setAttribute('aria-label', b.title); put(b, icon('filter', 21)); b.onclick = () => filter(); return box; };
     c.addTo(map);
   }
   if (bgt && pdok && !PRE) {

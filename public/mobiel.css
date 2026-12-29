@@ -105,3 +105,4 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}html{touch-action
 .lijst strong.woord,.plandag strong.woord{font-size:16px;white-space:nowrap}.stand2 strong.woord{font-size:36px;line-height:1.05}.doen.breed{grid-template-columns:1fr 1fr;display:grid}.doen.breed [data-act=visit]{grid-column:1/-1}.v-apparaten .devices tr>:nth-child(4){display:none}
 .v-meldingen .time{white-space:nowrap}
 .bgt{left:12px;right:12px;bottom:12px;padding:12px 14px 14px;gap:8px}.bgt h2{font-size:19px;line-height:36px}.bgt header p{display:none}.bgt label span{position:absolute;opacity:0;pointer-events:none}.bgt .acts .btn{padding:0 10px;font-size:15px}.bgt .iconbtn{margin:-4px -6px 0 0}
+.lagen .lijst{max-height:27dvh}.lagen .laagrij{min-height:44px}.lagen .laagrij span{font-size:16px}.lagen .laagrij span{display:block}.lagen .laagrij small{display:inline!important}.lagen .acts .btn{min-height:42px}.lagen p{font-size:14px}

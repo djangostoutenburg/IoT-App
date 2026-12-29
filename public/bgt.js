@@ -39,7 +39,7 @@ export async function vormenErbij(x) {
 const vlakbij = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lng - b.lng) * 68e3) < 2;
 
 /** Zet het BGT-vak op deze kaart. Geeft { open, update }. */
-export function bgt(map, el, x) {
+export function bgt(map, el, x, laatZien = () => {}) {
   const paneel = document.createElement('section'); paneel.className = 'bgt'; paneel.setAttribute('aria-label', 'Assets uit de BGT'); paneel.hidden = true; el.append(paneel);
   const laag = map.createPane('bgt'); laag.style.zIndex = 450; laag.style.display = 'none'; const tekenaar = L.canvas({ pane: 'bgt', tolerance: x.tel() ? 11 : 4, padding: .2 }), stippen = new Map(); let beurt = 0, lijst = [], fout = false, laadt = false, weg = false;
   put(paneel, html`<header><div><h2>Kies uit de BGT</h2><p>De open kaart van alle gemeentes</p></div><button type="button" class="iconbtn" id="bdicht" aria-label="Sluiten">${icon('x', 20)}</button></header>
@@ -91,7 +91,7 @@ export function bgt(map, el, x) {
   function voegToe() {
     if (st.bezig || !st.kies.size) return; const project = x.P.id, l = [...st.kies.values()], nr = {}, soorten = new Set(l.map(o => o.soort)), t = TYPES[l[0].soort]; let n = 0;
     return bewaar(async () => {
-      try { for (const o of l) { nr[o.soort] ??= nummer(o.soort); await x.api('POST', '/devices', { type: o.soort, project, name: `${TYPES[o.soort].label} ${nr[o.soort]++}`, lat: o.lat, lng: o.lng, config: { bgt: o.id, sinds: Date.now(), ...(o.vorm && { vorm: o.vorm }) } }); st.kies.delete(o.id); n++; } }
+      try { for (const o of l) { nr[o.soort] ??= nummer(o.soort); await x.api('POST', '/devices', { type: o.soort, project, name: `${TYPES[o.soort].label} ${nr[o.soort]++}`, lat: o.lat, lng: o.lng, config: { bgt: o.id, sinds: Date.now(), ...(o.vorm && { vorm: o.vorm }) } }); st.kies.delete(o.id); laatZien({ type: o.soort }); n++; } }
       catch (e) { return `${n} van ${l.length} toegevoegd. ${e.message}`; }
       return `${n} ${soorten.size > 1 ? 'assets' : (n === 1 ? t.label : t.plural).toLowerCase()} toegevoegd`;
     });
@@ -117,7 +117,7 @@ export function bgt(map, el, x) {
       const m = ['lat', 'lng'].map(k => l.reduce((s, o) => s + o[k], 0) / l.length), midden = l.reduce((a, b) => Math.hypot(a.lat - m[0], (a.lng - m[1]) * .62) <= Math.hypot(b.lat - m[0], (b.lng - m[1]) * .62) ? a : b);
       dlg.close(); bewaar(async () => {
         if (oud) await x.api('PATCH', '/devices/' + oud.id, { config }); else await x.api('POST', '/devices', { type, project, name, lat: midden.lat, lng: midden.lng, config: { ...config, sinds: Date.now() } });
-        l.forEach(o => st.kies.delete(o.id)); return oud ? `Toegevoegd aan ${oud.name}` : `${name} bestaat nu uit ${l.length} delen`;
+        l.forEach(o => st.kies.delete(o.id)); laatZien({ type: oud ? oud.type : type }); return oud ? `Toegevoegd aan ${oud.name}` : `${name} bestaat nu uit ${l.length} delen`;
       });
     };
   }

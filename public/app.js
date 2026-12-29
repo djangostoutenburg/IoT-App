@@ -501,7 +501,7 @@ const straat = werk({ get S() { return S; }, get P() { return P; }, get view() {
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
 const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
-const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
+const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
 Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, straat.act, baas.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
@@ -535,7 +535,7 @@ const form = {
       ...('vol_dagen' in f && { vol_dagen: g('vol_dagen') }), ...('taak' in f && { taak: f.taak, dagen: g('dagen'), ...(!id && { sinds: Date.now() }), ...(f.laatst && { laatst: Math.min(Date.now(), +new Date(f.laatst + 'T12:00')) }) }) } };
     if (id) { const o = byId(id), v = o?.config.vorm; if (v && (o.lat !== W.lat || o.lng !== W.lng) && !bijVorm(v, W)) body.config.vorm = body.config.bgt = null; // verplaatst: dan klopt het vlak niet meer
       await api('PATCH', '/devices/' + id, body); $('#dialog').close(); toast('Opgeslagen'); await load(); return go(); }
-    const got = await api('POST', '/devices', { type, project: P.id, ...body }); plaats = { project: P.id, lat: body.lat, lng: body.lng }; await load(); if (got.bord && S.borden) S.borden[got.id] ??= got.bord;
+    const got = await api('POST', '/devices', { type, project: P.id, ...body }); home.laatZien({ type }); plaats = { project: P.id, lat: body.lat, lng: body.lng }; await load(); if (got.bord && S.borden) S.borden[got.id] ??= got.bord;
     if (!byId(got.id)) await new Promise(r => setTimeout(r, 600)).then(load); go(); await baas.geplaatst(got.id);
   },
 };
