@@ -250,7 +250,7 @@ export function navigatie(x) {
       n.plek = p; n.vast = false; if (eerst) { clearTimeout(n.grof); return start(p); }
       meting = { v: Number.isFinite(c.speed) ? c.speed : null, koers: c.speed > 1 && Number.isFinite(c.heading) ? c.heading : null, t: performance.now() - Math.max(0, Math.min(1500, Date.now() - g.timestamp)) };
       if (n.fase === 'rijden') { meet(); voed(); }
-      if (n.fase !== 'rijden') { n.nu = null; zetIk(meting.koers); } if (n.fase === 'rijden' || n.fase === 'er') toon();
+      if (n.fase !== 'rijden') { n.nu = null; zetIk(n.fase === 'er' ? null : meting.koers); } if (n.fase === 'rijden' || n.fase === 'er') toon();
     }
     function zoekPlek() {
       if (!navigator.geolocation) return fout('Dit apparaat kan je locatie niet bepalen.', true);
