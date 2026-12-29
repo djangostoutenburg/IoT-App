@@ -93,7 +93,7 @@ function shell() {
   put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="BOR-IoT, naar de kaart">${S.org.logo ? html`<img class="klantlogo" src="${S.org.logo}" alt="${S.org.name}">` : LOGO}</a>
       <label class="switch"><span id="pname"></span>${icon('down', 18)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></div>
     <nav class="pil" aria-label="Hoofdmenu">${NAV.map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}<span>${l}</span><em></em></a>`)}
-      <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span></summary><div class="menu2">${MEER.filter(magMeer).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}</a>`)}<p>${S.me.name}<small>${S.org.name}</small></p>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
+      <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span></summary><div class="menu2">${MEER.filter(magMeer).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}</a>`)}<p>${S.me.name}<small>${S.org.name}</small></p><button data-act="film">Bekijk de film</button>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
       ${can('plaats') && html`<button class="plus2" data-act="add">${icon('plus', 19)}<span>Asset</span></button>`}</nav></header>
     <div class="regel"><button class="iconbtn" data-act="terug" aria-label="Terug">${icon('back', 24)}</button><h1 id="title"></h1></div>
     <main id="view" tabindex="-1"></main></div>`);
@@ -498,6 +498,7 @@ const act = {
     await api('POST', '/reset', { email }); toast('Als dit adres bekend is, krijg je een e-mail met een link');
   },
   toonww: e => { const i = e.previousElementSibling, aan = i.type === 'password'; i.type = aan ? 'text' : 'password'; e.textContent = aan ? 'Verberg' : 'Toon'; e.setAttribute('aria-label', aan ? 'Wachtwoord verbergen' : 'Wachtwoord tonen'); i.focus(); },
+  film: async () => { if ($('#meer')) $('#meer').open = false; const f = await import('./film.js'); if (f.stil()) return toast('Op dit apparaat staan bewegende beelden uit'); f.speel(); },
   logout: async () => { await api('POST', '/logout'); if (DICHT || POORT) location.assign('inloggen'); else location.reload(); },
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
@@ -525,8 +526,8 @@ document.addEventListener('click', async ev => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#dialog').open) { const b = $('.widget.max [data-act=max]'); if (b) act.max(b); } });
 
 const form = {
-  login: async f => { await api('POST', '/login', f); start(); },
-  register: async f => { await api('POST', '/register', f); start(); },
+  login: async f => { await api('POST', '/login', f); binnen(); },
+  register: async f => { await api('POST', '/register', f); binnen(); },
   org: async f => { await api('PUT', '/org', f); toast('Opgeslagen'); },
   password: async (f, el) => { await api('POST', '/password', f); el.reset(); toast('Wachtwoord gewijzigd'); },
   project: async (f, el) => {
@@ -558,6 +559,11 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() 
 
 /* ---------- inloggen ---------- */
 let pub = {};
+/** Net ingelogd: eerst de film, terwijl de app erachter alvast klaargaat. Zonder film of als hij mislukt gewoon meteen de app. */
+async function binnen() {
+  const film = await import('./film.js').catch(() => null); if (!film || film.stil()) return start();
+  $('.login')?.classList.add('vertrekt'); film.speel(); await new Promise(r => setTimeout(r, 650)); start();
+}
 function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;
   const reg = mode === 'register';
@@ -569,6 +575,7 @@ function login(mode = 'login') {
     ${pub.signup || reg ? html`<button class="link" data-act="mode" data-v="${reg ? 'login' : 'register'}">${reg ? 'Ik heb al een account' : 'Nieuw? Maak een account'}</button>` : html`<p class="note">Nog geen account? Vraag het aan de beheerder van je organisatie.</p>`}
     ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}
     ${pub.demo && html`<button class="btn quiet" data-act="demo">Bekijk de demo</button>`}</div></div>`);
+  setTimeout(() => import('./film.js').then(f => $('.poster') && f.rijAlvast($('.poster'), $('.entry'))).catch(() => {}), 300); // de rit achter het inloggen
 }
 /* Wie een sticker scant en de code uit het adres haalt, mag niet bij het inlogscherm uitkomen. Inloggen kan daarom alleen op /inloggen en in de app
    op het beginscherm. In een tabblad waarin een sticker is gescand, gaat ook een ingelogde medewerker niet vanzelf door naar de app. */

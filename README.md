@@ -70,6 +70,10 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 - **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.
 - **Zonder internet** bewaart de telefoon gedaan werk, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
 
+### Inlogscherm en film
+
+De stad op het inlogscherm is getekend door `scripts/tekening.py` (`python3 scripts/tekening.py public`). `public/film.js` laat daar een karretje doorheen rijden: achter het inlogscherm eindeloos, en na het inloggen één keer over het hele scherm. Wie bewegende beelden heeft uitgezet, ziet alleen de stilstaande tekening.
+
 ### Planning
 
 De beurten komen uit de assets zelf (`shared/beurt.js`, `shared/schatting.js`). `shared/plan.js` verdeelt ze over de dagen en voegt toe wat in `klussen` staat: een beurt die is verplaatst of toegewezen (zonder titel), een losse klus (met titel), of per project wie welk soort werk of welke asset altijd doet (`vast`). Een verplaatste beurt vervalt zodra het werk is gedaan; daarna telt het vaste ritme weer. Plannen mag wie het recht `ronde` heeft, afvinken iedereen met `werk`.
