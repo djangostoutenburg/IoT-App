@@ -135,6 +135,7 @@ service cloud.firestore {
         && request.resource.data.kleur.matches('^#[0-9a-f]{6}$') && request.resource.data.logo is string && request.resource.data.logo.size() <= 45000 && (request.resource.data.logo == '' || request.resource.data.logo.matches('^data:image/(png|jpeg);base64,.*$'));
     }
     // De publieke sleutel voor pushberichten; alleen de server schrijft hem.
+    match /openbaar/prijzen { allow get: if true; allow create, update: if hoofd() && !request.resource.data.keys().hasAny(['kostKlant', 'kostAsset']); } // de calculator op het inlogscherm
     match /openbaar/push { allow get: if request.auth != null; }
     // De QR-sticker op een asset. De code is te lang om te raden; wie hem scant, ziet alleen de soort.
     match /borden/{code} {

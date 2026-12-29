@@ -35,7 +35,7 @@ const api = (PRE ?? CLOUD)?.api ?? http;
 let S = null, P = null, view = null, map = null, openId = null, source = null, stateSeq = 0;
 
 // Kleine voorkeuren, bewaard in deze browser.
-const store = { get: k => { try { return JSON.parse(localStorage.getItem('bor-' + k)) ?? {}; } catch { return {}; } }, set: (k, v) => { try { localStorage.setItem('bor-' + k, JSON.stringify(v)); } catch { /* dan alleen voor nu */ } } };
+const laatste = {}, store = PRE?.demo ? { get: k => laatste[k] ?? {}, set: (k, v) => { laatste[k] = v; } } : { get: k => { try { return JSON.parse(localStorage.getItem('bor-' + k)) ?? {}; } catch { return {}; } }, set: (k, v) => { try { localStorage.setItem('bor-' + k, JSON.stringify(v)); } catch { /* dan alleen voor nu */ } } };
 const can = recht => heeft(S.me, recht); // zie shared/rechten.js
 const byId = id => S.op.get(Number(id));
 const ORDER = { crit: 0, warn: 1, offline: 2, new: 3, ok: 4 };
@@ -139,7 +139,7 @@ const clock = ts => new Date(ts).toLocaleTimeString('nl-NL', { hour: '2-digit', 
 const nowTs = () => Date.now();
 const periodText = v => { const [, l, n] = RANGES.find(r => r[0] === v); return html`<b>${l}</b><small>${day(nowTs() - n * 864e5)} – ${day(nowTs())}</small>`; };
 const period = v => html`<label class="picker">${icon('calendar', 18)}<span id="ptext">${periodText(v)}</span>${icon('caret', 16)}<select id="period" aria-label="Periode">${RANGES.map(([k, l]) => html`<option value="${k}" ${k === v && 'selected'}>${l}</option>`)}</select></label>`;
-const liveBadge = () => PRE ? html`<span class="live still">${icon('clock', 15)}Zonder server</span>` : html`<span class="live">${icon('clock', 15)}Live</span>`;
+const liveBadge = () => PRE ? html`<span class="live still">${icon('clock', 15)}${PRE.demo ? 'Voorbeeld' : 'Zonder server'}</span>` : html`<span class="live">${icon('clock', 15)}Live</span>`;
 const typePick = () => html`<label class="picker plain"><span id="ftext">${filter ? TYPES[filter].plural : 'Alles'}</span>${icon('caret', 16)}<select id="ftype" aria-label="Soort"><option value="">Alles</option>${present().map(t => html`<option value="${t}" ${t === filter && 'selected'}>${TYPES[t].plural}</option>`)}</select></label>`;
 /** Balk onder de tabbladen. */
 const toolbar = (range, extra = '') => html`<div class="tools"><button class="flat" data-act="edit">${icon('copy', 18)}<span id="elabel">Widgets bewerken</span></button>${period(range)}${liveBadge()}<p id="lead"></p>${extra}
@@ -259,7 +259,7 @@ function apparaten(el) {
 }
 
 /* ---------- rondes ---------- */
-const R = { type: null, bin: 60, tree: 25, dagen: 7 };
+const R = { type: null, bin: 60, tree: 25, dagen: PRE?.demo ? 0 : 7 };
 const doneNow = new Set();
 function rondes(el) { return ronde.scherm(el); }
 
@@ -501,7 +501,7 @@ const act = {
   },
   toonww: e => { const i = e.previousElementSibling, aan = i.type === 'password'; i.type = aan ? 'text' : 'password'; e.textContent = aan ? 'Verberg' : 'Toon'; e.setAttribute('aria-label', aan ? 'Wachtwoord verbergen' : 'Wachtwoord tonen'); i.focus(); },
   logout: async () => { await api('POST', '/logout'); if (DICHT || POORT) location.assign('inloggen'); else location.reload(); },
-  demo: async () => { await api('POST', '/demo-login'); start(); },
+  kosten: () => kosten(),
   mode: e => login(e.dataset.v),
 };
 const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, ritten: mijn => straat.ritten(mijn), problemen: () => straat.aantal(), openProject, projectForm, etaText, alertText });
@@ -566,6 +566,13 @@ async function binnen() {
   // de gegevens komen alvast binnen, maar de app wordt pas opgebouwd als de film klaar is: samen gaat de film haperen
   const vooraf = load(); vooraf.catch(() => {}); $('.login')?.classList.add('vertrekt'); await film.speel(() => start(vooraf));
 }
+/** De prijscalculator, ook zonder account. */
+const kosten = () => import('./kosten.js').then(k => k.kosten(api)).catch(e => toast(e.message));
+/** De balk die in de demo altijd zegt dat het om voorbeelden gaat. */
+function demobalk() {
+  document.body.classList.add('demo'); const b = document.createElement('div'); b.id = 'demobalk'; document.body.append(b);
+  put(b, html`<span>Demo<i> met verzonnen gegevens</i></span><a href="inloggen#prijs">Wat kost het?</a><a href="inloggen">Inloggen</a>`);
+}
 function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;
   const reg = mode === 'register';
@@ -574,9 +581,10 @@ function login(mode = 'login') {
     <form data-form="${mode}">${reg && html`<label>Organisatie<input name="org" required autocomplete="organization"></label><label>Je naam<input name="name" required autocomplete="name"></label>`}
       <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<span class="ww"><input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}"><button type="button" data-act="toonww" aria-label="Wachtwoord tonen">Toon</button></span>${reg && html`<small>Minstens 10 tekens</small>`}</label>
       <button class="btn">${reg ? 'Account aanmaken' : 'Inloggen'}</button></form>
+    ${!reg && html`<div class="kennis"><p>Nog geen klant?</p><a class="btn quiet" href="demo">${icon('eye', 19)}Bekijk de demo</a><button type="button" class="btn quiet" data-act="kosten">${icon('kaartje', 19)}Wat kost het?</button></div>`}
     ${pub.signup || reg ? html`<button class="link" data-act="mode" data-v="${reg ? 'login' : 'register'}">${reg ? 'Ik heb al een account' : 'Nieuw? Maak een account'}</button>` : html`<p class="note">Nog geen account? Vraag het aan de beheerder van je organisatie.</p>`}
-    ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}
-    ${pub.demo && html`<button class="btn quiet" data-act="demo">Bekijk de demo</button>`}</div></div>`);
+    ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}</div></div>`);
+  if (location.hash === '#prijs') { history.replaceState(null, '', location.pathname); kosten(); }
   setTimeout(() => import('./film.js').then(f => $('.poster') && f.rijAlvast($('.poster'), $('.entry'))).catch(() => {}), 300); // de rit achter het inloggen
 }
 /* Wie een sticker scant en de code uit het adres haalt, mag niet bij het inlogscherm uitkomen. Inloggen kan daarom alleen op /inloggen en in de app
@@ -595,7 +603,7 @@ async function start(vooraf) {
     pub = await api('GET', '/public').catch(() => ({}));
     return login(location.hash === '#hoofdaccount' ? 'register' : 'login'); // het hoofdaccount maakt zichzelf één keer aan
   }
-  gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
+  if (PRE?.demo) demobalk(); else gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
   shell(); go();
   if (!S.bewaard) live(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
 }

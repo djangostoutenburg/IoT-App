@@ -9,6 +9,10 @@
       {
         "source": "/inloggen",
         "destination": "/index.html"
+      },
+      {
+        "source": "/demo",
+        "destination": "/demo.html"
       }
     ],
     "predeploy": [

@@ -5,9 +5,10 @@ import { vakkenVan } from './shared/vorm.js';
 import { heeftCode, isAsset } from './shared/types.js';
 import { teamRoute } from './shared/team.js';
 import { opgepakt, vakken } from './shared/toets.js';
-// Alleen voor de losse versie zonder server (npm run preview): begint leeg en bewaart wat je maakt in deze browser.
-const { state, kaart } = await (await fetch('data/snapshot.json')).json();
-const KEY = 'bor-iot-eigen', keep = (() => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } })();
+// De app zonder server. Voor de losse versie (npm run preview): begint leeg en bewaart wat je maakt in deze browser.
+// Voor de demo (demo.js): begint met voorbeelden en bewaart niets.
+const DEMO = window.borDemo, { state, kaart } = DEMO ?? await (await fetch('data/snapshot.json')).json();
+const KEY = 'bor-iot-eigen', keep = DEMO?.keep ?? (() => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } })();
 const S = { ...state, projects: keep.projects ?? [], devices: keep.devices ?? [], rules: state.rules.map(r => ({ ...r, ...keep.rules?.[r.id] })) }, visits = keep.visits ?? {};
 let next = keep.next ?? 1, ping = () => {};
 const zaken = keep.zaken ?? {}, NU = Symbol('nu'), vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? Date.now() : v])), lijst = s => zaken[s] ?? [];
@@ -22,7 +23,7 @@ const bezoeken = () => Object.entries(visits).flatMap(([d, l]) => l.map(v => ({ 
 const need = (ok, msg) => { if (!ok) throw new Error(msg); }, conf = (type, c) => ({ ...(type === 'bin' && { vol_dagen: c.vol_dagen ?? null }), ...gegevens(type, c, need) });
 const bekijk = d => { const r = d.type !== 'bin' ? bekijkBeurt(d, { bezoeken: visits[d.id] }) : bekijkBak(d, { legingen: visits[d.id] ?? [], gemeld: volGemeld(kast, d.id), rules: S.rules }); return { ...r, alerts: r.alerts.map(a => opgepakt(a, lijst('acks'))) }; }, alles = () => S.devices.map(d => ({ d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, ...bekijk(d).d }, alerts: bekijk(d).alerts }));
 const DUUR = { '24h': [864e5, 18e5], '7d': [7 * 864e5, 72e5], '30d': [30 * 864e5, 288e5] }, duur = p => DUUR[/range=(\w+)/.exec(p)[1]] ?? DUUR['7d'];
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: S.projects, devices: S.devices, visits, zaken, team, wens: keep.wens, rollen: S.org.rollen, stijl: { kleur: S.org.kleur, logo: S.org.logo }, next, rules: Object.fromEntries(S.rules.map(r => [r.id, { value: r.value, enabled: r.enabled }])) })); } catch { /* dan blijft het tot je ververst */ } };
+const save = () => { if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify({ projects: S.projects, devices: S.devices, visits, zaken, team, wens: keep.wens, rollen: S.org.rollen, stijl: { kleur: S.org.kleur, logo: S.org.logo }, next, rules: Object.fromEntries(S.rules.map(r => [r.id, { value: r.value, enabled: r.enabled }])) })); } catch { /* dan blijft het tot je ververst */ } };
 const dev = id => S.devices.find(d => d.id === +id), ok = { ok: true };
 const table = [
   ['GET', /^\/state$/, () => { const x = alles(); return structuredClone({ ...S, ...extraStand(kast, bezoeken()), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)), now: Date.now() }); }],
@@ -41,7 +42,7 @@ const table = [
   ['PUT', /^\/rules\/(\d+)$/, (id, b) => { if (b.value !== undefined && !Number.isFinite(b.value)) throw new Error('Vul een getal in'); Object.assign(S.rules.find(x => x.id === +id), b); ping(); return ok; }],
 ];
 window.borPreview = {
-  kaart, live: f => { ping = f; },
+  kaart, demo: !!DEMO, live: f => { ping = f; },
   api: async (method, path, body) => {
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) { const r = await fn(...x.slice(1), body); if (method !== 'GET') save(); return r; } }
     const [pad, vraag] = path.split('?'), e = await extraRoute(kast, method, pad, structuredClone(body), new URLSearchParams(vraag)) ?? await teamRoute(teamkast, method, pad, structuredClone(body)); if (e) { if (method !== 'GET') { save(); ping(); } return e.uit; }

@@ -4,7 +4,7 @@ import { posix } from 'node:path';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 rmSync('web', { recursive: true, force: true });
 cpSync('public', 'web', { recursive: true }); cpSync('shared', 'web/shared', { recursive: true });
-rmSync('web/preview.js'); rmSync('web/meld.js');
+rmSync('web/meld.js');
 const MELD = process.env.MELD ?? ''; if (MELD && !/^https:\/\/[a-z0-9-]+\.web\.app$/.test(MELD)) throw new Error('MELD is geen goed adres');
 writeFileSync('web/shared/firebase.js', readFileSync('shared/firebase.js', 'utf8').replace("MELD = ''", `MELD = '${MELD}'`));
 writeFileSync('web/index.html', readFileSync('public/index.html', 'utf8').replace('src="app.js"', 'src="cloud.js"'));

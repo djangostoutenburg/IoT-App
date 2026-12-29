@@ -46,6 +46,7 @@ function stream(req, res, user) {
 async function serveFile(path, req, res) {
   let rel; try { rel = normalize(decodeURIComponent(path)); } catch { throw new Fail(400, 'Ongeldig pad'); }
   if (rel === sep || rel === sep + 'inloggen') rel = '/index.html';
+  if (rel === sep + 'demo') rel = '/demo.html';
   const base = rel.startsWith('/shared/') ? root : join(root, 'public');
   if (rel.includes('..') || rel.includes('\0')) throw new Fail(404, 'Niet gevonden');
   const data = await readFile(join(base, rel)).catch(() => { throw new Fail(404, 'Niet gevonden'); });

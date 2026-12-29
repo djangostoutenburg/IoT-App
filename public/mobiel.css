@@ -70,7 +70,7 @@ dialog header{position:sticky;top:0;z-index:1200;background:var(--bg);margin:0 -
 dialog .acts .btn:not(.small){flex:1 1 auto}#wmap{border-radius:16px;overflow:hidden;height:250px}.wait{border-radius:14px}
 #toast{bottom:calc(76px + var(--onder));border-radius:14px;width:max-content}
 
-.login{display:block;background:var(--page)}.entry{position:relative;width:100%;box-shadow:none;margin-top:-26px;border-radius:26px 26px 0 0;background:var(--page);min-height:calc(64dvh + 26px);align-content:start;padding:28px 24px calc(24px + var(--onder));max-width:none}.entry .logo{margin-bottom:0}.entry .mark{width:48px;height:48px}.entry form input{background:#fff}.entry h1{font:700 28px/1.2 var(--head);letter-spacing:-.02em}.entry .link{justify-content:center}
+.login{display:block;background:var(--page)}.entry{position:relative;width:100%;box-shadow:none;margin-top:-26px;border-radius:26px 26px 0 0;background:var(--page);min-height:calc(73dvh + 26px);align-content:start;padding:28px 24px calc(24px + var(--onder));max-width:none}.entry .logo{margin-bottom:0}.entry .mark{width:48px;height:48px}.entry form input{background:#fff}.entry h1{font:700 28px/1.2 var(--head);letter-spacing:-.02em}.entry .link{justify-content:center}
 
 @keyframes op{from{transform:translateY(60%);opacity:.3}}@keyframes licht{from{opacity:0}}@keyframes erin{from{transform:translateX(34%);opacity:0}}@keyframes eruit{from{transform:translateX(-22%);opacity:0}}
 #view.erin{animation:erin .26s cubic-bezier(.2,.8,.2,1)}#view.eruit{animation:eruit .24s cubic-bezier(.2,.8,.2,1)}#view.wisselt{animation:licht .16s}#app{overflow:hidden}
@@ -108,3 +108,6 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}html{touch-action
 .lagen .lijst{max-height:27dvh}.lagen .laagrij{min-height:44px}.lagen .laagrij span{font-size:16px}.lagen .laagrij span{display:block}.lagen .laagrij small{display:inline!important}.lagen .acts .btn{min-height:42px}.lagen p{font-size:14px}
 
 .gtools{padding:8px 16px 0}.gtools .seg{width:100%;display:flex}.gtools .seg button{flex:1;justify-content:center}.gtools .btn,.gtools input{width:100%;max-width:none;margin:0}#gvak,.bedrijven{padding:14px 16px 24px}.mensen button,.bkop{padding:10px 14px;gap:12px}.rol{font-size:13px;padding:3px 9px}
+
+/* Demo: de balk staat onder het menu, alles erboven schuift mee omhoog */
+body.demo{--onder:calc(env(safe-area-inset-bottom,0px) + 46px)}#demobalk{left:0;right:0;bottom:0;transform:none;border-radius:0;box-shadow:none;height:calc(46px + env(safe-area-inset-bottom,0px));padding:0 10px env(safe-area-inset-bottom,0px) 18px;z-index:1000}#demobalk i{display:none}#demobalk span{margin-right:auto}#demobalk a{min-height:44px}#demobalk a:last-child{background:none;color:#fff}

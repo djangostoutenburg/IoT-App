@@ -1,3 +1,4 @@
+import { TARIEF, openbaar } from '../shared/prijs.js';
 import { all, get, run, tx } from './db.js';
 import { kaartZoom, KINDS, METRICS, TYPES, heeftCode } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
@@ -130,6 +131,7 @@ export const routes = [
     run('INSERT INTO zaken(soort,id,org,ts,status,data) VALUES(?,?,?,?,?,?)', 'bewoners', String(kast({}).id()), b.org, Date.now(), 'open', JSON.stringify({ ...v, bord: b.id, device: JSON.parse(b.data).device, ts: Date.now(), status: 'open' })); changed(b.org);
     return { ok: true };
   }],
+  ['GET', '/api/prijzen', null, () => { const h = all(U).map(persoon).find(u => u.hoofd); return openbaar((h && abo(h.org).tarief) ?? TARIEF); }],
   ['GET', '/api/public', null, () => ({ demo: !!process.env.DEMO, signup: process.env.OPEN_REGISTRATION === '1' })],
 
   ['POST', '/api/register', null, async ({ body, ip, setCookie }) => {

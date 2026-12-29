@@ -6,7 +6,7 @@ import { DICHTBIJ, STANDEN, VER, bladeren, hoortBij, schaal, trossen, wx, wy } f
 import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 
-const PRE = window.borPreview; let source;
+const PRE = window.borPreview?.kaart && window.borPreview; let source; // de demo gebruikt gewoon de echte kaart
 const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';
 
 /** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */

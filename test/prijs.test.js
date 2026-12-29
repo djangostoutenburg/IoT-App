@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANS } from '../shared/abonnement.js';
-import { TARIEF, aboPrijs, pakketPrijs, pastIn, reken, tariefVan } from '../shared/prijs.js';
+import { TARIEF, aboPrijs, openbaar, pakketPrijs, pastIn, reken, tariefVan, uitOpenbaar } from '../shared/prijs.js';
 
 test('de formule telt vast bedrag, staffel en extra gebruikers op', () => {
   const r = reken({ assets: 500, users: 10 }, TARIEF); // 20 + 200 × 0,50 + 300 × 0,30 + 5 × 1,50
@@ -22,4 +22,8 @@ test('eigen prijs per pakket, en op maat rekent de formule', () => {
 test('een verkeerd tarief wordt geweigerd', () => {
   for (const o of [{ basis: -1 }, { basis: 1.5 }, { korting: 101 }, { staffel: [] }, { staffel: [{ tot: 200, prijs: 1 }, { tot: 100, prijs: 1 }, { prijs: 1 }] }, { pakket: { team: 'x' } }, { minimum: undefined }]) assert.throws(() => tariefVan({ ...TARIEF, ...o }), JSON.stringify(o));
   assert.deepEqual(tariefVan(TARIEF), TARIEF);
+});
+test('het inlogscherm rekent met dezelfde prijzen, zonder je eigen kosten te tonen', () => {
+  const t = tariefVan({ ...TARIEF, basis: 3000, kostKlant: 500, kostAsset: 2, contact: 'verkoop@voorbeeld.nl' }), o = openbaar(t); assert.ok(!/kost/i.test(JSON.stringify(o)));
+  assert.equal(reken({ assets: 700, users: 9 }, uitOpenbaar(o)).maand, reken({ assets: 700, users: 9 }, t).maand); for (const contact of ['geen adres', 'a@b.nl?cc=x@y.nl']) assert.throws(() => tariefVan({ ...TARIEF, contact }));
 });

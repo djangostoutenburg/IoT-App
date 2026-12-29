@@ -1,5 +1,6 @@
 // De app op Firebase: inloggen via Authentication, gegevens in Firestore. Biedt app.js dezelfde aanroepen als de eigen server.
 import * as F from './vendor/firebase.js';
+import { TARIEF, openbaar } from './shared/prijs.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
 import { kaartZoom, METRICS, TYPES, heeftCode, isAsset } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
@@ -264,7 +265,8 @@ const teamkast = () => {
     maakUser: (org, u) => maakLogin(u.email, async user => { await wacht(F.setDoc(van(user.uid), { org: org.id, name: u.name, email: user.email, role: u.role, rechten: u.rechten, ...(org.dicht && { dicht: true }), ...(org.tot && { tot: org.tot }) })); }),
     zetUser: (u, o) => wacht(F.updateDoc(van(u.id), o)), wegUser: u => wacht(F.deleteDoc(van(u.id))), reset: async u => { await F.sendPasswordResetEmail(auth, u.email); return { mail: true }; },
     zetRollen: (org, rollen, l, rechten) => bij(org, { rollen }, l, { rechten }), maakOrg: (o, u) => maakLogin(u.email, user => nieuwBedrijf(o, { id: user.uid, name: u.name, email: user.email })), zetOrg: (org, o, l) => bij(org, o, l, { dicht: o.dicht, tot: o.tot }),
-    tarief: () => los('tarief', 'nu'), zetTarief: t => wacht(F.setDoc(F.doc(db, 'tarief', 'nu'), t)),
+    tarief: async () => { const [t, o] = await Promise.all([los('tarief', 'nu'), los('openbaar', 'prijzen')]); if (t && !o) F.setDoc(F.doc(db, 'openbaar', 'prijzen'), openbaar(t)).catch(() => {}); return t; }, // opgeslagen voordat het inlogscherm prijzen had
+    zetTarief: t => { const b = F.writeBatch(db); b.set(F.doc(db, 'tarief', 'nu'), t); b.set(F.doc(db, 'openbaar', 'prijzen'), openbaar(t)); return wacht(b.commit()); },
     contract: id => los('contracten', id), wens: id => los('aanvragen', id), contracten: () => elk('contracten'), wensen: () => elk('aanvragen'), zetContract: (id, c) => wacht(F.setDoc(F.doc(db, 'contracten', id), c)), zetWens: (id, w) => wacht(w ? F.setDoc(F.doc(db, 'aanvragen', id), w) : F.deleteDoc(F.doc(db, 'aanvragen', id))),
   };
 };
@@ -344,6 +346,7 @@ const table = [
 ];
 const zonder = { // werkt ook als je niet bent ingelogd
   'GET /public': () => ({ signup: false, reset: true }),
+  'GET /prijzen': async () => (await wacht(F.getDoc(F.doc(db, 'openbaar', 'prijzen')))).data() ?? openbaar(TARIEF),
   'POST /login': async b => { await F.signInWithEmailAndPassword(auth, b.email.trim(), b.password); await open(); return ok; },
   'POST /reset': async b => { await F.sendPasswordResetEmail(auth, b.email.trim()); return ok; },
   'POST /register': async b => { // alleen voor het hoofdaccount, de eerste keer
