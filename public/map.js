@@ -185,7 +185,7 @@ export const fijneLijn = (l, o) => new FijneLijn(l, { smoothFactor: .3, pane: 'r
 export function drawRoute(map, start, lijn, stops, ik, onClick) {
   const g = L.layerGroup().addTo(map), merk = (p, h, o) => L.marker([p.lat, p.lng], { ...o, icon: L.divIcon({ className: 'pinwrap', html: h, iconSize: [0, 0] }) }).addTo(g);
   if (lijn.length) for (const className of ['m-kant', 'm-weg']) fijneLijn(lijn, { className, interactive: false }).addTo(g);
-  merk(start, ik ? '<span class="nik"></span>' : '<span class="depot">Start</span>', { interactive: false, zIndexOffset: 500 });
+  if (start) merk(start, ik ? '<span class="nik"></span>' : '<span class="depot">Start</span>', { interactive: false, zIndexOffset: 500 });
   stops.forEach((s, i) => merk(s, `<span class="stop ${s.status}">${i + 1}</span>`, { title: s.name, zIndexOffset: 400 - i }).on('click', () => onClick(s.id)));
   return g;
 }

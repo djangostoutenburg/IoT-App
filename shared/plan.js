@@ -11,6 +11,8 @@ export const isDag = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) &
 export const plusDag = (dag, n) => new Date(utc(dag) + n * 864e5).toISOString().slice(0, 10);
 /** Hoeveel dagen b na a ligt. */
 export const tussenDagen = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+/** De dag waarop een ronde gereden wordt. Rondes van voor de weekplanning hebben er geen: dan de dag waarop ze zijn gemaakt. */
+export const ritDag = r => r.dag ?? dagVan(r.ts ?? Date.now());
 export const maandag = dag => plusDag(dag, -((new Date(utc(dag)).getUTCDay() + 6) % 7));
 /** Het weeknummer zoals op een Nederlandse kalender. */
 export function weekVan(dag) { const donderdag = plusDag(maandag(dag), 3); return Math.floor(tussenDagen(donderdag.slice(0, 4) + '-01-01', donderdag) / 7) + 1; }

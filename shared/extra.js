@@ -7,7 +7,7 @@ import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
 import { taakVan, heelKlaar } from './beurt.js';
-import { planRoutes } from './plan.js';
+import { dagVan, isDag, planRoutes, tussenDagen } from './plan.js';
 
 export const PROBLEEM = { kapot: 'Kapot of beschadigd', gevaar: 'Gevaarlijke situatie', groen: 'Dode takken of zieke plant', vol: 'Vol', naast: 'Afval ernaast', vies: 'Vies', graffiti: 'Graffiti of stickers', anders: 'Iets anders' };
 /** Wat er aan deze soort asset kan mankeren. Zonder soort: een plek op de kaart. */
@@ -46,6 +46,7 @@ export const voortgang = (rit, visits) => { const klaar = rit.stops.filter(id =>
 
 /** Wat iemand ziet die een geblokkeerde QR-code scant. */
 export const GEBLOKKEERD = 'Deze code is geblokkeerd en werkt niet meer.';
+const ritDatum = d => { need(isDag(d) && Math.abs(tussenDagen(dagVan(Date.now()), d)) <= 3660, 'Kies een datum'); return d; };
 /** Wat er in de toestand bij komt. */
 export function extraStand(k, visits) {
   const eigen = k.open('problemen'), ids = new Set(k.open('bewoners').map(b => b.device)), plek = new Map(ids.size ? k.devices().filter(d => ids.has(d.id)).map(d => [d.id, d]) : []), bewoner = k.open('bewoners').flatMap(b => { const d = plek.get(b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
@@ -75,14 +76,20 @@ export const extraRoutes = [
   ['POST', /^\/problemen\/(\d+)\/klaar$/, 'oplos', async (k, id, b) => { await k.wijzig(b.bewoner ? 'bewoners' : 'problemen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
   ['DELETE', /^\/problemen\/(\d+)$/, 'weg', async (k, id, _, q) => { const b = q.get('bewoner'); if (!b && await k.foto(id).catch(() => null)) await k.weg('fotos', id); await k.weg(b ? 'bewoners' : 'problemen', id); return { ok: true }; }],
 
+  ['GET', /^\/ritten\/klaar$/, 'zronde', async k => zonderNamen(k.me, (await k.klaar('ritten')).filter(r => heeft(k.me, 'zteam') || String(r.voor) === String(k.me.id)))],
   ['POST', /^\/ritten$/, 'vrij|ronde', async (k, _, b) => {
     const stops = [...new Set(b.stops ?? [])]; need(stops.length > 0 && stops.length <= 100, 'Kies 1 tot 100 stops');
     const l = stops.map(id => k.devices().find(d => d.id === id)); need(l.every(d => d && d.project === l[0].project), 'Deze stops horen niet bij hetzelfde project');
     const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam');
     need(String(b.voor) === String(k.me.id) || heeft(k.me, 'ronde'), 'Je mag geen ronde aan een ander geven');
-    const id = k.id(); await k.zet('ritten', id, { naam, project: l[0].project, stops, voor: b.voor, voor_naam: String(b.voor) === String(k.me.id) ? k.me.name : tekst(b.voor_naam, 120, 'De naam'), by: k.me.name, ts: k.NU, status: 'open' });
+    const id = k.id(); await k.zet('ritten', id, { naam, project: l[0].project, stops, dag: ritDatum(b.dag ?? dagVan(Date.now())), voor: b.voor, voor_naam: String(b.voor) === String(k.me.id) ? k.me.name : tekst(b.voor_naam, 120, 'De naam'), by: k.me.name, ts: k.NU, status: 'open' });
     return { id };
   }],
+  ['PUT', /^\/ritten\/(\d+)$/, 'ronde', async (k, id, b) => { // naar een andere dag of een andere medewerker
+    const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam'); need(b.voor, 'Kies een medewerker');
+    await k.wijzig('ritten', id, { naam, dag: ritDatum(b.dag), voor: b.voor, voor_naam: tekst(b.voor_naam, 120, 'De naam') }); return { ok: true };
+  }],
+  ['DELETE', /^\/ritten\/(\d+)$/, 'ronde|weg|vrij', async (k, id) => { const r = k.open('ritten').find(y => String(y.id) === id); need(r, 'Niet gevonden'); need(heeft(k.me, 'ronde|weg') || String(r.voor) === String(k.me.id), 'Deze ronde is van een collega'); await k.weg('ritten', id); return { ok: true }; }],
   ['POST', /^\/ritten\/(\d+)\/klaar$/, 'werk|ronde', async (k, id) => { const r = k.open('ritten').find(y => String(y.id) === id); need(r, 'Niet gevonden'); need(String(r.voor) === String(k.me.id) || heeft(k.me, 'ronde|vrij'), 'Deze ronde is van een collega'); await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
 
   ['POST', /^\/borden$/, 'code|plaats', async (k, _, b) => { // maakt een code voor elke asset die er nog geen heeft; de sticker is openbaar, dus de naam van de asset staat er niet in

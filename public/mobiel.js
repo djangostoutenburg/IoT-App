@@ -108,7 +108,7 @@ export function telefoon(x) {
       renew($('#msoort'), soorten.length > 1 && html`<button data-act="msoort" data-v="" aria-pressed="${!soort}">${icon('asset', 19)}Alles</button>${soorten.map(t => html`<button data-act="msoort" data-v="${t}" aria-pressed="${t === soort}">${icon(t, 19)}${TYPES[t].plural}</button>`)}`);
       const tel = s => all.filter(d => d.status === s).length;
       if (kies && !tel(kies)) kies = '';
-      renew($('#mhero'), html`${x.ritten(true)}${hero()}`);
+      renew($('#mhero'), html`${x.ritten()}${hero()}`);
       const standen = Object.keys(ORDE).filter(tel), naam = s => soort === 'bin' ? statusNaam(s) : ALGEMEEN[s];
       renew($('#mchips'), standen.length > 1 && html`<button data-act="mkies" data-v="" aria-pressed="${!kies}">Alle ${all.length}</button>${standen.map(s => html`<button data-act="mkies" data-v="${s}" aria-pressed="${kies === s}">${naam(s)} ${tel(s)}</button>`)}`);
       const l = all.filter(d => (!kies || d.status === kies) && d.name.toLowerCase().includes(zoek.toLowerCase())).sort((a, b) => ORDE[a.status] - ORDE[b.status] || (b.value ?? -1) - (a.value ?? -1));
@@ -168,9 +168,9 @@ export function telefoon(x) {
     mkies: e => { kies = e.dataset.v; x.view.update(); },
     mduur: e => { x.D.range = e.dataset.v; e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e)); x.view.duur(); },
     ronde: e => {
-      const v = e?.dataset.v || 'bin', boom = v === 'tree'; x.R.keuze = null; x.R.type = v; if (!boom && v !== 'bin') { location.hash = 'rondes'; return; }
-      if (boom) { const g = rulesFor(x.S.rules, 'tree', {}, 'soil').map(r => r.value); if (g.length) x.R.tree = Math.max(10, Math.min(50, Math.ceil(Math.max(...g) / 5) * 5)); location.hash = 'rondes'; return; }
-      const g = rulesFor(x.S.rules, 'bin', {}, 'fill').map(r => r.value); if (g.length) x.R.bin = Math.max(10, Math.min(95, Math.floor(Math.min(...g) / 5) * 5)); location.hash = 'rondes'; },
+      const v = e?.dataset.v || 'bin', boom = v === 'tree'; x.R.keuze = x.R.geef = null; x.R.type = v; if (!boom && v !== 'bin') { location.hash = 'rondes-nieuw'; return; }
+      if (boom) { const g = rulesFor(x.S.rules, 'tree', {}, 'soil').map(r => r.value); if (g.length) x.R.tree = Math.max(10, Math.min(50, Math.ceil(Math.max(...g) / 5) * 5)); location.hash = 'rondes-nieuw'; return; }
+      const g = rulesFor(x.S.rules, 'bin', {}, 'fill').map(r => r.value); if (g.length) x.R.bin = Math.max(10, Math.min(95, Math.floor(Math.min(...g) / 5) * 5)); location.hash = 'rondes-nieuw'; },
   };
   return { shell, scherm, nav, overzicht, meer, apparaat, act };
 }

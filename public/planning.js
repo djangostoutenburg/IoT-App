@@ -6,7 +6,7 @@ import { html, put, renew, $, icon, ago, herkomst, termijn, toast } from './ui.j
 
 const opDatum = (dag, o) => new Date(dag + 'T12:00').toLocaleDateString('nl-NL', o), hoofdletter = t => t[0].toUpperCase() + t.slice(1);
 const lang = dag => hoofdletter(opDatum(dag, { weekday: 'long', day: 'numeric', month: 'long' })), stuks = n => `${n} ${n === 1 ? 'taak' : 'taken'}`;
-const zin = t => t && hoofdletter(t), initialen = n => n.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const zin = t => t && hoofdletter(t), initialen = n => n.split(/\s+/).filter(w => /^[\p{L}\d]/u.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
 export function planner(x) {
   const dlg = $('#dialog'), kop = t => html`<header><h2>${t}</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`, open = h => { put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };

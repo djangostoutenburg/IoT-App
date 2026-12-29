@@ -6,6 +6,7 @@ import { html, put, renew, $, icon, nl, stand, taak, aanBeurt } from './ui.js';
 import { makeMap, drawRoute, fit } from './map.js';
 import { km, volgorde } from './shared/route.js';
 import { VERVOER, bijWeg, einde, strak, tijden, zoekRoute } from './shared/weg.js';
+import { dagNaam } from './rittenbord.js';
 import { duur, net, vervoer } from './navi.js';
 
 /** Zoveel stops passen er in één ronde. */
@@ -18,12 +19,12 @@ export function rondrit(x) {
     put(el, html`<div class="eigenrit" id="eigenrit"></div>`); const update = () => $('#eigenrit') && renew($('#eigenrit'), x.eigen()); update(); return { update };
   }
   function scherm(el) {
-    if (!x.can('vrij')) return toegewezen(el);
+    if (!x.can('vrij')) return toegewezen(el); if (location.hash !== '#rondes-nieuw') return x.bord(el);
     const { S, R } = x, eigen = S.devices.filter(d => !d.config.public), beurt = Object.keys(TYPES).filter(t => eigen.some(d => d.type === t && d.beurt?.dagen)), keuzes = [beurt.length && ['alles', 'Alles wat aan de beurt is'], eigen.some(d => d.type === 'bin') && ['bin', 'Prullenbakken legen'], S.devices.some(d => d.type === 'tree' && !d.beurt) && ['tree', 'Bomen met droge grond'], ...beurt.map(t => ['s-' + t, 'Alleen ' + TYPES[t].plural.toLowerCase()])].filter(Boolean);
     if (keuzes.length && !keuzes.some(k => k[0] === R.type)) { R.type = keuzes[0][0]; R.keuze = null; }
     const bin = R.type === 'bin', boom = R.type === 'tree', dag = !bin && !boom, schuif = dag ? 'dagen' : R.type, n = nu = { dood: false, beurt: 0, sleutel: '', fase: 'plek', stops: [], los: [], kies: false };
     if (plek && plek.project !== x.P.id) plek = null;
-    put(el, html`<section class="stage panel"><div id="map"></div></section><aside class="side panel" id="side">
+    put(el, html`<section class="stage panel"><div id="map"></div></section><aside class="side panel" id="side">${!x.tel() && html`<a class="rterug" href="#rondes">${icon('back', 18)}Naar de planning</a>`}<h2>Ronde maken</h2>${x.R.geef && html`<p class="rvoor">${icon('mensen', 18)}Voor ${x.R.geef.naam}, ${dagNaam(x.R.geef.dag).toLowerCase()}</p>`}
       ${keuzes.length > 1 && html`<label class="rwat">Wat ga je doen?<select id="rwat">${keuzes.map(([k, l]) => html`<option value="${k}" ${k === R.type && 'selected'}>${l}</option>`)}</select></label>`}
       <div id="ruit"></div><label class="slider"><span id="rl"></span><input id="rs" type="range" min="${dag ? 0 : 10}" max="${dag ? 60 : bin ? 95 : 50}" step="${dag ? 1 : 5}" value="${R[schuif]}"></label><div id="rb"></div></aside>`);
     const map = x.map = makeMap($('#map'), S); let laag, wekker;
@@ -68,7 +69,7 @@ export function rondrit(x) {
     function toon() {
       if (n.dood) return;
       const over = alle(), l = nodig(), klaar = l.filter(gedaan), u = n.uitslag;
-      renew($('#ruit'), html`${x.ritten()}${R.keuze && html`<div class="keuzebalk"><span>${R.keuze.length} ${R.keuze.length === 1 ? 'stop' : 'stops'} uit de planning</span><button class="btn quiet small" data-act="rvrij">Zelf kiezen</button></div>`}`);
+      renew($('#ruit'), html`${R.keuze && html`<div class="keuzebalk"><span>${R.keuze.length} ${R.keuze.length === 1 ? 'stop' : 'stops'} uit de planning</span><button class="btn quiet small" data-act="rvrij">Zelf kiezen</button></div>`}`);
       $('.slider').hidden = !!R.keuze; $('#rl').textContent = dag ? R.dagen ? `Alles wat binnen ${R.dagen} ${R.dagen === 1 ? 'dag' : 'dagen'} moet gebeuren` : 'Alleen wat vandaag moet gebeuren' : bin ? `Bakken die ongeveer ${R.bin}% vol zijn of meer` : `Bomen met bodemvocht tot ${R.tree}%`;
       let tel = 0; const rij = (d, i) => { const b = u?.benen[i]; tel += b?.sec ?? 0; return html`<li class="${gedaan(d) && 'done'}"><span class="stop ${d.status}">${gedaan(d) ? icon('check', 15) : i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${d.beurt ? `${taak(d)}${stand(d) && ', ' + stand(d).toLowerCase()}` : stand(d)}${b ? `, na ${duur(tel)}` : !d.beurt && x.etaText(d) ? ', ' + x.etaText(d) : ''}</small></span></button>
         <button class="btn quiet small" data-act="navigeer" data-id="${d.id}">${maaibaar(d) && x.can('werk') ? 'Maaien' : 'Route'}</button>${x.can('werk') && html`<button class="btn small" data-act="visit" title="${klaarwoord(d)}" data-id="${d.id}" ${gedaan(d) && 'disabled'}>${gedaan(d) ? 'Klaar' : d.beurt ? 'Gedaan' : klaarwoord(d)}</button>`}</li>`; };
@@ -79,7 +80,7 @@ export function rondrit(x) {
         ${n.fase === 'fout' && html`<p class="nfout" role="alert">${n.fout}</p>`}
         ${n.los.length > 0 && html`<p class="nfout">Geen weg gevonden bij ${n.los.map(d => d.name).join(', ')}. Die zit niet in de ronde. Staat de plek goed op de kaart?</p>`}
         ${u && html`<dl class="figs"><div><dt>Stops</dt><dd>${n.stops.length}<small> van ${over.length}</small></dd></div><div><dt>Afstand</dt><dd>${nl(u.m / 1000, 1)}<small> km</small></dd></div><div><dt>Reistijd</dt><dd class="klein">${duur(u.sec)}</dd></div></dl>
-          <button class="btn rstart" data-act="rrijd">${icon('nav', 20)}Start de ronde</button>${x.can('werk|ronde') && html`<button class="btn quiet rgeef" data-act="ritgeef">${icon(x.can('ronde') ? 'mensen' : 'route', 19)}${x.can('ronde') ? 'Zet uit voor een collega' : 'Bewaar deze ronde'}</button>`}`}
+          <button class="btn rstart" data-act="rrijd">${icon('nav', 20)}Start de ronde</button>${x.can('werk|ronde') && html`<button class="btn quiet rgeef" data-act="ritgeef">${icon(x.can('ronde') ? 'mensen' : 'route', 19)}${x.R.geef ? `Geef aan ${x.R.geef.naam}` : x.can('ronde') ? 'Zet in de planning' : 'Bewaar deze ronde'}</button>`}`}
         ${n.meer > 0 && html`<p class="note">Er zijn ${nl(n.meer)} assets aan de beurt. Dit is een ronde langs de ${MAX} die het dichtst bij je begin staan.</p>`}<div class="rvan">${start && html`<p class="note">${start}${u ? `, ${{ auto: 'met de auto', fiets: 'op de fiets', lopen: 'lopend' }[vervoer()] ?? VERVOER.auto}` : ''}.</p>`}
         <div class="acts"><button class="btn quiet small" data-act="rkies" aria-pressed="${n.kies}">${n.kies ? `${x.tel() ? 'Tik' : 'Klik'} nu op de kaart` : 'Kies ander begin'}</button>${plek && plek.soort !== 'ik' && html`<button class="btn quiet small" data-act="rplek">${icon('target', 17)}Mijn locatie</button>`}</div></div>
         <ol class="stops">${(n.stops.length ? n.stops.filter(d => l.includes(d) || x.S.devices.some(y => y.id === d.id)) : l.filter(d => !gedaan(d))).map(d => x.S.devices.find(y => y.id === d.id) ?? d).filter(d => !gedaan(d)).map(rij)}${klaar.map(rij)}</ol>`);

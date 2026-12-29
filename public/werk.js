@@ -1,7 +1,8 @@
 // Voor de mensen buiten: problemen met foto, uitgezette rondes en het scannen van een asset.
 import { PROBLEEM, FOTO_MAX, leesBord, problemenVan, voortgang } from './shared/extra.js';
 import { TAKEN, TYPES, heeftCode } from './shared/types.js';
-import { rechtenVan } from './shared/rechten.js';
+import { dagVan, ritDag } from './shared/plan.js';
+import { dagNaam, rijders, wieLijst } from './rittenbord.js';
 import { maaibaar } from './shared/maaien.js';
 import { gedaan } from './shared/beurt.js';
 import { VOL } from './shared/schatting.js';
@@ -103,27 +104,28 @@ export function werk(x) {
 
   /* ---------- uitgezette rondes ---------- */
   const mijn = r => String(r.voor) === String(x.S.me.id);
-  function ritten(alleenMijn) {
-    const l = hier(x.S.ritten).filter(r => !alleenMijn || mijn(r)); if (!l.length) return '';
+  function ritten() {
+    const l = hier(x.S.ritten).filter(mijn); if (!l.length) return '';
     return html`<ul class="ritten">${l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? []), n = r.stops.length, laatste = (x.S.visits ?? []).filter(v => klaar.includes(v.device) && v.ts >= r.ts).at(-1);
-      return html`<li><div><b>${r.naam}</b><small>${mijn(r) ? 'Voor jou' : 'Voor ' + r.voor_naam}, ${klaar.length} van ${n} klaar${laatste ? `, laatste ${ago(laatste.ts)}` : ''}</small><span class="meter"><i style="width:${klaar.length / n * 100}%"></i></span></div>
-        ${x.can('werk') && (mijn(r) || x.can('vrij')) && (over.length ? html`<button class="btn small" data-act="ritstart" data-id="${r.id}">${klaar.length ? 'Verder' : 'Start'}</button>` : html`<button class="btn small" data-act="ritklaar" data-id="${r.id}">Afronden</button>`)}${over.length > 0 && !mijn(r) && x.can('ronde') && html`<button class="iconbtn" data-act="ritklaar" data-sure data-id="${r.id}" aria-label="Ronde intrekken">${icon('x', 18)}</button>`}</li>`; })}</ul>`;
+      return html`<li><div><b>${r.naam}</b><small>${dagNaam(ritDag(r))}, ${klaar.length} van ${n} klaar${laatste ? `, laatste ${ago(laatste.ts)}` : ''}</small><span class="meter"><i style="width:${klaar.length / n * 100}%"></i></span></div>
+        ${x.can('werk') && (over.length ? html`<button class="btn small" data-act="ritstart" data-id="${r.id}">${klaar.length ? 'Verder' : 'Start'}</button>` : html`<button class="btn small" data-act="ritklaar" data-id="${r.id}">Afronden</button>`)}</li>`; })}</ul>`;
   }
   /** Alle rondes die voor mij klaarstaan, uit elk project, met de stops erbij. */
-  const vanMij = () => (x.S.ritten ?? []).filter(mijn);
+  const vanMij = () => (x.S.ritten ?? []).filter(mijn).sort((a, b) => ritDag(a).localeCompare(ritDag(b)));
   function eigen() {
     const l = vanMij(); if (!l.length) return html`<section class="panel"><h2>Er staat geen ronde voor je klaar</h2><p>Krijg je er een toegewezen, dan zie je hem hier.</p></section>`;
     return l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? []), stops = r.stops.map(x.byId).filter(Boolean), n = r.stops.length;
-      return html`<section class="panel"><header><div><h2>${r.naam}</h2><p>${[x.S.projects.length > 1 && x.S.projects.find(p => p.id === r.project)?.name, `${klaar.length} van ${n} klaar`].filter(Boolean).join(', ')}</p></div></header><div class="meter"><i style="width:${klaar.length / n * 100}%"></i></div>
+      return html`<section class="panel"><header><div><h2>${r.naam}</h2><p>${[dagNaam(ritDag(r)), x.S.projects.length > 1 && x.S.projects.find(p => p.id === r.project)?.name, `${klaar.length} van ${n} klaar`].filter(Boolean).join(', ')}</p></div></header><div class="meter"><i style="width:${klaar.length / n * 100}%"></i></div>
         <ol>${stops.map((d, i) => html`<li class="${klaar.includes(d.id) && 'done'}"><i class="stop ${d.status}">${klaar.includes(d.id) ? icon('check', 15) : i + 1}</i><button class="link" data-act="open" data-id="${d.id}">${d.name}</button></li>`)}</ol>
         ${x.can('werk') && (over.some(id => x.byId(id)) ? html`<button class="btn" data-act="ritstart" data-id="${r.id}">${icon('nav', 20)}${klaar.length ? 'Ga verder' : 'Start de ronde'}</button>` : html`<button class="btn" data-act="ritklaar" data-id="${r.id}">${icon('check', 20)}Afronden</button>`)}</section>`; });
   }
   async function geef(ids) {
     if (!ids.length) throw new Error('Er zijn geen stops om te geven');
-    const team = x.can('ronde') ? (await x.api('GET', '/users')).filter(u => !u.uit && (rechtenVan(u.role, x.S.org.rollen).includes('werk') || String(u.id) === String(x.S.me.id))) : [x.S.me]; N = { stops: ids };
-    open(html`${kop('Ronde uitzetten')}<form data-form="rit"><p>${ids.length} ${ids.length === 1 ? 'stop' : 'stops'} in de volgorde van de route. Iedereen ziet live welke al klaar zijn.</p>
-      <label>Naam<input name="naam" maxlength="80" required value="Ronde ${new Date().toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' })}"></label>
-      <label>Voor wie?<select name="voor">${team.map(u => html`<option value="${u.id}" ${String(u.id) === String(x.S.me.id) && 'selected'}>${u.name}${String(u.id) === String(x.S.me.id) ? ' (jij)' : ''}</option>`)}</select>${!x.can('ronde') && html`<small>Je mag geen ronde aan een ander geven.</small>`}</label>
+    const team = await rijders(x), g = x.R.geef, soorten = [...new Set(ids.map(id => x.byId(id)?.type).filter(Boolean))], vandaag = dagVan(Date.now()); N = { stops: ids };
+    open(html`${kop('Ronde uitzetten')}<form data-form="rit"><p>${ids.length} ${ids.length === 1 ? 'stop' : 'stops'} in de volgorde van de route. Je ziet live welke al klaar zijn.</p>
+      <label>Naam<input name="naam" maxlength="80" required value="${soorten.length === 1 ? TYPES[soorten[0]].plural : 'Ronde'} ${x.P.name.length < 40 ? x.P.name : ''}"></label>
+      <div class="twee"><label>Wanneer?<input type="date" name="dag" required min="${vandaag}" value="${g?.dag >= vandaag ? g.dag : vandaag}"></label>
+      <label>Voor wie?<select name="voor">${wieLijst(x, team, g?.voor ?? x.S.me.id)}</select></label></div>${!x.can('ronde') && html`<small>Je mag geen ronde aan een ander geven.</small>`}
       <button class="btn">Uitzetten</button></form>`);
     N.team = team;
   }
@@ -164,7 +166,7 @@ export function werk(x) {
 
   const vind = id => x.S.problemen.find(p => p.id === Number(id)), rit = id => x.S.ritten.find(r => r.id === Number(id));
   return {
-    eigen, mijnRondes: () => vanMij().length,
+    eigen, mijnRondes: () => vanMij().filter(r => ritDag(r) <= dagVan(Date.now())).length,
     problemen, ritten, opKaart, naarBak, vraag, gescand, aantal: () => hier(x.S.problemen).length,
     act: {
       pnieuw: e => meld(e?.dataset.id), scan,
@@ -175,9 +177,9 @@ export function werk(x) {
       pkaart: e => { const p = vind(e.dataset.id); if (!p) return; if (p.device) return x.opKaart(p.device); location.hash = 'kaart'; setTimeout(() => x.map?.setView([p.lat, p.lng], 18), 80); },
       pklaar: async e => { const p = vind(e.dataset.id); await x.api('POST', `/problemen/${e.dataset.id}/klaar`, { bewoner: !!p?.bewoner }); x.S.problemen = x.S.problemen.filter(y => y !== p); e.closest('.smeld')?.remove(); toast('Opgelost'); x.view?.update?.(); x.refresh(); },
       pweg: async e => { await x.api('DELETE', `/problemen/${e.dataset.id}${e.dataset.v ? '?bewoner=1' : ''}`); toast('Verwijderd'); x.view.oud?.(); },
-      planronde: e => { x.R.keuze = e.dataset.v.split(',').map(Number); x.R.type = x.R.keuze.every(id => x.byId(id)?.type === 'bin') ? 'bin' : 'alles'; location.hash = 'rondes'; },
-      ritstart: e => { const r = rit(e.dataset.id), { over } = voortgang(r, x.S.visits ?? []); x.rijd(over.filter(id => x.byId(id))); },
-      ritklaar: async e => { await x.api('POST', `/ritten/${e.dataset.id}/klaar`); toast('Ronde afgerond'); x.refresh(); },
+      planronde: e => { x.R.keuze = e.dataset.v.split(',').map(Number); x.R.type = x.R.keuze.every(id => x.byId(id)?.type === 'bin') ? 'bin' : 'alles'; x.R.geef = null; location.hash = 'rondes-nieuw'; },
+      ritstart: e => { const r = rit(e.dataset.id), { over } = voortgang(r, x.S.visits ?? []); if (dlg.open) dlg.close(); x.rijd(over.filter(id => x.byId(id))); },
+      ritklaar: async e => { await x.api('POST', `/ritten/${e.dataset.id}/klaar`); if (dlg.open) dlg.close(); toast('Ronde afgerond'); x.refresh(); },
       ritgeef: () => geef(x.stops()),
     },
     form: {
@@ -185,7 +187,7 @@ export function werk(x) {
         const id = N.device ?? (f.device ? Number(f.device) : null), r = await x.api('POST', '/problemen', { soort: f.soort, tekst: f.tekst, foto: N.foto, project: x.P.id, ...(id ? { device: id } : N.at) });
         dlg.close(); toast(r.later ? 'Bewaard. Wordt verstuurd zodra er internet is.' : 'Gemeld'); x.refresh();
       },
-      rit: async f => { const u = N.team.find(y => String(y.id) === f.voor); await x.api('POST', '/ritten', { naam: f.naam, stops: N.stops, voor: u.id, voor_naam: u.name }); dlg.close(); toast(`Ronde uitgezet voor ${u.name}`); x.refresh(); },
+      rit: async f => { const u = N.team.find(y => String(y.id) === f.voor); await x.api('POST', '/ritten', { naam: f.naam, stops: N.stops, dag: f.dag, voor: u.id, voor_naam: u.name }); dlg.close(); x.R.keuze = x.R.geef = null; toast(`Ronde uitgezet voor ${u.name}, ${dagNaam(f.dag).toLowerCase()}`); x.naarBord(f.dag); x.refresh(); },
     },
   };
 }

@@ -7,7 +7,7 @@ Plaats en bewaak alles wat er in de buitenruimte staat: prullenbakken, bomen, sp
 1. *Asset plaatsen*: kies de soort, geef een naam en prik de plek op de kaart. De sticker is meteen klaar om af te drukken.
 2. Een medewerker scant de sticker in de app en tikt aan dat het werk gedaan is. Bij een prullenbak vraagt de app hoe vol hij was.
 3. Een bewoner scant dezelfde sticker met de camera van zijn telefoon en meldt anoniem dat er iets mis is, zonder account.
-4. Rondes, planning, navigatie, meldingen en maandrapport rekenen daarmee.
+4. Rondes staan op een weekbord per medewerker (`public/rittenbord.js`). Rondes, planning, navigatie, meldingen en maandrapport rekenen daarmee.
 
 ### Soorten, taken en termijnen
 

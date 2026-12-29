@@ -100,6 +100,10 @@ test('problemen en rondes: controles en rechten', async () => {
   await doe('/problemen', { soort: 'kapot', device: 1, tekst: ' deksel los ' }); assert.deepEqual([z.problemen[0].tekst, z.problemen[0].project, z.problemen[0].by], ['deksel los', 1, 'Mo']);
   await assert.rejects(doe('/ritten', { naam: 'x', stops: [1], voor: 'u2', voor_naam: 'Bo' }), /rechten/); await assert.rejects(doe('/ritten', { naam: 'x', stops: [9], voor: 'u1' }, 'beheerder'), /project/);
   await doe('/ritten', { naam: 'x', stops: [1, 1], voor: 'u2', voor_naam: 'Bo' }, 'beheerder'); assert.deepEqual(z.ritten[0].stops, [1]);
+  { // naar een andere dag of medewerker, en weghalen
+    const met = (m, p, b, me) => extraRoute({ ...k(), me, wijzig: async (s, id, o) => Object.assign(z[s].find(y => y.id === Number(id)), o), weg: async (s, id) => { z[s] = z[s].filter(y => y.id !== Number(id)); } }, m, p, b, new URLSearchParams()), baas = { id: 'b', name: 'Sam', role: 'beheerder' }, mo = { id: 'u1', name: 'Mo', role: 'r', rechten: ['vrij', 'werk'] };
+    assert.match(z.ritten[0].dag, /^\d{4}-\d\d-\d\d$/); const w = { naam: 'y', dag: '2026-12-31', voor: 'u3', voor_naam: 'Al' }; await assert.rejects(met('PUT', '/ritten/5', w, mo), /rechten/); await assert.rejects(met('PUT', '/ritten/5', { ...w, dag: '2026-02-31' }, baas), /datum/); await met('PUT', '/ritten/5', w, baas); assert.deepEqual([z.ritten[0].dag, z.ritten[0].voor, z.ritten[0].naam], ['2026-12-31', 'u3', 'y']);
+    await assert.rejects(met('DELETE', '/ritten/5', null, mo), /collega/); await assert.rejects(met('DELETE', '/ritten/5', null, { ...mo, id: 'u3', rechten: ['werk'] }), /rechten/); await met('DELETE', '/ritten/5', null, { ...mo, id: 'u3' }); assert.equal(z.ritten.length, 0); }
   await doe('/borden', { devices: [1] }, 'beheerder'); assert.match(z.borden[0].id, /^[0-9A-Z]{16}$/); assert.equal((await doe('/borden', { devices: [1] }, 'beheerder')).uit.nieuw, 0); await assert.rejects(doe('/borden', { devices: [1] }), /rechten/); await assert.rejects(doe('/problemen/5/klaar', {}), /rechten/);
 });
 test('pdf heeft een kloppende inhoudsopgave', () => {
