@@ -70,7 +70,7 @@ dialog header{position:sticky;top:0;z-index:1200;background:var(--bg);margin:0 -
 dialog .acts .btn:not(.small){flex:1 1 auto}#wmap{border-radius:16px;overflow:hidden;height:250px}.wait{border-radius:14px}
 #toast{bottom:calc(76px + var(--onder));border-radius:14px;width:max-content}
 
-.login{display:block;background:var(--page)}.entry{min-height:100dvh;align-content:center;padding:calc(24px + var(--boven)) 24px calc(24px + var(--onder));max-width:none}.entry .logo{margin-bottom:8px}.entry .mark{width:60px;height:60px}.entry h1{font:700 28px/1.2 var(--head);letter-spacing:-.02em}.entry .link{justify-content:center}
+.login{display:block;background:var(--page)}.entry{position:relative;margin-top:-26px;border-radius:26px 26px 0 0;background:var(--page);min-height:calc(66dvh + 26px);align-content:start;padding:28px 24px calc(24px + var(--onder));max-width:none}.entry .logo{margin-bottom:0}.entry .mark{width:48px;height:48px}.entry form input{background:#fff}.entry h1{font:700 28px/1.2 var(--head);letter-spacing:-.02em}.entry .link{justify-content:center}
 
 @keyframes op{from{transform:translateY(60%);opacity:.3}}@keyframes licht{from{opacity:0}}@keyframes erin{from{transform:translateX(34%);opacity:0}}@keyframes eruit{from{transform:translateX(-22%);opacity:0}}
 #view.erin{animation:erin .26s cubic-bezier(.2,.8,.2,1)}#view.eruit{animation:eruit .24s cubic-bezier(.2,.8,.2,1)}#view.wisselt{animation:licht .16s}#app{overflow:hidden}

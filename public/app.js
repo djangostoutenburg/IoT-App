@@ -497,6 +497,7 @@ const act = {
     const email = $('[data-form=login] [name=email]').value.trim(); if (!email) throw new Error('Vul eerst je e-mailadres in');
     await api('POST', '/reset', { email }); toast('Als dit adres bekend is, krijg je een e-mail met een link');
   },
+  toonww: e => { const i = e.previousElementSibling, aan = i.type === 'password'; i.type = aan ? 'text' : 'password'; e.textContent = aan ? 'Verberg' : 'Toon'; e.setAttribute('aria-label', aan ? 'Wachtwoord verbergen' : 'Wachtwoord tonen'); i.focus(); },
   logout: async () => { await api('POST', '/logout'); if (DICHT || POORT) location.assign('inloggen'); else location.reload(); },
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
@@ -560,10 +561,10 @@ let pub = {};
 function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;
   const reg = mode === 'register';
-  put($('#app'), html`<div class="login"><div class="poster" aria-hidden="true"><p>Alles wat buiten staat op één kaart. Je ziet wat vandaag aandacht nodig heeft.</p></div>
+  put($('#app'), html`<div class="login"><div class="poster"><img src="poster.svg" alt=""><p>Alles wat buiten staat op één kaart. Je ziet wat vandaag aandacht nodig heeft.</p></div>
     <div class="entry"><a class="logo">${LOGO}</a><h1>${reg ? 'Account aanmaken' : 'Inloggen'}</h1>
     <form data-form="${mode}">${reg && html`<label>Organisatie<input name="org" required autocomplete="organization"></label><label>Je naam<input name="name" required autocomplete="name"></label>`}
-      <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}">${reg && html`<small>Minstens 10 tekens</small>`}</label>
+      <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<span class="ww"><input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}"><button type="button" data-act="toonww" aria-label="Wachtwoord tonen">Toon</button></span>${reg && html`<small>Minstens 10 tekens</small>`}</label>
       <button class="btn">${reg ? 'Account aanmaken' : 'Inloggen'}</button></form>
     ${pub.signup || reg ? html`<button class="link" data-act="mode" data-v="${reg ? 'login' : 'register'}">${reg ? 'Ik heb al een account' : 'Nieuw? Maak een account'}</button>` : html`<p class="note">Nog geen account? Vraag het aan de beheerder van je organisatie.</p>`}
     ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}
