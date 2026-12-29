@@ -4,10 +4,11 @@ import { gedaan, primair } from './shared/beurt.js';
 import { html, put, renew, raw, $, icon, bak, stand, cijfer, bron, herkomst } from './ui.js';
 import { makeMap, markers, fit, randkleur } from './map.js';
 import { zoeker } from './zoek.js';
+import { bgt } from './bgt.js';
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function thuis(x) {
-  let gekozen, project = null, uit = false, lijnen = {};
+  let gekozen, project = null, uit = false, lijnen = {}, wilBgt = false;
 
   const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Meetpunten worden opgehaald' : 'Plaats je eerste asset';
   const leeg = () => { const { P } = x, none = P.none; return html`<div class="tleeg"><h2>${leegkop()}</h2>
@@ -35,7 +36,8 @@ export function thuis(x) {
     uit = false; el.classList.remove('uitgeklapt', 'gekozen');
     put(el, html`<div id="map"></div>${!n && html`<button class="tklap eerst" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel"><span>${leegkop()}</span>${icon('down', 18)}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${leeg()}</section>`}<div id="tkaart"></div>`);
-    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright', zoek: () => zoekt() }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
+    const map = x.map = makeMap($('#map'), x.S, { all: () => x.S.devices, pad: () => ruimte(), zoom: 'topright', zoek: () => zoekt(), bgt: x.can('medewerker') && !x.P.none && (() => { gekozen = null; toon(); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
+    const basis = bgt(map, el, x);
     // Bij het openen de hele stad in beeld, of de zoom die bij het project is ingesteld.
     const begin = x.P.zoom ?? (tel ? 12 : 13);
     map.setZoom(x.P.none ? 8 : begin, { animate: false });
@@ -46,7 +48,7 @@ export function thuis(x) {
       const c = map.unproject(map.project([d.lat, d.lng], z).subtract([dx, dy]), z); s.x && map.flyTo(c, z, { duration: .6 });
     }
     function kies(id, vlieg = true) {
-      gekozen = id; update();
+      if (basis.aan()) basis.open(false); gekozen = id; update();
       const d = x.byId(id); if (!d) return;
       if (vlieg || tel) toonBij(d, vlieg ? 16 : 0);
       haal(d);
@@ -63,7 +65,7 @@ export function thuis(x) {
     }
     function update() {
       if (!!x.S.devices.length !== !!n || x.P.id !== project) return x.go();
-      draw(x.S.devices, true); pinnen();
+      draw(x.S.devices, true); pinnen(); basis.update();
       toon();
     }
     map.on('click', () => uit && klap(false)); el.onkeydown = e => { if (e.key === 'Escape' && uit) klap(false); };
@@ -71,7 +73,8 @@ export function thuis(x) {
     if (x.P.zoom) map.setView([x.P.lat, x.P.lng], begin, { animate: false }); else if (n) fit(map, x.S.devices, ruimte(), begin);
     update();
     const d = gekozen && x.S.devices.find(y => y.id === gekozen); if (d) { haal(d); if (tel) toonBij(d, 16); }
-    return { update, kies };
+    if (wilBgt) { wilBgt = false; basis.open(true); } else basis.verder();
+    return { update, kies, bgt: basis };
   }
   /** De uitleg openen of sluiten; bij het openen van de app is hij altijd dicht. */
   function klap(open = !uit) {
@@ -80,6 +83,7 @@ export function thuis(x) {
     $(open ? '.tsluit' : '#tklap').focus({ preventScroll: true });
   }
   const act = {
+    bgt: () => { $('#dialog').close(); if (x.view?.bgt) { gekozen = null; x.view.update(); x.view.bgt.open(true); } else { wilBgt = true; location.hash = 'kaart'; } },
     tklap: () => klap(),
     tdicht: () => { gekozen = null; x.view.update(); },
     opkaart: e => { project = x.P.id; gekozen = Number(e.dataset.id); location.hash = 'kaart'; },

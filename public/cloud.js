@@ -116,7 +116,7 @@ const alles = () => { const r = regels(); return [...L.devices].sort((a, b) => a
 const mag = rol => need(ROLES[L.me.role] >= ROLES[rol], 'Hiervoor heb je geen rechten');
 const naam = (v, wat = 'een naam') => { v = String(v ?? '').trim(); need(v, `Vul ${wat} in`); need(v.length <= 120, 'Deze naam is te lang'); return v; };
 const plek = b => { need(Number.isFinite(b.lat) && Math.abs(b.lat) <= 90 && Number.isFinite(b.lng) && Math.abs(b.lng) <= 180, 'Deze plek klopt niet'); return { lat: b.lat, lng: b.lng }; };
-const GEGEVENS = ['nummer', 'merk', 'jaar', 'staat', 'notitie', 'taak', 'dagen', 'laatst', 'sinds'];
+const GEGEVENS = ['nummer', 'merk', 'jaar', 'staat', 'notitie', 'taak', 'dagen', 'laatst', 'sinds', 'bgt'];
 const conf = (type, c) => { const v = c.vol_dagen; need(v == null || (Number.isInteger(v) && v >= 1 && v <= 60), 'Kies 1 tot 60 dagen'); return { ...Object.fromEntries(Object.entries(c).filter(([k]) => !GEGEVENS.includes(k))), ...(type === 'bin' && { vol_dagen: v ?? null }), ...gegevens(type, c, need) }; };
 const wachtwoord = v => { need(typeof v === 'string' && v.length >= 10, 'Kies een wachtwoord van minstens 10 tekens'); return v; };
 const vind = (l, id) => { const x = l.find(y => String(y.id) === String(id)); need(x, 'Niet gevonden'); return x; };

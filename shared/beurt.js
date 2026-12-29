@@ -1,5 +1,6 @@
 // Assets zonder sensor: wanneer is de volgende beurt? De app telt vanaf de laatste keer dat iemand aantikte dat het werk gedaan is.
 import { TAKEN, TYPES } from './types.js';
+import { isBgtId } from './bgt.js';
 
 const DAG = 864e5;
 export const STAAT = { goed: 'Goed', matig: 'Matig', slecht: 'Slecht' };
@@ -18,6 +19,7 @@ export function gegevens(type, c, need, now = Date.now()) {
   tekst('nummer', 'Het nummer', 60); tekst('merk', TYPES[type].merk ?? 'Merk of type', 80); tekst('notitie', 'De notitie', 500);
   if (c.jaar != null) { need(Number.isInteger(c.jaar) && c.jaar >= 1500 && c.jaar <= new Date(now).getFullYear() + 1, 'Dit jaartal klopt niet'); uit.jaar = c.jaar; }
   if (c.staat) { need(Object.hasOwn(STAAT, c.staat), 'Kies hoe de asset eraan toe is'); uit.staat = c.staat; }
+  if (c.bgt != null) { need(isBgtId(c.bgt), 'Dit nummer uit de BGT klopt niet'); uit.bgt = c.bgt; }
   if (!TYPES[type].taak) return uit;
   if (c.taak != null) { need(Object.hasOwn(TAKEN, c.taak), 'Kies wat er moet gebeuren'); uit.taak = c.taak; }
   if (c.dagen != null) { need(Number.isInteger(c.dagen) && c.dagen >= 1 && c.dagen <= 3650, 'Kies 1 dag tot 10 jaar'); uit.dagen = c.dagen; }
