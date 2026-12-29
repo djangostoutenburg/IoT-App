@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { baan, bestuurder, kijkhoogte, rijder } from '../shared/rijden.js';
-import { meter } from '../shared/weg.js';
+import { meter, strak } from '../shared/weg.js';
 
 // Eerst 700 meter naar het noorden, dan rechtsaf.
 const weg = baan([[5.2, 52.3], [5.2, 52.303], [5.2, 52.3063], [5.21, 52.3063]]);
@@ -40,4 +40,11 @@ test('de auto in de demo: remt voor de bocht, springt niet en komt aan', () => {
   assert.ok(l.at(-1).klaar); assert.ok(l.length / 10 < 200, `${l.length / 10} seconden`); assert.ok(Math.max(...l.map(x => x.v)) <= 12.5); assert.ok(Math.max(...passen(l)) < 1.4);
   const hoek = l.reduce((a, x) => Math.abs(x.s - weg.op[2]) < Math.abs(a.s - weg.op[2]) ? x : a); assert.ok(hoek.v < 6, `door de bocht met ${hoek.v}`);
   const c = bestuurder(weg.punten); c.vooruit(); assert.ok(Math.abs(c.nu().s - (weg.lang - 130)) < 1);
+});
+
+test('strakke lijn: knikjes eruit, hoek rond, dicht bij de weg en aanwijzingen op hun plek', () => {
+  const m = (x, y) => [5.2 + x / 111195 / Math.cos(52.3 * Math.PI / 180), 52.3 + y / 111195], p = [m(0, 0), m(1, 100), m(0, 200), m(0, 300), m(200, 300)], oud = baan(p), r = strak({ punten: p, meters: oud.lang, stappen: [{ op: 0 }, { op: oud.op[3] }, { op: oud.lang }] }), b = baan(r.punten);
+  assert.ok(Math.abs(b.lang - r.meters) < .1 && r.meters < oud.lang); assert.equal(r.stappen[0].op, 0); assert.ok(Math.abs(r.stappen[2].op - r.meters) < .01); assert.ok(meter(b.plek(r.stappen[1].op), p[3]) < 8);
+  assert.ok(!r.punten.some(q => meter(q, p[1]) < .5)); const k = r.punten.slice(1).map((q, i) => Math.atan2((q[0] - r.punten[i][0]) * .61, q[1] - r.punten[i][1]) * 180 / Math.PI); assert.ok(Math.max(...k.slice(1).map((x, i) => Math.abs(x - k[i]))) < 20);
+  assert.deepEqual([r.punten[0], r.punten.at(-1)], [p[0], p[4]]); const terug = strak({ punten: [m(0, 0), m(0, 50), m(0, 0)], meters: 100, stappen: [] }); assert.ok(Math.abs(terug.meters - 100) < 1);
 });

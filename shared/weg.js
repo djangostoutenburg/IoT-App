@@ -245,3 +245,27 @@ function aanwijzingen(net, delen, wat, totaal) {
   uit2.push({ op: totaal, soort: 'doel', naam: '', tekst: 'Je bent er' });
   return uit2;
 }
+
+/* ---------- strakke lijn ---------- */
+const RECHT = 2.2, BOCHT = 14; // meters: kleinere knikjes vallen weg, en zo ver voor een hoek begint de ronding
+/** Maakt een route strak: kleine knikjes eruit en hoeken rond. Plekken van de aanwijzingen schuiven mee, want de lijn wordt iets korter. */
+export function strak(route) {
+  const p = route.punten; if (p.length < 3) return route;
+  const kx = Math.cos(p[0][1] * rad), xy = p.map(q => [q[0] * kx * 111195, q[1] * 111195]), houd = new Set([0, p.length - 1]), werk = [[0, p.length - 1]];
+  while (werk.length) {
+    const [a, b] = werk.pop(), [ax, ay] = xy[a], dx = xy[b][0] - ax, dy = xy[b][1] - ay, q = dx * dx + dy * dy; let ver = RECHT, k = 0;
+    for (let i = a + 1; i < b; i++) { const x = xy[i][0] - ax, y = xy[i][1] - ay, t = q ? Math.max(0, Math.min(1, (x * dx + y * dy) / q)) : 0, d = Math.hypot(x - dx * t, y - dy * t); if (d > ver) { ver = d; k = i; } }
+    if (k) { houd.add(k); werk.push([a, k], [k, b]); }
+  }
+  const ij = [...houd].sort((a, b) => a - b), oud = [0]; for (let i = 1; i < p.length; i++) oud.push(oud[i - 1] + meter(p[i - 1], p[i]));
+  const uit = [p[0]], anker = [[0, 0]]; let lang = 0; const erbij = q => { const m = meter(uit.at(-1), q); if (m > .05) { lang += m; uit.push(q); } };
+  for (let n = 1; n < ij.length - 1; n++) {
+    const a = p[ij[n - 1]], h = p[ij[n]], b = p[ij[n + 1]], la = meter(a, h), lb = meter(h, b), draai = Math.abs(hoek(koers(a, h), koers(h, b))), r = Math.min(BOCHT, la / 2, lb / 2);
+    if (draai < 3 || draai > 150 || r < .3) { erbij(h); anker.push([oud[ij[n]], lang]); continue; } // omkeren blijft een punt
+    const van = [h[0] + (a[0] - h[0]) * r / la, h[1] + (a[1] - h[1]) * r / la], naar = [h[0] + (b[0] - h[0]) * r / lb, h[1] + (b[1] - h[1]) * r / lb], stappen = 2 * Math.max(1, Math.ceil(draai / 18));
+    for (let i = 0; i <= stappen; i++) { const t = i / stappen, u = 1 - t; erbij([u * u * van[0] + 2 * u * t * h[0] + t * t * naar[0], u * u * van[1] + 2 * u * t * h[1] + t * t * naar[1]]); if (i === stappen / 2) anker.push([oud[ij[n]], lang]); }
+  }
+  erbij(p.at(-1)); anker.push([oud.at(-1), lang]);
+  const om = m => { let i = 1; while (i < anker.length - 1 && anker[i][0] < m) i++; const [a, x] = anker[i - 1], [b, y] = anker[i]; return x + (y - x) * Math.max(0, Math.min(1, (m - a) / ((b - a) || 1))); };
+  return { ...route, punten: uit, meters: lang, stappen: route.stappen.map(s => ({ ...s, op: om(s.op) })) };
+}

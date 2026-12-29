@@ -3,11 +3,11 @@ import { TYPES, fmt } from './shared/types.js';
 import { gedaan as klaarwoord } from './shared/beurt.js';
 import { km, volgorde } from './shared/route.js';
 import { html, put, renew, raw, $, icon, nl, herkomst, stand, toast, aanBeurt } from './ui.js';
-import { makeMap } from './map.js';
+import { fijneLijn, makeMap } from './map.js';
 import { maaischerm } from './maaien.js';
 import { maaibaar } from './shared/maaien.js';
 import { baan, kijkhoogte, rijder } from './shared/rijden.js';
-import { VERVOER, meter, opLijn, wegennet, zoekRoute } from './shared/weg.js';
+import { VERVOER, meter, opLijn, strak, wegennet, zoekRoute } from './shared/weg.js';
 
 export const net = wegennet(), vervoer = () => VERVOER[lees(KEUS)] ? lees(KEUS) : 'auto';
 const L = window.L, KEUS = 'bor-vervoer';
@@ -44,7 +44,7 @@ export function navigatie(x) {
     map.setView([doel.lat, doel.lng], 15, { animate: false });
     // De knoppen horen niet mee te draaien met de kaart.
     const knoppen = document.createElement('div'); knoppen.className = 'leaflet-container leaflet-touch nknoppen'; knoppen.append($('.leaflet-control-container', $('#map'))); $('#map').after(knoppen);
-    const pinnen = L.layerGroup().addTo(map), later = L.layerGroup().addTo(map), lagen = L.layerGroup().addTo(map), [wit, witKop, weg, wegKop] = ['m-rand', 'm-rand', 'm-weg', 'm-weg'].map(c => L.polyline([], { className: c, interactive: false }).addTo(lagen)), voet = L.polyline([], { className: 'm-voet', interactive: false }).addTo(lagen);
+    const pinnen = L.layerGroup().addTo(map), later = L.layerGroup().addTo(map), lagen = L.layerGroup().addTo(map), [wit, witKop, weg, wegKop] = ['m-kant', 'm-kant', 'm-weg', 'm-weg'].map((c, i) => fijneLijn([], { className: c, interactive: false, smoothFactor: i % 2 ? 0 : .3 }).addTo(lagen)), voet = L.polyline([], { className: 'm-voet', interactive: false }).addTo(lagen);
     const rij = rijder(); let ik = null, waker = null, wacht = null, laatst = 0, lijn = null, beeld = 0, kop = null, meting = null; // lijn: de route om over te rijden
 
     const meetlat = new ResizeObserver(() => el.style.setProperty('--laag', $('#nonder')?.offsetHeight ? $('#nonder').offsetHeight + 'px' : 'var(--onder, 0px)') ?? (n.draait && maat())); meetlat.observe($('#nonder'));
@@ -69,8 +69,8 @@ export function navigatie(x) {
       const beurt = n.vooruit = (n.vooruit ?? 0) + 1, l = [doel, ...komt().map(x.byId)], wat = n.wat; n.rest = null; later.clearLayers(); let sec = 0, heelBekend = true;
       for (let i = 1; i < l.length; i++) {
         const [a, b] = [l[i - 1], l[i]], k = [a.lat, a.lng, b.lat, b.lng, wat].join();
-        try { if (!benen.has(k)) benen.set(k, await zoekRoute(net, a, b, wat)); } catch { heelBekend = false; continue; } finally { if (n.dood || beurt !== n.vooruit) return; }
-        const w = benen.get(k); sec += w.sec; L.polyline(w.punten.map(q => [q[1], q[0]]), { className: 'm-straks', interactive: false }).addTo(later);
+        try { if (!benen.has(k)) benen.set(k, strak(await zoekRoute(net, a, b, wat))); } catch { heelBekend = false; continue; } finally { if (n.dood || beurt !== n.vooruit) return; }
+        const w = benen.get(k); sec += w.sec; fijneLijn(w.punten.map(q => [q[1], q[0]]), { className: 'm-straks', interactive: false }).addTo(later);
       }
       if (l.length > 1 && heelBekend) n.rest = sec; toon();
     }
@@ -207,7 +207,7 @@ export function navigatie(x) {
       const beurt = ++n.beurt; laatst = Date.now();
       if (!stil) { n.fase = 'reken'; n.route = null; rijd(); toon(); }
       try {
-        const r = await zoekRoute(net, n.plek, doel, n.wat);
+        const r = strak(await zoekRoute(net, n.plek, doel, n.wat));
         if (n.dood || beurt !== n.beurt) return;
         n.route = r; n.langs = 0; n.los = 0; n.gezegd.clear(); teken();
         if (stil) { spreek('Nieuwe route. ' + r.stappen[0].tekst); meet(); voed(); rijd(); } else { n.fase = 'kijk'; vooruit(); if (direct && !n.vast) n.start(); else { toon(); heel(); } direct = false; }
@@ -234,7 +234,7 @@ export function navigatie(x) {
       n.dichtbij = recht < 25;
       const tegen = meting?.v > 3 && meting.koers !== null && n.koers !== null && o.ver > 12 && Math.abs(((meting.koers - n.koers + 540) % 360 + 360) % 360 - 180) > 60; // je bent een andere straat ingereden
       if (o.ver <= marge && !tegen) { n.langs = o.langs; n.los = 0; } else n.los++;
-      if (n.dichtbij || o.ver <= marge && rest() < (n.wat === 'auto' ? 25 : 12)) { n.fase = 'er'; rijd(); draaiUit(); spreek(r.voet > 25 && !n.dichtbij ? `Loop de laatste ${zeg(r.voet)} naar ${doel.name}` : 'Je bent er'); klaar(); return; }
+      if (n.dichtbij || o.ver <= marge && rest() < (n.wat === 'auto' ? 25 : 12)) { n.fase = 'er'; rijd(); [wit, witKop, weg, wegKop].forEach(y => y.setLatLngs([])); draaiUit(); spreek(r.voet > 25 && !n.dichtbij ? `Loop de laatste ${zeg(r.voet)} naar ${doel.name}` : 'Je bent er'); klaar(); return; }
       if (n.los >= 3 && Date.now() - laatst > 6000) { reken(true); return; }
       if (n.los) return;
       const s = volgende(), ver = s.op - n.langs, [ruim, dicht] = VOORAF[n.wat], nr = r.stappen.indexOf(s);

@@ -5,7 +5,7 @@ import { gedaan as klaarwoord } from './shared/beurt.js';
 import { html, put, renew, $, icon, nl, stand, taak, aanBeurt } from './ui.js';
 import { makeMap, drawRoute, fit } from './map.js';
 import { km, volgorde } from './shared/route.js';
-import { VERVOER, bijWeg, tijden, zoekRoute } from './shared/weg.js';
+import { VERVOER, bijWeg, strak, tijden, zoekRoute } from './shared/weg.js';
 import { duur, net, vervoer } from './navi.js';
 
 /** Zoveel stops passen er in één ronde. */
@@ -37,7 +37,7 @@ export function rondrit(x) {
     }
     async function reken(alles, beurt) {
       const oud = () => n.dood || beurt !== n.beurt, wat = vervoer(); let l = alles, plekken = [plek, ...l]; const benen = new Map();
-      const been = async (a, b) => { const k = `${a}-${b}`; if (!benen.has(k)) benen.set(k, await zoekRoute(net, plekken[a], plekken[b], wat)); return benen.get(k); };
+      const been = async (a, b) => { const k = `${a}-${b}`; if (!benen.has(k)) benen.set(k, strak(await zoekRoute(net, plekken[a], plekken[b], wat))); return benen.get(k); };
       const rijd = async orde => { const uit = []; let van = 0; for (const [i, k] of orde.entries()) { n.stap = `Weg zoeken naar stop ${i + 1} van ${orde.length}`; toon(); uit.push(await been(van, k)); if (oud()) return null; van = k; } return uit; };
       const zet = (orde, r) => { n.stops = orde.map(k => l[k - 1]); n.uitslag = { m: r.reduce((s, y) => s + y.meters, 0), sec: r.reduce((s, y) => s + y.sec, 0), benen: r }; };
       try {
