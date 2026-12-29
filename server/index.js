@@ -6,7 +6,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { routes, Fail } from './api.js';
 import { userOf } from './auth.js';
-import { ROLES } from '../shared/types.js';
+import { heeft } from '../shared/rechten.js';
 import { bus, checkOffline } from './ingest.js';
 import { all, run } from './db.js';
 import { BEWAAR_MELDING } from '../shared/extra.js';
@@ -76,7 +76,7 @@ export const server = http.createServer(async (req, res) => {
     if (r.role) {
       user = userOf(req);
       if (!user) throw new Fail(401, 'Log eerst in');
-      if (ROLES[user.role] < ROLES[r.role]) throw new Fail(403, 'Hiervoor heb je geen rechten');
+      if (!heeft(user, r.role)) throw new Fail(403, 'Hiervoor heb je geen rechten');
     }
     const body = req.method === 'GET' ? {} : await readBody(req, user && url.pathname === '/api/problemen' ? 600e3 : undefined); // een foto mag groter zijn
     // Achter een eigen proxy staat het echte adres achteraan in x-forwarded-for.

@@ -1,6 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { get, run } from './db.js';
+import { HOOFD, rechtenVan } from '../shared/rechten.js';
 
 const kdf = promisify(scrypt);
 export const sha = s => createHash('sha256').update(s).digest('hex');
@@ -17,6 +18,9 @@ export async function checkPassword(pw, stored) {
   return ok && !!stored;
 }
 
+/** Is dit het hoofdaccount? HOOFD is de sha256 van een ander e-mailadres. */
+export const hoofdMail = mail => sha(String(mail).trim().toLowerCase()) === (process.env.HOOFD || HOOFD);
+
 const WEEK = 7 * 864e5;
 export function startSession(userId) {
   const token = newToken('');
@@ -29,8 +33,10 @@ export const cookie = (v, age) =>
 export const sidOf = req => /(?:^|;\s*)sid=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
 export function userOf(req) {
   const sid = sidOf(req);
-  return sid && get(`SELECT u.id, u.org, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user
-    WHERE s.hash = ? AND s.expires > ?`, sha(sid), Date.now());
+  const u = sid && get(`SELECT u.id, u.org, u.email, u.name, u.role, o.rollen FROM sessions s JOIN users u ON u.id = s.user JOIN orgs o ON o.id = u.org
+    WHERE s.hash = ? AND s.expires > ? AND u.uit = 0 AND o.dicht = 0`, sha(sid), Date.now());
+  if (!u) return null;
+  const { rollen, ...rest } = u; return { ...rest, rechten: rechtenVan(u.role, JSON.parse(rollen ?? '{}')), hoofd: hoofdMail(u.email) };
 }
 
 // Eenvoudige teller per sleutel in het geheugen; genoeg voor één serverproces.

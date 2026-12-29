@@ -1,12 +1,14 @@
 import { all, get, run, tx } from './db.js';
-import { kaartZoom, KINDS, METRICS, TYPES, PLANS, ROLES, heeftCode } from '../shared/types.js';
+import { kaartZoom, KINDS, METRICS, TYPES, PLANS, heeftCode } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { vakkenVan } from '../shared/vorm.js';
 import { opgepakt, vakken } from '../shared/toets.js';
 import { LEER, VERS, bekijkBak, isVol } from '../shared/schatting.js';
 import { BEGIN, afstanden, leesCode, meetwijze, offlineAfter, ritme, vast } from '../shared/bord.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoutes, extraStand, geleegd, leesBord, nieuwBord, volGemeld } from '../shared/extra.js';
-import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited } from './auth.js';
+import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited, hoofdMail } from './auth.js';
+import { alleRollen, heeft } from '../shared/rechten.js';
+import { teamRoutes } from '../shared/team.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
 import { checkWebhook, postWebhook } from './notify.js';
@@ -94,8 +96,26 @@ const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.type FROM zake
 /** Voor wie de sticker scant. */
 const open = code => { const b = bord(code); need(!JSON.parse(b.data).blok, GEBLOKKEERD, 403); return b; };
 
-// [methode, pad, minimale rol (null = openbaar), afhandeling]
+/** Gebruikers, rollen en bedrijven (shared/team.js) in de database van deze server. */
+const bedrijf = o => o && { ...o, rollen: JSON.parse(o.rollen ?? '{}') }, persoon = u => u && { ...u, hoofd: hoofdMail(u.email) }, U = 'SELECT id, org, name, email, role, uit FROM users';
+const team = me => {
+  const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', o, email(u.email), u.name, hash, u.role)) }; };
+  return {
+    me, users: org => (org === null ? all(U + ' ORDER BY name') : all(U + ' WHERE org = ? ORDER BY name', Number(org))).map(persoon), user: id => persoon(get(U + ' WHERE id = ?', Number(id))),
+    org: id => bedrijf(get('SELECT id, name, plan, rollen, dicht FROM orgs WHERE id = ?', Number(id))), orgs: () => all('SELECT id, name, plan, rollen, dicht FROM orgs WHERE demo = 0').map(bedrijf),
+    maakUser: async (org, u) => { const m = await maak(org, u); m.voeg(org.id); return { password: m.password }; },
+    zetUser: (u, o) => { run('UPDATE users SET name = ?, role = ?, uit = ? WHERE id = ?', o.name, o.role ?? u.role, (o.uit ?? u.uit) ? 1 : 0, u.id); if (o.uit) run('DELETE FROM sessions WHERE user = ?', u.id); changed(u.org); },
+    reset: async u => { const password = newToken('').slice(0, 14); run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(password), u.id); run('DELETE FROM sessions WHERE user = ?', u.id); return { password }; },
+    wegUser: u => run('DELETE FROM users WHERE id = ?', u.id), zetRollen: (org, rollen) => { run('UPDATE orgs SET rollen = ? WHERE id = ?', JSON.stringify(rollen), org.id); changed(org.id); },
+    maakOrg: async (o, u) => { const m = await maak(null, { ...u, role: 'beheerder' }), id = tx(() => { const nr = createOrg(o.name); run('UPDATE orgs SET plan = ? WHERE id = ?', o.plan, nr); m.voeg(nr); return Number(nr); }); return { id, password: m.password }; },
+    zetOrg: (o, n) => { run('UPDATE orgs SET name = ?, plan = ?, dicht = ? WHERE id = ?', n.name, n.plan, n.dicht ? 1 : 0, o.id); if (n.dicht) run('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE org = ?)', o.id); changed(o.id); },
+  };
+};
+const netjes = fn => async a => { try { return await fn(a); } catch (e) { throw e instanceof Fail || e.constructor !== Error ? e : new Fail(400, e.message); } };
+
+// [methode, pad, recht (null = openbaar), afhandeling]
 export const routes = [
+  ...teamRoutes.map(([m, re, recht, fn]) => [m, re, recht, netjes(({ user, id, body }) => fn(team(user), id, body))]),
   ...extraRoutes.map(([m, re, rol, fn]) => [m, re, rol, async ({ user, id, body, query }) => { try { return await fn(kast(user), id, body, query); } catch (e) { throw e instanceof Fail || e.constructor !== Error ? e : new Fail(400, e.message); } }]),
   ['GET', /^\/bord\/(\w+)$/, null, ({ id, ip }) => { need(!limited('bord:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const b = open(id); return { type: b.type, org: b.org_naam, kleur: KLEUR, logo: '', ...JSON.parse(b.stijl ?? '{}') }; }],
   ['POST', /^\/bord\/(\w+)$/, null, ({ id, ip, body }) => {
@@ -104,15 +124,15 @@ export const routes = [
     run('INSERT INTO zaken(soort,id,org,ts,status,data) VALUES(?,?,?,?,?,?)', 'bewoners', String(kast({}).id()), b.org, Date.now(), 'open', JSON.stringify({ ...v, bord: b.id, device: JSON.parse(b.data).device, ts: Date.now(), status: 'open' })); changed(b.org);
     return { ok: true };
   }],
-  ['GET', '/api/public', null, () => ({ demo: !!process.env.DEMO, signup: process.env.OPEN_REGISTRATION !== '0' })],
+  ['GET', '/api/public', null, () => ({ demo: !!process.env.DEMO, signup: process.env.OPEN_REGISTRATION === '1' })],
 
   ['POST', '/api/register', null, async ({ body, ip, setCookie }) => {
-    need(process.env.OPEN_REGISTRATION !== '0', 'Registreren staat uit op deze server', 403);
     need(!limited('reg:' + ip, 10, 3600e3), 'Te veel pogingen, probeer het later opnieuw', 429);
+    need(process.env.OPEN_REGISTRATION === '1' || hoofdMail(email(body.email)), 'Je kunt niet zelf een account maken. Vraag je beheerder of BOR-IoT.', 403);
     const org = str(body.org, 'de naam van je organisatie'), name = str(body.name, 'je naam'), mail = email(body.email);
     const hash = await hashPassword(password(body.password));
     const uid = unique(() => tx(() => {
-      const id = createOrg(org);
+      const id = createOrg(org); if (hoofdMail(mail)) run("UPDATE orgs SET plan = 'stad' WHERE id = ?", id);
       return run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', id, mail, name, hash, 'beheerder').lastInsertRowid;
     }));
     setCookie(startSession(Number(uid)));
@@ -123,6 +143,7 @@ export const routes = [
     need(!limited('ip:' + ip, 60, 900e3) && !limited('mail:' + mail, 12, 900e3), 'Te veel pogingen, wacht een kwartier', 429);
     const u = get('SELECT * FROM users WHERE email = ?', mail);
     need(await checkPassword(String(body.password ?? '').slice(0, 200), u?.pass), 'E-mailadres of wachtwoord klopt niet', 401);
+    need(!u.uit && !get('SELECT dicht FROM orgs WHERE id = ?', u.org).dicht, 'Dit account staat uit. Vraag je beheerder om hulp.', 403);
     setCookie(startSession(u.id));
     return { ok: true };
   }],
@@ -149,8 +170,8 @@ export const routes = [
   ['GET', '/api/state', 'kijker', ({ user }) => {
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return {
-      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role },
-      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, plan: o.plan, demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
+      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd },
+      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, plan: o.plan, rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
       projects: all('SELECT id, kind, name, lat, lng, zoom, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
@@ -169,7 +190,7 @@ export const routes = [
       step, step, p.id, type, metric, Date.now() - span, Math.floor(Date.now() / step) * step);
   }],
 
-  ['POST', '/api/projects', 'beheerder', ({ user, body }) => {
+  ['POST', '/api/projects', 'project', ({ user, body }) => {
     const p = projectOf(body), max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].projects;
     need(!body.public || !limited('pub:' + user.org, 12, 600e3), 'Wacht even voor je weer openbare sensoren ophaalt', 429);
     need(get('SELECT COUNT(*) n FROM projects WHERE org = ?', user.org).n < max, `Je abonnement gaat tot ${max} projecten`, 402);
@@ -177,7 +198,7 @@ export const routes = [
     changed(user.org); if (body.public) refill(id);
     return { id };
   }],
-  ['PUT', '/api/projects/:id', 'beheerder', ({ user, id, body }) => {
+  ['PUT', '/api/projects/:id', 'project', ({ user, id, body }) => {
     const old = project(user.org, id), p = projectOf(body), moved = old.lat !== p.lat || old.lng !== p.lng, on = !!body.public;
     const redo = on && (moved || !old.public_on);
     need(!redo || !limited('pub:' + user.org, 12, 600e3), 'Wacht even voor je weer openbare sensoren ophaalt', 429);
@@ -186,7 +207,7 @@ export const routes = [
     changed(user.org); if (redo) refill(old.id);
     return { ok: true };
   }],
-  ['DELETE', '/api/projects/:id', 'beheerder', ({ user, id }) => {
+  ['DELETE', '/api/projects/:id', 'project', ({ user, id }) => {
     const p = project(user.org, id);
     need(get('SELECT COUNT(*) n FROM projects WHERE org = ?', user.org).n > 1, 'Je hebt minstens één project nodig');
     need(!get('SELECT 1 FROM devices WHERE project = ? AND source IS NULL', p.id), 'Verwijder eerst de eigen apparaten in dit project');
@@ -195,7 +216,7 @@ export const routes = [
     return { ok: true };
   }],
 
-  ['POST', '/api/devices', 'medewerker', ({ user, body }) => {
+  ['POST', '/api/devices', 'plaats', ({ user, body }) => {
     const p = project(user.org, body.project ?? get('SELECT MIN(id) id FROM projects WHERE org = ?', user.org).id);
     const type = typeOf(body.type), name = str(body.name, 'een naam');
     const lat = num(body.lat, -90, 90, 'Breedtegraad'), lng = num(body.lng, -180, 180, 'Lengtegraad');
@@ -224,7 +245,7 @@ export const routes = [
     return all('SELECT ts / CAST(? AS INTEGER) * CAST(? AS INTEGER) ts, AVG(value) value FROM readings WHERE device = ? AND metric = ? AND ts > ? GROUP BY 1 ORDER BY 1',
       step, step, d.id, metricOf(query.get('metric')), Date.now() - span);
   }],
-  ['PATCH', '/api/devices/:id', 'medewerker', ({ user, id, body }) => {
+  ['PATCH', '/api/devices/:id', 'pas', ({ user, id, body }) => {
     const d = device(user.org, id);
     need(!d.source, 'Een openbare sensor kun je niet aanpassen');
     const code = codeOf(body.code); // een andere sensor op dezelfde plek
@@ -235,7 +256,7 @@ export const routes = [
     changed(user.org);
     return { ok: true };
   }],
-  ['DELETE', '/api/devices/:id', 'beheerder', ({ user, id }) => {
+  ['DELETE', '/api/devices/:id', 'weg', ({ user, id }) => {
     const d = device(user.org, id);
     if (d.source) run('INSERT OR IGNORE INTO project_skip VALUES(?,?)', d.project, d.source); // komt anders vanzelf terug
     run("DELETE FROM zaken WHERE org = ? AND soort = 'borden' AND json_extract(data, '$.device') = ?", user.org, d.id); run('DELETE FROM devices WHERE id = ?', d.id);
@@ -247,14 +268,14 @@ export const routes = [
     run('UPDATE devices SET key_hash = ? WHERE id = ?', sha(key), device(user.org, id).id);
     return { key };
   }],
-  ['POST', '/api/devices/:id/visit', 'medewerker', async ({ user, id, body }) => {
+  ['POST', '/api/devices/:id/visit', 'werk', async ({ user, id, body }) => {
     const vol = body.vol ?? null, kijk = body.kijk === true, d = device(user.org, id); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was');
     const vak = body.vak ?? null; need(vak === null || vakkenVan(view(d).config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld');
     run('INSERT INTO visits(device,by,ts,vol,kijk,vak,heel) VALUES(?,?,?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null, vak, vak && body.heel === true ? 1 : null); if (d.type !== 'bin' && !vak) run("UPDATE devices SET config = json_set(config, '$.laatst', ?) WHERE id = ?", Date.now(), d.id); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
     changed(user.org);
     return { ok: true };
   }],
-  ['POST', '/api/devices/:id/water', 'medewerker', ({ user, id, body }) => {
+  ['POST', '/api/devices/:id/water', 'werk', ({ user, id, body }) => {
     const d = device(user.org, id);
     need(TYPES[d.type].waters, 'Dit apparaat kan geen water geven');
     need(!d.dev_eui, 'Een klep via LoRaWAN aansturen kan nog niet', 409);
@@ -269,14 +290,14 @@ export const routes = [
     const g = schat(user.org, kast(user), all('SELECT * FROM devices WHERE org = ?', user.org));
     return [...all('SELECT a.* FROM alerts a WHERE a.org = ? AND closed IS NOT NULL ORDER BY closed DESC LIMIT 100', user.org).filter(a => !g.has(a.device)), ...[...g.values()].flatMap(x => x.alerts.filter(a => a.closed))].sort((a, b) => b.closed - a.closed).slice(0, 100);
   }],
-  ['POST', /^\/alerts\/(\d+-(?:fill|beurt))\/ack$/, 'medewerker', ({ user, id }) => { device(user.org, id.split('-')[0]); const k = kast(user); k.zet('acks', k.id(), { alert: id, by: user.name, ts: Date.now() }); return { ok: true }; }],
-  ['POST', '/api/alerts/:id/ack', 'medewerker', ({ user, id }) => {
+  ['POST', /^\/alerts\/(\d+-(?:fill|beurt))\/ack$/, 'werk', ({ user, id }) => { device(user.org, id.split('-')[0]); const k = kast(user); k.zet('acks', k.id(), { alert: id, by: user.name, ts: Date.now() }); return { ok: true }; }],
+  ['POST', '/api/alerts/:id/ack', 'werk', ({ user, id }) => {
     const r = run('UPDATE alerts SET ack_by = ?, ack_at = ? WHERE id = ? AND org = ? AND ack_by IS NULL', user.name, Date.now(), Number(id), user.org);
     need(r.changes, 'Deze melding is al opgepakt', 409);
     changed(user.org);
     return { ok: true };
   }],
-  ['PUT', '/api/rules/:id', 'beheerder', ({ user, id, body }) => {
+  ['PUT', '/api/rules/:id', 'regels', ({ user, id, body }) => {
     const r = get('SELECT * FROM rules WHERE id = ? AND org = ?', Number(id), user.org) ?? need(false, 'Regel niet gevonden', 404);
     const m = METRICS[r.metric];
     run('UPDATE rules SET value = ?, enabled = ? WHERE id = ?', num(body.value ?? r.value, m.min, m.max, m.label), (body.enabled ?? r.enabled) ? 1 : 0, r.id);
@@ -285,15 +306,15 @@ export const routes = [
     return { ok: true };
   }],
 
-  ['PUT', '/api/org', 'beheerder', ({ user, body }) => {
-    const hook = body.webhook_url ? str(body.webhook_url, 'een webhook', 1000) : null;
+  ['PUT', '/api/org', 'stijl', ({ user, body }) => {
+    const hook = !heeft(user, 'beheerder') ? get('SELECT webhook_url FROM orgs WHERE id = ?', user.org).webhook_url : body.webhook_url ? str(body.webhook_url, 'een webhook', 1000) : null;
     if (hook) { const e = checkWebhook(hook); need(!e, e); }
     run('UPDATE orgs SET name = ?, webhook_url = ? WHERE id = ?', str(body.name, 'een naam'), hook, user.org);
     changed(user.org);
     return { ok: true };
   }],
   // Beginwaarden voor nieuwe sensoren, gekozen voor het programma naar Arduino gaat.
-  ['PUT', '/api/org/sensor', 'medewerker', ({ user, body }) => {
+  ['PUT', '/api/org/sensor', 'pas', ({ user, body }) => {
     const c = { ...BEGIN, ...body };
     run('UPDATE orgs SET sensor = ? WHERE id = ?', JSON.stringify({ ...afstanden(c, need), ...ritme(c, need), ...vast(c, need) }), user.org);
     changed(user.org);
@@ -312,20 +333,6 @@ export const routes = [
     changed(user.org);
     return { token };
   }],
-  ['GET', '/api/users', 'beheerder', ({ user }) => all('SELECT id,name,email,role FROM users WHERE org = ? ORDER BY name', user.org)],
-  ['POST', '/api/users', 'beheerder', async ({ user, body }) => {
-    const pw = newToken('').slice(0, 14), role = body.role;
-    need(Object.hasOwn(ROLES, role ?? ''), 'Kies een rol');
-    const name = str(body.name, 'een naam'), mail = email(body.email), hash = await hashPassword(pw);
-    unique(() => run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', user.org, mail, name, hash, role));
-    return { password: pw };
-  }],
-  ['DELETE', '/api/users/:id', 'beheerder', ({ user, id }) => {
-    need(Number(id) !== user.id, 'Je kunt jezelf niet verwijderen');
-    need(run('DELETE FROM users WHERE id = ? AND org = ?', Number(id), user.org).changes, 'Niet gevonden', 404);
-    return { ok: true };
-  }],
-
   ['GET', '/api/export.csv', 'kijker', ({ user, query, res }) => {
     const p = project(user.org, query.get('project')), type = typeOf(query.get('type')), [span] = range(query);
     const rows = all(`SELECT d.name, r.metric, r.ts, r.value FROM devices d JOIN readings r ON r.device = d.id

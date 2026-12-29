@@ -11,13 +11,13 @@ import { bgt, vormenErbij } from './bgt.js';
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function thuis(x) {
   let gekozen, project = null, uit = false, lijnen = {}, wilBgt = false;
-  const f = kaartfilter(x), maait = d => maaibaar(d) && x.can('medewerker');
+  const f = kaartfilter(x), maait = d => maaibaar(d) && x.can('werk');
 
   const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Meetpunten worden opgehaald' : 'Plaats je eerste asset';
   const leeg = () => { const { P } = x, none = P.none; return html`<div class="tleeg"><h2>${leegkop()}</h2>
     <p>${none ? 'Maak eerst een project of gemeente aan. Daarna plaats je alles wat er buiten staat.' : P.public && !x.PRE ? 'Ze verschijnen hier vanzelf, meestal binnen een minuut.' : `Een prullenbak, boom, speeltoestel, bank of iets anders. Kies wat het is en prik op de kaart waar het staat in ${P.name}. Je krijgt meteen een QR-sticker.`}</p>
-    ${none ? x.can('beheerder') && html`<button class="btn" data-act="newproject">${icon('plus')}Project aanmaken</button>` : x.can('medewerker') && html`<button class="btn" data-act="add">${icon('plus')}Asset plaatsen</button>`}
-    ${!none && x.can('beheerder') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div>`; };
+    ${none ? x.can('project') && html`<button class="btn" data-act="newproject">${icon('plus')}Project aanmaken</button>` : x.can('plaats') && html`<button class="btn" data-act="add">${icon('plus')}Asset plaatsen</button>`}
+    ${!none && x.can('project') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div>`; };
 
   /** Klein verloop van de laatste week, met de grens waarop een melding komt. */
   function lijn(d) {
@@ -31,7 +31,7 @@ export function thuis(x) {
     return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><div class="tstand ${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong>${bron(d) && html`<small>${bron(d)}</small>`}</span>`}</div></header>
       ${lijn(d)}${eta && html`<p class="teta">${eta[0].toUpperCase() + eta.slice(1)}</p>`}
       ${(l => l.length > 0 && html`<div class="maailijst"><b>${l.length > 1 ? `${l.filter(v => v.stand === 'fris').length} van ${l.length} vakken net gemaaid` : 'Laatst gemaaid'}</b><ul>${l.map(v => html`<li><i class="${v.stand ?? ''}"></i>${l.length > 1 && html`<span>Vak ${v.nr}</span>`}<span>${v.ts ? opDag(v.ts) : 'nog niet gemaaid'}</span>${v.by && html`<small>${v.by}</small>`}</li>`)}</ul></div>`)(maaivakken(d))}
-      <div class="tknop">${klaar && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${klaar}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon(maait(d) ? d.type : 'nav', 18)}${maait(d) ? 'Maaien' : 'Route'}</button></div></section>`;
+      <div class="tknop">${klaar && !d.config.public && x.can('werk') && html`<button class="btn" data-act="visit" data-id="${d.id}">${klaar}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon(maait(d) ? d.type : 'nav', 18)}${maait(d) ? 'Maaien' : 'Route'}</button></div></section>`;
   }
 
   function kaart(el) {
@@ -40,7 +40,7 @@ export function thuis(x) {
     uit = false; el.classList.remove('uitgeklapt', 'gekozen');
     put(el, html`<div id="map"></div>${!n && html`<button class="tklap eerst" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel"><span>${leegkop()}</span>${icon('down', 18)}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${leeg()}</section>`}<div id="tkaart"></div>`);
-    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(); }), zoek: () => zoekt(), bgt: x.can('medewerker') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
+    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(); }), zoek: () => zoekt(), bgt: x.can('plaats') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
     const basis = bgt(map, el, x, f.laatZien), lagen = filtervak(el, x, f, () => update());
     // Bij het openen de hele stad in beeld, of de zoom die bij het project is ingesteld.
     const begin = x.P.zoom ?? (tel ? 12 : 13);
@@ -78,7 +78,7 @@ export function thuis(x) {
     if (x.P.zoom) map.setView([x.P.lat, x.P.lng], begin, { animate: false }); else if (n) fit(map, f.zien(x.S.devices), ruimte(), begin);
     update();
     const d = gekozen && x.S.devices.find(y => y.id === gekozen); if (d) { haal(d); if (tel) toonBij(d, 16); }
-    if (!x.PRE && x.S.tiles === 'pdok' && x.can('medewerker')) vormenErbij(x);
+    if (!x.PRE && x.S.tiles === 'pdok' && x.can('pas')) vormenErbij(x);
     if (wilBgt) { wilBgt = false; basis.open(true); } else basis.verder();
     return { update, kies, bgt: basis, lagen };
   }

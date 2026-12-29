@@ -106,3 +106,5 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}html{touch-action
 .v-meldingen .time{white-space:nowrap}
 .bgt{left:12px;right:12px;bottom:12px;padding:12px 14px 14px;gap:8px}.bgt h2{font-size:19px;line-height:36px}.bgt header p{display:none}.bgt label span{position:absolute;opacity:0;pointer-events:none}.bgt .acts .btn{padding:0 10px;font-size:15px}.bgt .iconbtn{margin:-4px -6px 0 0}
 .lagen .lijst{max-height:27dvh}.lagen .laagrij{min-height:44px}.lagen .laagrij span{font-size:16px}.lagen .laagrij span{display:block}.lagen .laagrij small{display:inline!important}.lagen .acts .btn{min-height:42px}.lagen p{font-size:14px}
+
+.gtools{padding:8px 16px 0}.gtools .seg{width:100%;display:flex}.gtools .seg button{flex:1;justify-content:center}.gtools .btn,.gtools input{width:100%;max-width:none;margin:0}#gvak,.bedrijven{padding:14px 16px 24px}.mensen button,.bkop{padding:10px 14px;gap:12px}.rol{font-size:13px;padding:3px 9px}

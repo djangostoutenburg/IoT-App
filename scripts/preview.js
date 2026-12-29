@@ -1,5 +1,5 @@
 // Bouwt preview/: de app zonder server. Hij begint leeg en bewaart projecten en apparaten in de browser.
-process.env.DB_PATH = ':memory:'; process.env.PORT = '0'; delete process.env.DEMO; delete process.env.OPEN_REGISTRATION;
+process.env.DB_PATH = ':memory:'; process.env.PORT = '0'; delete process.env.DEMO; process.env.OPEN_REGISTRATION = '1';
 import { cpSync, existsSync, readdirSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const { server } = await import('../server/index.js');
 if (!server.listening) await new Promise(r => server.once('listening', r));

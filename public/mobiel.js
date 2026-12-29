@@ -32,7 +32,7 @@ document.addEventListener('focusout', () => setTimeout(() => { if (TEL.matches &
 const beeld = d => d.type === 'bin' ? bak(d.value, d.status) : html`<span class="rond ${d.status}">${icon(d.type, 22)}</span>`;
 const ORDE = { crit: 0, warn: 1, ok: 3, new: 4 };
 const DIEP = { overzicht: 0, kaart: 0, meldingen: 0, meer: 0, apparaat: 2, navigeer: 3 };
-const TERUG = { planning: 'Planning', problemen: 'Problemen', rondes: 'Rondes', projecten: 'Projecten', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Alle assets', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
+const TERUG = { planning: 'Planning', problemen: 'Problemen', rondes: 'Rondes', projecten: 'Projecten', gebruikers: 'Gebruikers', bedrijven: 'Bedrijven', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Alle assets', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
 const TITEL = { overzicht: 'Assets', meldingen: 'Meldingen', meer: 'Meer' };
 
 /** x geeft toegang tot de toestand en functies van app.js. */
@@ -45,7 +45,7 @@ export function telefoon(x) {
       <main id="view" tabindex="-1"></main>
       <nav class="balk" aria-label="Hoofdmenu">${[['kaart', 'Kaart', 'map'], ['overzicht', 'Assets', 'asset'], null, ['meldingen', 'Meldingen', 'bell'], ['meer', 'Meer', 'dots']].map(k => k
         ? html`<a href="#${k[0]}" data-tab="${k[0]}">${icon(k[2], 25)}<span>${k[1]}</span><em></em></a>`
-        : x.can('medewerker') && html`<button class="plus" data-act="scan" aria-label="Scan een asset">${icon('qr', 27)}</button>`)}</nav></div>`);
+        : x.can('werk') && html`<button class="plus" data-act="scan" aria-label="Scan een asset">${icon('qr', 27)}</button>`)}</nav></div>`);
     $('#pick').onchange = e => { const v = e.target.value; e.target.value = x.P.id; v === 'new' ? x.projectForm() : x.openProject(Number(v)); };
   }
   /** Titel, terugknop en de richting waarin het scherm binnenschuift. */
@@ -67,7 +67,7 @@ export function telefoon(x) {
     const actief = v === 'apparaat' ? (spoor.findLast(h => /^#(overzicht|meldingen|meer)$/.test(h)) ?? '#kaart').slice(1) : v in TERUG ? 'meer' : v;
     document.querySelectorAll('[data-tab]').forEach(a => { a.toggleAttribute('aria-current', a.dataset.tab === actief); if (a.dataset.tab === 'meldingen') $('em', a).textContent = open || ''; });
     renew($('#pname'), html`${P.none ? 'BOR-IoT' : P.name}`);
-    renew($('#pick'), html`${S.projects.map(p => html`<option value="${p.id}">${p.name}</option>`)}${x.can('beheerder') && html`<option value="new">+ Nieuw project of gemeente</option>`}`);
+    renew($('#pick'), html`${S.projects.map(p => html`<option value="${p.id}">${p.name}</option>`)}${x.can('project') && html`<option value="new">+ Nieuw project of gemeente</option>`}`);
     $('#pick').value = P.id;
   }
 
@@ -92,10 +92,10 @@ export function telefoon(x) {
       const n = S.devices.length;
       put(el, html`<section class="begin"><span class="beginic">${icon('asset', 84)}</span><h2>${P.none ? 'Welkom bij BOR-IoT' : 'Plaats je eerste asset'}</h2>
         <p>${P.none ? 'Maak eerst een project of gemeente aan. Daarna plaats je alles wat er buiten staat.' : `Een prullenbak, boom, speeltoestel, bank of iets anders. Kies wat het is en tik aan waar het staat in ${P.name}.`}</p>
-        ${P.none ? x.can('beheerder') && html`<button class="btn" data-act="newproject">Project aanmaken</button>` : x.can('medewerker') && html`<button class="btn" data-act="add">Asset plaatsen</button>`}</section>`);
+        ${P.none ? x.can('project') && html`<button class="btn" data-act="newproject">Project aanmaken</button>` : x.can('plaats') && html`<button class="btn" data-act="add">Asset plaatsen</button>`}</section>`);
       return { update: () => (P.none ? x.P.none : x.S.devices.length === n) || x.go() };
     }
-    put(el, html`<div id="mhero"></div>${x.can('medewerker') && html`<button class="btn quiet plaatsknop" data-act="add">${icon('plus', 20)}Asset plaatsen</button>`}${S.devices.length > 8 && html`<label class="zoek">${icon('search', 20)}<input id="mzoek" type="search" placeholder="Zoek een asset" aria-label="Zoek een asset" value="${zoek}"></label>`}<div class="chips" id="msoort"></div><div class="chips dun" id="mchips"></div><ul class="lijst" id="mlijst"></ul>`);
+    put(el, html`<div id="mhero"></div>${x.can('plaats') && html`<button class="btn quiet plaatsknop" data-act="add">${icon('plus', 20)}Asset plaatsen</button>`}${S.devices.length > 8 && html`<label class="zoek">${icon('search', 20)}<input id="mzoek" type="search" placeholder="Zoek een asset" aria-label="Zoek een asset" value="${zoek}"></label>`}<div class="chips" id="msoort"></div><div class="chips dun" id="mchips"></div><ul class="lijst" id="mlijst"></ul>`);
     const update = () => {
       const alles = x.S.devices; if (!alles.length) return x.go();
       const soorten = Object.keys(TYPES).filter(t => alles.some(d => d.type === t)); if (!soorten.includes(soort)) soort = '';
@@ -119,8 +119,8 @@ export function telefoon(x) {
     const { S, P } = x, los = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iPhone|iPad/.test(navigator.userAgent);
     const link = (href, ic, naam, uitleg) => html`<li><a href="#${href}"><i>${icon(ic, 22)}</i><span><b>${naam}</b>${uitleg && html`<small>${uitleg}</small>`}</span>${icon('next', 20)}</a></li>`;
     put(el, html`<section class="wie"><span class="avatar">${S.me.name[0].toUpperCase()}</span><div><b>${S.me.name}</b><small>${S.org.name}</small></div></section>
-      <h2 class="kopje">Werk</h2><ul class="menu">${x.can('medewerker') && html`<li><a href="#meer" data-act="add"><i>${icon('plus', 22)}</i><span><b>Asset plaatsen</b><small>Met meteen een QR-sticker</small></span>${icon('next', 20)}</a></li>`}${link('rondes', 'route', 'Rondes', 'De kortste weg langs alles wat aan de beurt is')}${link('planning', 'calendar', 'Planning', 'Wat er wanneer moet gebeuren')}${link('problemen', 'let', 'Problemen', x.problemen() ? `${x.problemen()} open` : 'Kapot, gevaarlijk of vies')}${link('apparaten', 'asset', 'Alle assets', 'Lijst met stand en laatste keer')}${link('analyse', 'chart', 'Analyse', 'Welke bakken vaker of minder vaak legen')}${link('regels', 'bell', 'Slimme regels', 'Wanneer je een melding krijgt')}</ul>
-      <h2 class="kopje">Beheer</h2><ul class="menu">${x.can('medewerker') && html`<li><a href="#meer" data-act="stickers"><i>${icon('qr', 22)}</i><span><b>QR-stickers</b><small>Afdrukken voor al je assets</small></span>${icon('next', 20)}</a></li>`}${link('projecten', 'layers', 'Projecten en gemeentes', P.none ? 'Nog geen project' : `Nu: ${P.name} (${KINDS[P.kind].toLowerCase()})`)}${link('instellingen', 'gear', 'Instellingen', 'Meldingen, huisstijl, wachtwoord en team')}</ul>
+      <h2 class="kopje">Werk</h2><ul class="menu">${x.can('plaats') && html`<li><a href="#meer" data-act="add"><i>${icon('plus', 22)}</i><span><b>Asset plaatsen</b><small>Met meteen een QR-sticker</small></span>${icon('next', 20)}</a></li>`}${link('rondes', 'route', 'Rondes', 'De kortste weg langs alles wat aan de beurt is')}${link('planning', 'calendar', 'Planning', 'Wat er wanneer moet gebeuren')}${link('problemen', 'let', 'Problemen', x.problemen() ? `${x.problemen()} open` : 'Kapot, gevaarlijk of vies')}${link('apparaten', 'asset', 'Alle assets', 'Lijst met stand en laatste keer')}${link('analyse', 'chart', 'Analyse', 'Welke bakken vaker of minder vaak legen')}${link('regels', 'bell', 'Slimme regels', 'Wanneer je een melding krijgt')}</ul>
+      <h2 class="kopje">Beheer</h2><ul class="menu">${x.can('code') && html`<li><a href="#meer" data-act="stickers"><i>${icon('qr', 22)}</i><span><b>QR-stickers</b><small>Afdrukken voor al je assets</small></span>${icon('next', 20)}</a></li>`}${link('projecten', 'layers', 'Projecten en gemeentes', P.none ? 'Nog geen project' : `Nu: ${P.name} (${KINDS[P.kind].toLowerCase()})`)}${x.can('beheerder') && link('gebruikers', 'mensen', 'Gebruikers en rollen', 'Wie mag wat')}${S.me.hoofd && link('bedrijven', 'bedrijf', 'Bedrijven', 'Klanten en hun gebruikers')}${link('instellingen', 'gear', 'Instellingen', 'Meldingen, huisstijl en wachtwoord')}</ul>
       ${!los && !x.PRE && html`<details class="install"><summary><i>${icon('phone', 22)}</i><span><b>Zet BOR-IoT op je beginscherm</b><small>Dan opent hij als een gewone app</small></span></summary><ol class="steps">${ios
         ? html`<li>Open deze pagina in Safari en tik op het deelknopje (vierkant met pijl omhoog).</li><li>Kies <q>Zet op beginscherm</q>.</li><li>Tik op <q>Voeg toe</q>.</li>`
         : html`<li>Tik in Chrome rechtsboven op de drie puntjes.</li><li>Kies <q>Toevoegen aan startscherm</q> of <q>App installeren</q>.</li>`}</ol></details>`}
@@ -131,9 +131,9 @@ export function telefoon(x) {
   /* ---------- sensor ---------- */
   const delen = [['24h', 'Dag'], ['7d', 'Week'], ['30d', 'Maand']];
   function apparaat(el, id, tabs) {
-    const D = x.D, eerst = x.byId(id), t = TYPES[eerst.type], m = t.primary, kaal = !!eerst.beurt, klaar = gedaan(eerst), pub = eerst.config.public, op = x.can('medewerker') && !pub, keep = {}, view = {};
+    const D = x.D, eerst = x.byId(id), t = TYPES[eerst.type], m = t.primary, kaal = !!eerst.beurt, klaar = gedaan(eerst), pub = eerst.config.public, op = x.can('werk') && !pub, mag = r => !pub && x.can(r), extra = [mag('meld') && ['pnieuw', 'let', 'Probleem'], mag('code') && heeftCode(eerst.type) && ['stickers', 'qr', 'Sticker'], mag('pas') && ['aanpassen', 'gear', 'Aanpassen']].filter(Boolean), keep = {}, view = {};
     put(el, html`${tabs}<section class="stand2" id="mstand"></section>
-      <div class="doen ${kaal && 'breed'}">${op && (klaar && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${klaar}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon(op && maaibaar(eerst) ? eerst.type : 'nav')}${op && maaibaar(eerst) ? 'Maaien' : 'Route'}</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && t.primary === 'fill' && html`<button class="btn quiet plaatsknop" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${op && html`<div class="doen ${heeftCode(eerst.type) && 'drie'}"><button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let')}Probleem</button>${heeftCode(eerst.type) && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr')}Sticker</button>`}<button class="btn quiet" data-act="aanpassen" data-id="${id}">${icon('gear')}Aanpassen</button></div>`}
+      <div class="doen ${kaal && 'breed'}">${op && (klaar && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${klaar}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon(op && maaibaar(eerst) ? eerst.type : 'nav')}${op && maaibaar(eerst) ? 'Maaien' : 'Route'}</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && t.primary === 'fill' && html`<button class="btn quiet plaatsknop" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${extra.length > 0 && html`<div class="doen ${extra.length > 2 && 'drie'}">${extra.map(([a, i, t]) => html`<button class="btn quiet" data-act="${a}" data-id="${id}">${icon(i)}${t}</button>`)}</div>`}
       <div id="malarm"></div>
       ${!kaal && html`<section class="vlak"><header><h2>Verloop</h2><div class="seg small">${delen.map(([k, l]) => html`<button data-act="mduur" data-v="${k}" aria-pressed="${k === D.range}">${l}</button>`)}</div></header><div class="plot" id="mplot"></div></section>`}
       <section class="vlak"><dl id="mlijst2"></dl></section>`);
@@ -142,7 +142,7 @@ export function telefoon(x) {
       $('#title').textContent = d.name;
       const eta = x.etaText(d);
       renew($('#mstand'), html`${beeld(d)}<div><strong class="${d.beurt && 'woord'}">${cijfer(d, true) || (d.beurt ? t.label : '?')}</strong>${badge(d.status, d)}<small>${herkomst(d)}</small>${eta && d.status !== 'crit' && html`<small class="eta">${eta[0].toUpperCase() + eta.slice(1)}</small>`}</div>`);
-      renew($('#malarm'), x.S.alerts.filter(a => a.device === id).map(a => html`<div class="melding ${a.severity}"><span><b>${x.alertText(a)}</b><small>${a.ack_by ? 'Opgepakt door ' + a.ack_by : ago(a.opened)}</small></span>${!a.ack_by && x.can('medewerker') && html`<button class="btn small quiet" data-act="ack" data-id="${a.id}">Oppakken</button>`}</div>`));
+      renew($('#malarm'), x.S.alerts.filter(a => a.device === id).map(a => html`<div class="melding ${a.severity}"><span><b>${x.alertText(a)}</b><small>${a.ack_by ? 'Opgepakt door ' + a.ack_by : ago(a.opened)}</small></span>${!a.ack_by && x.can('werk') && html`<button class="btn small quiet" data-act="ack" data-id="${a.id}">Oppakken</button>`}</div>`));
       renew($('#mlijst2'), html`${(kaal || d.type === 'bin') && feiten(d).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}${kaal ? '' : d.type === 'bin' ? html`<div><dt>Vult per dag</dt><dd>${d.per_dag == null ? 'nog niet bekend' : 'ongeveer ' + nl(d.per_dag) + '%'}</dd></div><div><dt>Laatst geleegd</dt><dd>${d.geleegd ? ago(d.geleegd) : 'nog niet'}</dd></div>` : t.metrics.filter(k => k !== m && d.last[k] !== undefined).map(k => html`<div><dt>${METRICS[k].label}</dt><dd>${fmt(k, d.last[k])}</dd></div>`)}`);
       if ($('#mplot .empty')) teken();
     };

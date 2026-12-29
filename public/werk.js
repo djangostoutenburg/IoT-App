@@ -1,6 +1,7 @@
 // Voor de mensen buiten: problemen met foto, planning, uitgezette rondes en het scannen van een asset.
 import { PROBLEEM, FOTO_MAX, leesBord, problemenVan, voortgang } from './shared/extra.js';
 import { TAKEN, TYPES, heeftCode } from './shared/types.js';
+import { rechtenVan } from './shared/rechten.js';
 import { maaibaar } from './shared/maaien.js';
 import { gedaan } from './shared/beurt.js';
 import { VOL } from './shared/schatting.js';
@@ -35,7 +36,7 @@ export function werk(x) {
   const standVan = d => html`<div class="sstand"><div class="tstand ${d.status}">${d.type === 'bin' ? tekenBak(d.value, d.status, 'klein') : icon(d.type, 28)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong></span>`}</div><p>${TYPES[d.type].label}<small>${herkomst(d)}</small></p></div>
     ${(x.S.problemen ?? []).filter(p => p.device === d.id).map(p => html`<div class="smeld">${icon(p.bewoner ? 'mensen' : 'let', 20)}<span><b>${PROBLEEM[p.soort]}</b><small>${p.tekst ? p.tekst + '. ' : ''}${p.bewoner ? 'Bewoner' : p.by}, ${ago(p.ts)}</small></span><button class="btn quiet small" data-act="pklaar" data-id="${p.id}">Opgelost</button></div>`)}`;
   /** Alles wat een medewerker verder kan na het scannen in de app. */
-  const meerVan = d => html`<div class="smeer">${[['pnieuw', 'let', 'Probleem'], ['navigeer', maaibaar(d) ? d.type : 'nav', maaibaar(d) ? 'Maaien' : 'Route'], ['opkaart', 'map', 'Kaart'], ['bekijk', 'chart', 'Gegevens'], ['aanpassen', 'gear', 'Aanpassen'], ['stickers', 'qr', 'Sticker'], ['nfc', 'nfc', 'NFC-tag']].filter(([a]) => heeftCode(d.type) || !['stickers', 'nfc'].includes(a)).map(([a, i, l]) => html`<button data-act="${a}" data-id="${d.id}">${icon(i, 22)}${l}</button>`)}</div>`;
+  const meerVan = d => html`<div class="smeer">${[['pnieuw', 'let', 'Probleem'], ['navigeer', maaibaar(d) ? d.type : 'nav', maaibaar(d) ? 'Maaien' : 'Route'], ['opkaart', 'map', 'Kaart'], ['bekijk', 'chart', 'Gegevens'], ['aanpassen', 'gear', 'Aanpassen'], ['stickers', 'qr', 'Sticker'], ['nfc', 'nfc', 'NFC-tag']].filter(([a]) => (heeftCode(d.type) || !['stickers', 'nfc'].includes(a)) && x.can({ pnieuw: 'meld', aanpassen: 'pas', stickers: 'code', nfc: 'code' }[a] ?? 'kijker')).map(([a, i, l]) => html`<button data-act="${a}" data-id="${d.id}">${icon(i, 22)}${l}</button>`)}</div>`;
   dlg.addEventListener('click', e => { if (e.target.closest('.smeer [data-act=navigeer],.smeer [data-act=opkaart]')) dlg.close(); });
   /** Vraagt hoe vol de bak is of was. Geeft { vol, kijk }: vol is 0 tot 100 of null voor 'weet ik niet', kijk betekent niet geleegd. Undefined als iemand het venster sluit. */
   function vraag(id, { gescand, kijk, rijdt } = {}) {
@@ -54,15 +55,15 @@ export function werk(x) {
     return new Promise(klaar => { antwoord = klaar; });
   }
   /** Na het scannen meteen de vraag; wie alleen wil kijken, kiest bekijken. */
-  async function gescand(id) { if (!x.can('medewerker')) { dlg.close(); location.hash = 'apparaat-' + id; return; } const d = x.byId(id); if (d.type !== 'bin') { if (await vraagKlaar(d)) await x.visit({ dataset: { id } }); return; } const r = await vraag(id, { gescand: true }); if (r) await x.visit({ dataset: { id }, ...r }); }
+  async function gescand(id) { if (!x.can('werk')) { dlg.close(); location.hash = 'apparaat-' + id; return; } const d = x.byId(id); if (d.type !== 'bin') { if (await vraagKlaar(d)) await x.visit({ dataset: { id } }); return; } const r = await vraag(id, { gescand: true }); if (r) await x.visit({ dataset: { id }, ...r }); }
 
   /* ---------- problemen ---------- */
   const naamVan = p => x.byId(p.device)?.name ?? 'Plek op de kaart';
   const regel = (p, klaar) => html`<li class="prob"><i class="${p.bewoner ? 'vanbew' : ''}">${icon(p.bewoner ? 'mensen' : 'let', 21)}</i><div><b>${PROBLEEM[p.soort]}</b><span>${naamVan(p)}</span>${p.tekst && html`<p>${p.tekst}</p>`}
       <small>${klaar ? `Opgelost door ${p.klaar_by}, ${ago(p.klaar_ts)}` : `${p.bewoner ? 'Gemeld door een bewoner' : 'Gemeld door ' + p.by}, ${ago(p.ts)}`}</small>
-      <div class="acts">${p.foto && html`<button class="btn quiet small" data-act="pfoto" data-id="${p.id}">${icon('foto', 17)}Foto</button>`}${!klaar && html`<button class="btn quiet small" data-act="pkaart" data-id="${p.id}">${icon('map', 17)}Kaart</button>`}${!klaar && x.can('medewerker') && html`<button class="btn small" data-act="pklaar" data-id="${p.id}">${icon('check', 17)}Opgelost</button>`}${klaar && x.can('beheerder') && html`<button class="btn quiet small" data-act="pweg" data-sure data-id="${p.id}" data-v="${p.bewoner ? 'b' : ''}">Verwijder</button>`}</div></div></li>`;
+      <div class="acts">${p.foto && html`<button class="btn quiet small" data-act="pfoto" data-id="${p.id}">${icon('foto', 17)}Foto</button>`}${!klaar && html`<button class="btn quiet small" data-act="pkaart" data-id="${p.id}">${icon('map', 17)}Kaart</button>`}${!klaar && x.can('meld') && html`<button class="btn small" data-act="pklaar" data-id="${p.id}">${icon('check', 17)}Opgelost</button>`}${klaar && x.can('weg') && html`<button class="btn quiet small" data-act="pweg" data-sure data-id="${p.id}" data-v="${p.bewoner ? 'b' : ''}">Verwijder</button>`}</div></div></li>`;
   function problemen(el) {
-    put(el, html`<div class="tools"><p class="note" id="ptel"></p>${x.can('medewerker') && html`<button class="btn" data-act="pnieuw">${icon('plus', 18)}Probleem melden</button>`}</div>
+    put(el, html`<div class="tools"><p class="note" id="ptel"></p>${x.can('meld') && html`<button class="btn" data-act="pnieuw">${icon('plus', 18)}Probleem melden</button>`}</div>
       <div class="duo"><section class="panel"><h2>Open</h2><ul class="probs" id="popen"></ul></section><section class="panel"><h2>Opgelost</h2><ul class="probs" id="pklaar"></ul></section></div>`);
     let was;
     const oud = () => x.api('GET', '/problemen/klaar').then(l => { l = hier(l); if ($('#pklaar')) renew($('#pklaar'), l.length ? l.map(p => regel(p, true)) : html`<li class="empty">Nog niets opgelost.</li>`); }).catch(e => $('#pklaar') && put($('#pklaar'), html`<li class="empty">${e.message}</li>`));
@@ -126,14 +127,14 @@ export function werk(x) {
     const l = hier(x.S.ritten).filter(r => !alleenMijn || mijn(r)); if (!l.length) return '';
     return html`<ul class="ritten">${l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? []), n = r.stops.length, laatste = (x.S.visits ?? []).filter(v => klaar.includes(v.device) && v.ts >= r.ts).at(-1);
       return html`<li><div><b>${r.naam}</b><small>${mijn(r) ? 'Voor jou' : 'Voor ' + r.voor_naam}, ${klaar.length} van ${n} klaar${laatste ? `, laatste ${ago(laatste.ts)}` : ''}</small><span class="meter"><i style="width:${klaar.length / n * 100}%"></i></span></div>
-        ${x.can('medewerker') && (over.length ? html`<button class="btn small" data-act="ritstart" data-id="${r.id}">${klaar.length ? 'Verder' : 'Start'}</button>` : html`<button class="btn small" data-act="ritklaar" data-id="${r.id}">Afronden</button>`)}${over.length > 0 && !mijn(r) && x.can('beheerder') && html`<button class="iconbtn" data-act="ritklaar" data-sure data-id="${r.id}" aria-label="Ronde intrekken">${icon('x', 18)}</button>`}</li>`; })}</ul>`;
+        ${x.can('werk') && (over.length ? html`<button class="btn small" data-act="ritstart" data-id="${r.id}">${klaar.length ? 'Verder' : 'Start'}</button>` : html`<button class="btn small" data-act="ritklaar" data-id="${r.id}">Afronden</button>`)}${over.length > 0 && !mijn(r) && x.can('ronde') && html`<button class="iconbtn" data-act="ritklaar" data-sure data-id="${r.id}" aria-label="Ronde intrekken">${icon('x', 18)}</button>`}</li>`; })}</ul>`;
   }
   async function geef(ids) {
     if (!ids.length) throw new Error('Er zijn geen stops om te geven');
-    const team = x.can('beheerder') ? (await x.api('GET', '/users')).filter(u => u.role !== 'kijker') : [x.S.me]; N = { stops: ids };
+    const team = x.can('ronde') ? (await x.api('GET', '/users')).filter(u => !u.uit && (rechtenVan(u.role, x.S.org.rollen).includes('werk') || String(u.id) === String(x.S.me.id))) : [x.S.me]; N = { stops: ids };
     open(html`${kop('Ronde uitzetten')}<form data-form="rit"><p>${ids.length} ${ids.length === 1 ? 'stop' : 'stops'} in de volgorde van de route. Iedereen ziet live welke al klaar zijn.</p>
       <label>Naam<input name="naam" maxlength="80" required value="Ronde ${new Date().toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' })}"></label>
-      <label>Voor wie?<select name="voor">${team.map(u => html`<option value="${u.id}" ${String(u.id) === String(x.S.me.id) && 'selected'}>${u.name}${String(u.id) === String(x.S.me.id) ? ' (jij)' : ''}</option>`)}</select>${!x.can('beheerder') && html`<small>Alleen een beheerder kan een ronde aan een ander geven.</small>`}</label>
+      <label>Voor wie?<select name="voor">${team.map(u => html`<option value="${u.id}" ${String(u.id) === String(x.S.me.id) && 'selected'}>${u.name}${String(u.id) === String(x.S.me.id) ? ' (jij)' : ''}</option>`)}</select>${!x.can('ronde') && html`<small>Je mag geen ronde aan een ander geven.</small>`}</label>
       <button class="btn">Uitzetten</button></form>`);
     N.team = team;
   }

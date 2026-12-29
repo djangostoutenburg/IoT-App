@@ -1,7 +1,8 @@
 // Problemen, uitgezette rondes, QR-stickers, bewonersmeldingen, huisstijl en rapporten. Eén uitwerking voor Firebase, de eigen server en de
 // proefversie. Elk daarvan levert een 'kast' met: me, devices(), projects(), id(), NU, open(soort), klaar(soort), tussen(soort, van, tot),
 // zet(soort, id, o), wijzig(soort, id, o), weg(soort, id), foto(id), bezoeken(van, tot) en stijl(o).
-import { ROLES, TYPES, heeftCode } from './types.js';
+import { TYPES, heeftCode } from './types.js';
+import { heeft } from './rechten.js';
 import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
@@ -53,7 +54,7 @@ export function extraStand(k, visits) {
 
 /** [methode, pad, rol, afhandeling(kast, id, invoer, vraag)] */
 export const extraRoutes = [
-  ['POST', /^\/problemen$/, 'medewerker', async (k, _, b) => {
+  ['POST', /^\/problemen$/, 'meld', async (k, _, b) => {
     const { soort, tekst: t } = bewonerMelding(b), d = b.device && k.devices().find(x => x.id === b.device), p = d?.project ?? k.projects().find(x => x.id === b.project)?.id;
     need(p, 'Project niet gevonden'); const lat = d?.lat ?? b.lat, lng = d?.lng ?? b.lng;
     need(Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180, 'Kies de plek op de kaart');
@@ -69,36 +70,36 @@ export const extraRoutes = [
     return [...l[0], ...l[1].flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project }] : []; })].sort((a, b) => b.klaar_ts - a.klaar_ts).slice(0, 60);
   }],
   ['GET', /^\/problemen\/(\d+)\/foto$/, 'kijker', async (k, id) => ({ data: await k.foto(id) })],
-  ['POST', /^\/problemen\/(\d+)\/klaar$/, 'medewerker', async (k, id, b) => { await k.wijzig(b.bewoner ? 'bewoners' : 'problemen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
-  ['DELETE', /^\/problemen\/(\d+)$/, 'beheerder', async (k, id, _, q) => { const b = q.get('bewoner'); if (!b && await k.foto(id).catch(() => null)) await k.weg('fotos', id); await k.weg(b ? 'bewoners' : 'problemen', id); return { ok: true }; }],
+  ['POST', /^\/problemen\/(\d+)\/klaar$/, 'meld', async (k, id, b) => { await k.wijzig(b.bewoner ? 'bewoners' : 'problemen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
+  ['DELETE', /^\/problemen\/(\d+)$/, 'weg', async (k, id, _, q) => { const b = q.get('bewoner'); if (!b && await k.foto(id).catch(() => null)) await k.weg('fotos', id); await k.weg(b ? 'bewoners' : 'problemen', id); return { ok: true }; }],
 
-  ['POST', /^\/ritten$/, 'medewerker', async (k, _, b) => {
+  ['POST', /^\/ritten$/, 'werk|ronde', async (k, _, b) => {
     const stops = [...new Set(b.stops ?? [])]; need(stops.length > 0 && stops.length <= 100, 'Kies 1 tot 100 stops');
     const l = stops.map(id => k.devices().find(d => d.id === id)); need(l.every(d => d && d.project === l[0].project), 'Deze stops horen niet bij hetzelfde project');
     const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam');
-    need(String(b.voor) === String(k.me.id) || k.me.role === 'beheerder', 'Alleen een beheerder kan een ronde aan een ander geven');
+    need(String(b.voor) === String(k.me.id) || heeft(k.me, 'ronde'), 'Je mag geen ronde aan een ander geven');
     const id = k.id(); await k.zet('ritten', id, { naam, project: l[0].project, stops, voor: b.voor, voor_naam: String(b.voor) === String(k.me.id) ? k.me.name : tekst(b.voor_naam, 120, 'De naam'), by: k.me.name, ts: k.NU, status: 'open' });
     return { id };
   }],
-  ['POST', /^\/ritten\/(\d+)\/klaar$/, 'medewerker', async (k, id) => { await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
+  ['POST', /^\/ritten\/(\d+)\/klaar$/, 'werk|ronde', async (k, id) => { await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
 
-  ['POST', /^\/borden$/, 'medewerker', async (k, _, b) => { // maakt een code voor elke asset die er nog geen heeft; de sticker is openbaar, dus de naam van de asset staat er niet in
+  ['POST', /^\/borden$/, 'code|plaats', async (k, _, b) => { // maakt een code voor elke asset die er nog geen heeft; de sticker is openbaar, dus de naam van de asset staat er niet in
     const heb = new Set(k.open('borden').map(x => x.device)), nodig = k.devices().filter(d => (b.devices ?? []).includes(d.id) && heeftCode(d.type) && !heb.has(d.id));
     for (const d of nodig) await k.zet('borden', nieuwBord(), { device: d.id, naam: TYPES[d.type].label, soort: d.type });
     return { nieuw: nodig.length };
   }],
-  ['POST', /^\/borden\/(\d+)\/blok$/, 'beheerder', async (k, id, b) => { // een misbruikte of verdwenen sticker: scannen doet niets meer, tot de beheerder hem weer aanzet
+  ['POST', /^\/borden\/(\d+)\/blok$/, 'blok', async (k, id, b) => { // een misbruikte of verdwenen sticker: scannen doet niets meer, tot de beheerder hem weer aanzet
     const x = k.open('borden').find(y => y.device === Number(id)); need(x, 'Deze asset heeft nog geen QR-code'); await k.wijzig('borden', x.id, { blok: !!b?.aan }); return { ok: true };
   }],
-  ['POST', /^\/borden\/(\d+)\/nfc$/, 'medewerker', async (k, id) => { // op de tag staat de link van deze code; bij een nieuwe code vervalt de koppeling dus vanzelf
+  ['POST', /^\/borden\/(\d+)\/nfc$/, 'code', async (k, id) => { // op de tag staat de link van deze code; bij een nieuwe code vervalt de koppeling dus vanzelf
     const b = k.open('borden').find(y => y.device === Number(id)); need(b, 'Deze asset heeft nog geen code'); need(!b.blok, GEBLOKKEERD); await k.wijzig('borden', b.id, { nfc: true }); return { ok: true };
   }],
-  ['POST', /^\/borden\/(\d+)\/nieuw$/, 'beheerder', async (k, id) => { // een gekopieerde sticker: de oude link stopt voorgoed. Eerst weg, want gaat het daarna mis, dan maakt /borden er vanzelf een
+  ['POST', /^\/borden\/(\d+)\/nieuw$/, 'blok', async (k, id) => { // een gekopieerde sticker: de oude link stopt voorgoed. Eerst weg, want gaat het daarna mis, dan maakt /borden er vanzelf een
     const d = k.devices().find(y => y.id === Number(id)); need(d, 'Deze asset bestaat niet meer'); need(heeftCode(d.type), 'Deze soort heeft geen QR-code');
     for (const b of k.open('borden').filter(y => y.device === d.id)) await k.weg('borden', b.id);
     await k.zet('borden', nieuwBord(), { device: d.id, naam: TYPES[d.type].label, soort: d.type }); return { ok: true };
   }],
-  ['PUT', /^\/stijl$/, 'beheerder', async (k, _, b) => { await k.stijl(stijlVan(b)); return { ok: true }; }],
+  ['PUT', /^\/stijl$/, 'stijl', async (k, _, b) => { await k.stijl(stijlVan(b)); return { ok: true }; }],
 
   // Hoe vaak elke bak is geleegd en hoe vol hij dan was.
   ['GET', /^\/report$/, 'kijker', async (k, _, b, q) => {
@@ -117,6 +118,6 @@ export const extraRoutes = [
 ];
 export async function extraRoute(k, method, pad, body, vraag) {
   for (const [m, re, rol, fn] of extraRoutes) { const x = m === method && re.exec(pad); if (!x) continue;
-    need(ROLES[k.me.role] >= ROLES[rol], 'Hiervoor heb je geen rechten'); return { uit: await fn(k, x[1], body ?? {}, vraag) }; }
+    need(heeft(k.me, rol), 'Hiervoor heb je geen rechten'); return { uit: await fn(k, x[1], body ?? {}, vraag) }; }
   return null;
 }

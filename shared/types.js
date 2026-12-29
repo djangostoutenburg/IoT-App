@@ -119,7 +119,6 @@ export const PLANS = {
 export const kaartZoom = z => Number.isInteger(z) && z >= 8 && z <= 19 ? z : null;
 export const KINDS = { gemeente: 'Gemeente', project: 'Project', wijk: 'Wijk', park: 'Park', terrein: 'Bedrijventerrein' };
 
-export const ROLES = { kijker: 0, medewerker: 1, beheerder: 2 };
 
 export const fmt = (metric, v) => v == null ? '–'
   : `${v.toLocaleString('nl-NL', { maximumFractionDigits: METRICS[metric].digits })}${METRICS[metric].unit === '%' ? '%' : ' ' + METRICS[metric].unit}`;

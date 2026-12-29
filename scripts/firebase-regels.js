@@ -1,5 +1,8 @@
 // Controleert firestore.rules en het bericht van de sensor tegen de emulator: npm run test:firebase
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { ALLES, HOOFD } from '../shared/rechten.js';
 import { BEGIN, bericht, maakCode, ritmeRegel } from '../shared/bord.js';
 const P = 'bor-iot', ROOT = `projects/${P}/databases/(default)/documents`, FS = `http://127.0.0.1:8080/v1/${ROOT}`;
 const enc = v => v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'string' ? { stringValue: v }
@@ -11,15 +14,19 @@ const now = f => ({ updateTransforms: [{ fieldPath: f, setToServerValue: 'REQUES
 const commit = async (t, ...writes) => (await call(t, 'POST', FS + ':commit', { writes })).status;
 const get = async (t, path) => (await call(t, 'GET', `${FS}/${path}`)).status;
 const list = async (t, col, org) => (await call(t, 'POST', FS + ':runQuery', { structuredQuery: { from: [{ collectionId: col }], ...(org && { where: { fieldFilter: { field: { fieldPath: 'org' }, op: 'EQUAL', value: enc(org) } } }) } })).status;
-const user = async m => { const r = await call(null, 'POST', 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x', { email: `${m}-${Date.now()}@test.nl`, password: 'lang-genoeg-1', returnSecureToken: true }); return { t: r.data.idToken, id: r.data.localId }; };
+const user = async m => { const r = await call(null, 'POST', 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x', { email: m.includes('@') ? m : `${m}-${Date.now()}@test.nl`, password: 'lang-genoeg-1', returnSecureToken: true }); return { t: r.data.idToken, id: r.data.localId }; };
 const run = Math.random().toString(36).slice(2, 8), code = () => maakCode(crypto.getRandomValues(new Uint8Array(15))), id = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, '0')).join('');
 const OK = 200, NEE = 403, lid = (org, role, name = 'Sam') => ({ org, name, email: 'x@test.nl', role }), org = u => ({ name: 'Test', owner: u.id, plan: 'proef' });
 
+// Voor deze test is het hoofdaccount een testadres; verder zijn het precies de regels uit firestore.rules.
+const hoofdadres = `Hoofd-${Date.now()}@test.nl`, tekst = readFileSync('firestore.rules', 'utf8'), hash = createHash('sha256').update(hoofdadres.toLowerCase()).digest('hex'); assert.ok(tekst.includes(HOOFD), 'zelfde hoofdaccount in regels en app');
+assert.equal((await call(null, 'PUT', `http://127.0.0.1:8080/emulator/v1/projects/${P}:securityRules`, { rules: { files: [{ name: 'firestore.rules', content: tekst.replace(HOOFD, hash) }] } })).status, 200);
+const h = await user(hoofdadres);
 const [a, b, m, k, x] = await Promise.all(['a', 'b', 'm', 'k', 'x'].map(user)), A = 'A' + run, B = 'B' + run;
 // organisaties
-assert.equal(await commit(a.t, set('orgs/' + A, { ...org(a), plan: 'stad' }), set('users/' + a.id, lid(A, 'beheerder'))), NEE, 'zelf een groter abonnement kiezen');
-assert.equal(await commit(a.t, set('orgs/' + A, org(a)), set('users/' + a.id, lid(A, 'beheerder'))), OK);
-assert.equal(await commit(b.t, set('orgs/' + B, org(b)), set('users/' + b.id, lid(B, 'beheerder'))), OK);
+assert.equal(await commit(a.t, set('orgs/' + A, org(a)), set('users/' + a.id, lid(A, 'beheerder'))), NEE, 'zelf een account maken'); assert.equal(await commit(null, set('orgs/' + A, org(a))), NEE);
+assert.equal(await commit(h.t, set('orgs/H' + run, org(h)), set('users/' + h.id, { ...lid('H' + run, 'beheerder'), email: hoofdadres })), OK, 'het hoofdaccount wel');
+assert.equal(await commit(h.t, set('orgs/' + A, org(a)), set('users/' + a.id, lid(A, 'beheerder'))), OK, 'hoofd maakt bedrijf A'); assert.equal(await commit(h.t, set('orgs/' + B, org(b)), set('users/' + b.id, lid(B, 'beheerder'))), OK);
 assert.equal(await commit(x.t, set('users/' + x.id, lid(A, 'beheerder'))), NEE, 'binnendringen bij een ander');
 assert.equal(await commit(x.t, set('users/' + x.id, lid(A, 'kijker'))), NEE);
 assert.equal(await commit(b.t, set('users/' + b.id, lid(A, 'beheerder'))), NEE, 'overstappen');
@@ -78,6 +85,28 @@ for (const t of [null, k.t, b.t]) assert.equal(await commit(t, tag(true)), NEE, 
 const q2 = code(), blok = aan => set('borden/' + q2, { blok: aan }, mask('blok')), meld2 = nr => [set('bewoners/' + nr, { org: A, bord: q2, device: 1, soort: 'vol', tekst: '', status: 'open' }, now('ts')), upd('borden/' + q2, { laatste: nr }, ['laatste'], 'gezien')];
 assert.equal(await commit(m.t, set('borden/' + q2, bord)), OK); for (const t of [null, k.t, m.t, b.t]) assert.equal(await commit(t, blok(true)), NEE, 'alleen de beheerder blokkeert');
 assert.equal(await commit(a.t, blok(true)), OK); assert.equal(await commit(null, ...meld2('m8')), NEE, 'geblokkeerde code'); assert.equal(await commit(null, blok(false)), NEE); assert.equal(await commit(a.t, blok(false)), OK); assert.equal(await commit(null, ...meld2('m8')), OK, 'weer aangezet');
+// rollen en rechten
+const [r1, r2] = await Promise.all(['r1', 'r2'].map(user)), rol = (u, role, rechten, wie = a) => commit(wie.t, set('users/' + u.id, { role, rechten }, mask('role', 'rechten'))), door = 'Sam';
+assert.equal(await commit(a.t, set('users/' + r1.id, { ...lid(A, 'rhovenier'), rechten: ['werk'] })), OK); assert.equal(await commit(a.t, set('users/' + r2.id, lid(A, 'kijker'))), OK);
+assert.equal(await commit(a.t, set('users/' + r2.id, { rechten: ['alles'] }, mask('rechten'))), NEE, 'onbekend recht'); assert.equal(await commit(a.t, set('users/' + r2.id, { rechten: ALLES }, mask('rechten'))), OK, 'elk recht uit de app bestaat ook in de regels'); assert.equal(await rol(r2, 'kijker', []), OK);
+assert.equal(await commit(a.t, set('orgs/' + A, { rollen: { rhovenier: { naam: 'Hovenier', rechten: ['werk'] } } }, mask('rollen')), set('users/' + r1.id, { rechten: ['werk'] }, mask('rechten'))), OK, 'rol en gebruikers samen'); for (const u of [m, r1, b]) assert.equal(await commit(u.t, set('orgs/' + A, { rollen: {} }, mask('rollen'))), NEE, 'alleen de beheerder past rollen aan');
+const q5 = code(); assert.equal(await commit(a.t, set('borden/' + q5, bord)), OK);
+const probeer = { werk: () => set(`orgs/${A}/acties/${id()}`, { visit: 1, by: door }, now('ts')), meld: () => set(`orgs/${A}/problemen/${id()}`, { ...prob, by: door }, now('ts')), ronde: () => set(`orgs/${A}/ritten/${id()}`, { ...rit2, voor: a.id, by: door }, now('ts')), plaats: () => set(`orgs/${A}/devices/${id()}`, { name: 'x' }), pas: () => set(`orgs/${A}/devices/1`, { name: 'y' }, mask('name')),
+  weg: () => del(`orgs/${A}/devices/bestaatniet`), code: () => set('borden/' + q5, { nfc: true }, mask('nfc')), blok: () => set('borden/' + q5, { blok: true }, mask('blok')), project: () => set(`orgs/${A}/projects/9`, { name: 'x' }), regels: () => set('orgs/' + A, { rules: { a: Date.now() } }, mask('rules')), stijl: () => set('stijl/' + A, stijl) };
+assert.deepEqual(Object.keys(probeer).sort(), [...ALLES].sort());
+for (const [recht, doe] of Object.entries(probeer)) { assert.equal(await rol(r1, 'rhovenier', ALLES.filter(y => y !== recht)), OK); assert.equal(await commit(r1.t, doe()), NEE, 'zonder ' + recht); assert.equal(await rol(r1, 'rhovenier', [recht]), OK); assert.equal(await commit(r1.t, doe()), OK, 'met ' + recht); }
+assert.equal(await commit(a.t, set(`orgs/${A}/devices/7`, { name: 'Gras', config: { taak: 'maaien', laatst: 1 } })), OK); assert.equal(await rol(r1, 'rhovenier', ['werk']), OK);
+assert.equal(await commit(r1.t, set(`orgs/${A}/devices/7`, { config: { laatst: 5 } }, mask('config.laatst'))), OK, 'laatste keer bij werk'); assert.equal(await commit(r1.t, set(`orgs/${A}/devices/7`, { config: { taak: 'geen' } }, mask('config.taak'))), NEE);
+assert.equal(await rol(r1, 'beheerder', ALLES, r1), NEE, 'jezelf promoveren'); assert.equal(await rol(a, 'kijker', []), NEE, 'eigen rol'); assert.equal(await commit(a.t, set('users/' + a.id, { uit: true }, mask('uit'))), NEE); assert.equal(await rol(r1, 'beheerder', ALLES, b), NEE, 'ander bedrijf'); assert.equal(await commit(a.t, set('users/' + r1.id, { org: B }, mask('org'))), NEE, 'verhuizen');
+assert.equal(await list(r1.t, 'users', A), NEE); assert.equal(await rol(r1, 'rhovenier', ['ronde']), OK); assert.equal(await list(r1.t, 'users', A), OK, 'collega kiezen voor een ronde'); assert.equal(await list(r1.t, 'users'), NEE);
+// uitzetten, en het hoofdaccount
+const zet = (u, o, wie) => commit(wie.t, set('users/' + u.id, o, mask(...Object.keys(o))));
+assert.equal(await zet(r1, { uit: true }, a), OK); assert.equal(await get(r1.t, 'orgs/' + A), NEE, 'uitgezet'); assert.equal(await commit(r1.t, probeer.werk()), NEE); assert.equal(await zet(r1, { uit: false }, r1), NEE, 'zelf weer aanzetten'); assert.equal(await zet(r1, { uit: false }, a), OK); assert.equal(await get(r1.t, 'orgs/' + A), OK);
+assert.equal(await list(h.t, 'orgs'), OK); assert.equal(await list(h.t, 'users'), OK); for (const u of [a, m, x]) { assert.equal(await list(u.t, 'orgs'), NEE, 'alle bedrijven zien'); assert.equal(await list(u.t, 'users'), NEE); }
+assert.equal(await commit(h.t, set('orgs/' + A, { plan: 'stad' }, mask('plan'))), OK); assert.equal(await get(h.t, `orgs/${A}/devices/1`), NEE, 'het hoofdaccount leest geen assets van klanten');
+assert.equal(await commit(h.t, set('orgs/' + A, { dicht: true }, mask('dicht')), ...[a, m, r1].map(u => set('users/' + u.id, { dicht: true }, mask('dicht')))), OK, 'bedrijf blokkeren'); assert.equal(await get(a.t, 'orgs/' + A), NEE); assert.equal(await zet(a, { dicht: false }, a), NEE); assert.equal(await zet(m, { dicht: false }, a), NEE);
+assert.equal(await commit(h.t, set('orgs/' + A, { dicht: false }, mask('dicht')), ...[a, m, r1].map(u => set('users/' + u.id, { dicht: false }, mask('dicht')))), OK); assert.equal(await get(a.t, 'orgs/' + A), OK); assert.equal(await zet(m, { dicht: true }, a), NEE, 'alleen het hoofdaccount blokkeert een bedrijf');
+const h2 = await user('h2'); assert.equal(await commit(h.t, set('users/' + h2.id, lid('H' + run, 'beheerder'))), OK); assert.equal(await zet(h, { uit: true }, h2), NEE, 'hoofdaccount uitzetten'); assert.equal(await commit(h2.t, del('users/' + h.id)), NEE); assert.equal(await commit(h2.t, set('orgs/' + B, { plan: 'stad' }, mask('plan'))), NEE, 'collega van het hoofdaccount');
 // vervangen, verwijderen en opnieuw versturen na 20 seconden
 await new Promise(r => setTimeout(r, 20500)); assert.equal(await stuur(c), OK, 'na 20 seconden mag het weer');
 assert.equal(await commit(m.t, set('sensoren/' + c2, { actief: false, ritme: '' }, mask('actief', 'ritme'))), OK); assert.equal(await stuur(c2), NEE, 'uitgezette sensor');

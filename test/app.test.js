@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-process.env.DB_PATH = ':memory:'; process.env.PORT = '0';
+process.env.OPEN_REGISTRATION = '1'; process.env.DB_PATH = ':memory:'; process.env.PORT = '0';
 const { server } = await import('../server/index.js');
 const { volgorde, km } = await import('../shared/route.js');
 const { BEGIN, sketch, leesCode, maakCode, slaapMinuten, offlineAfter } = await import('../shared/bord.js');

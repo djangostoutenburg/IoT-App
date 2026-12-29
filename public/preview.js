@@ -3,6 +3,7 @@ import { bekijkBak, isVol } from './shared/schatting.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { vakkenVan } from './shared/vorm.js';
 import { heeftCode, isAsset } from './shared/types.js';
+import { teamRoute } from './shared/team.js';
 import { opgepakt, vakken } from './shared/toets.js';
 // Alleen voor de losse versie zonder server (npm run preview): begint leeg en bewaart wat je maakt in deze browser.
 const { state, kaart } = await (await fetch('data/snapshot.json')).json();
@@ -10,7 +11,10 @@ const KEY = 'bor-iot-eigen', keep = (() => { try { return JSON.parse(localStorag
 const S = { ...state, projects: keep.projects ?? [], devices: keep.devices ?? [], rules: state.rules.map(r => ({ ...r, ...keep.rules?.[r.id] })) }, visits = keep.visits ?? {};
 let next = keep.next ?? 1, ping = () => {};
 const zaken = keep.zaken ?? {}, NU = Symbol('nu'), vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? Date.now() : v])), lijst = s => zaken[s] ?? [];
-Object.assign(S.org, { kleur: KLEUR, logo: '' }, keep.stijl);
+Object.assign(S.org, { kleur: KLEUR, logo: '', rollen: keep.rollen ?? {} }, keep.stijl); S.me.org = 0; const team = keep.team ?? [];
+/** Gebruikers in de proefversie: alleen om te bekijken hoe het werkt, niemand kan ermee inloggen. */
+const teamkast = { me: S.me, users: () => [S.me, ...team], user: id => [S.me, ...team].find(u => String(u.id) === String(id)), org: () => ({ id: 0, ...S.org }), maakUser: (_, u) => { need(![S.me, ...team].some(y => y.email === u.email), 'Er is al een account met dit e-mailadres'); team.push({ ...u, id: 'g' + next++, org: 0 }); return { proef: true }; },
+  zetUser: (u, o) => { Object.assign(u, o); }, wegUser: u => { team.splice(team.indexOf(u), 1); }, reset: () => { throw new Error('Dit werkt pas als de app op een server staat'); }, zetRollen: (_, rollen) => { S.org.rollen = rollen; } };
 const kast = { NU, me: S.me, id: () => next++, devices: () => S.devices, projects: () => S.projects, open: s => lijst(s).filter(x => x.status !== 'klaar'), klaar: async s => lijst(s).filter(x => x.status === 'klaar'),
   tussen: async (s, van, tot) => lijst(s).filter(x => x.ts >= van && x.ts < tot), zet: async (s, id, o) => { (zaken[s] ??= []).push({ ...vul(o), id }); }, wijzig: async (s, id, o) => { Object.assign(lijst(s).find(x => String(x.id) === String(id)), vul(o)); },
   weg: async (s, id) => { zaken[s] = lijst(s).filter(x => String(x.id) !== String(id)); }, foto: async id => lijst('fotos').find(x => x.id === +id)?.data, bezoeken: async () => bezoeken(), stijl: async o => { Object.assign(S.org, o); } };
@@ -18,13 +22,13 @@ const bezoeken = () => Object.entries(visits).flatMap(([d, l]) => l.map(v => ({ 
 const need = (ok, msg) => { if (!ok) throw new Error(msg); }, conf = (type, c) => ({ ...(type === 'bin' && { vol_dagen: c.vol_dagen ?? null }), ...gegevens(type, c, need) });
 const bekijk = d => { const r = d.type !== 'bin' ? bekijkBeurt(d, { bezoeken: visits[d.id] }) : bekijkBak(d, { legingen: visits[d.id] ?? [], gemeld: volGemeld(kast, d.id), rules: S.rules }); return { ...r, alerts: r.alerts.map(a => opgepakt(a, lijst('acks'))) }; }, alles = () => S.devices.map(d => ({ d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, ...bekijk(d).d }, alerts: bekijk(d).alerts }));
 const DUUR = { '24h': [864e5, 18e5], '7d': [7 * 864e5, 72e5], '30d': [30 * 864e5, 288e5] }, duur = p => DUUR[/range=(\w+)/.exec(p)[1]] ?? DUUR['7d'];
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: S.projects, devices: S.devices, visits, zaken, stijl: { kleur: S.org.kleur, logo: S.org.logo }, next, rules: Object.fromEntries(S.rules.map(r => [r.id, { value: r.value, enabled: r.enabled }])) })); } catch { /* dan blijft het tot je ververst */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: S.projects, devices: S.devices, visits, zaken, team, rollen: S.org.rollen, stijl: { kleur: S.org.kleur, logo: S.org.logo }, next, rules: Object.fromEntries(S.rules.map(r => [r.id, { value: r.value, enabled: r.enabled }])) })); } catch { /* dan blijft het tot je ververst */ } };
 const dev = id => S.devices.find(d => d.id === +id), ok = { ok: true };
 const table = [
   ['GET', /^\/state$/, () => { const x = alles(); return structuredClone({ ...S, ...extraStand(kast, bezoeken()), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)), now: Date.now() }); }],
   ['GET', /^\/trend\?project=(\d+)(.*)/, (id, q) => { const [span, stap] = duur(q), s = Math.max(stap, 36e5); return vakken(S.devices.filter(d => d.project === +id && d.type === 'bin').flatMap(d => bekijk(d).punten), 'fill', Date.now() - span, s); }],
   ['GET', /^\/alerts$/, () => alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
-  ['POST', /^\/alerts\/([\w-]+)\/ack$/, id => { (zaken.acks ??= []).push({ alert: id, by: S.me.name, ts: Date.now() }); return ok; }], ['GET', /^\/users$/, () => [S.me]],
+  ['POST', /^\/alerts\/([\w-]+)\/ack$/, id => { (zaken.acks ??= []).push({ alert: id, by: S.me.name, ts: Date.now() }); return ok; }],
   ['GET', /^\/devices\/(\d+)\/series\?(.*)/, (id, q) => { const [span, stap] = duur(q); return vakken(bekijk(dev(id)).punten, 'fill', Date.now() - span, stap); }],
   ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(dev(id)).alerts.slice(0, 20), commands: [], visits: structuredClone(visits[id] ?? []) })],
   ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); const d = dev(id), vak = b?.vak ?? null; if (vak !== null && !vakkenVan(d.config.vorm).some(v => v.k === vak)) throw new Error('Dit vak hoort niet meer bij het veld'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) d.config.laatst = Date.now(); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
@@ -40,7 +44,7 @@ window.borPreview = {
   kaart, live: f => { ping = f; },
   api: async (method, path, body) => {
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) { const r = await fn(...x.slice(1), body); if (method !== 'GET') save(); return r; } }
-    const [pad, vraag] = path.split('?'), e = await extraRoute(kast, method, pad, structuredClone(body), new URLSearchParams(vraag)); if (e) { if (method !== 'GET') { save(); ping(); } return e.uit; }
+    const [pad, vraag] = path.split('?'), e = await extraRoute(kast, method, pad, structuredClone(body), new URLSearchParams(vraag)) ?? await teamRoute(teamkast, method, pad, structuredClone(body)); if (e) { if (method !== 'GET') { save(); ping(); } return e.uit; }
     throw new Error('Dit werkt pas als de app op een server staat');
   },
 };

@@ -23,6 +23,7 @@ async function stuur(org, bericht, filter = () => true) {
   await Promise.all(l.map(async d => {
     const s = d.data(), u = await db.doc('users/' + s.uid).get();
     if (u.data()?.org !== org || !goedAdres(s.endpoint)) return d.ref.delete(); // collega verwijderd
+    if (u.data().uit || u.data().dicht) return; // account staat uit
     if (process.env.FUNCTIONS_EMULATOR) return console.log('PUSH', JSON.stringify(inhoud));
     try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(inhoud), { vapidDetails: vapid, TTL: 6 * 3600, urgency: 'high' }); }
     catch (e) { if ([404, 410].includes(e.statusCode)) await d.ref.delete(); else console.warn('Push mislukt', e.statusCode ?? e.message); }

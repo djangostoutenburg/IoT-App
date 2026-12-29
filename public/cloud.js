@@ -1,10 +1,12 @@
 // De app op Firebase: inloggen via Authentication, gegevens in Firestore. Biedt app.js dezelfde aanroepen als de eigen server.
 import * as F from './vendor/firebase.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
-import { kaartZoom, METRICS, PLANS, ROLES, TYPES, heeftCode, isAsset } from './shared/types.js';
+import { kaartZoom, METRICS, PLANS, TYPES, heeftCode, isAsset } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { vakkenVan } from './shared/vorm.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
+import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
+import { teamRoute } from './shared/team.js';
 import { LEER, VERS, bekijkBak, isVol } from './shared/schatting.js';
 import { duid, meldingen, opgepakt, vakken, verwacht } from './shared/toets.js';
 
@@ -39,9 +41,12 @@ async function open() {
   const u = auth.currentUser; need(u, 'Log eerst in');
   if (L?.uid === u.uid) return L.klaar;
   sluit();
-  const me = await wacht(F.getDoc(F.doc(db, 'users', u.uid)));
+  const hoofd = await isHoofd(u.email), ref = F.doc(db, 'users', u.uid); let me = await wacht(F.getDoc(ref));
+  if (!me.exists() && hoofd) { await nieuwBedrijf({ name: 'BOR-IoT', plan: 'stad' }, { id: u.uid, name: 'Hoofdbeheer', email: u.email }); me = await wacht(F.getDoc(ref)); }
   if (!me.exists()) { await F.signOut(auth); throw new Error('Dit account hoort niet bij een organisatie. Vraag je beheerder om je toe te voegen.'); }
-  const l = L = { uid: u.uid, org: me.data().org, me: { id: u.uid, ...me.data() }, stop: [], reeks: new Map(), rij: Promise.resolve() };
+  if (me.data().uit || me.data().dicht) { await F.signOut(auth); throw new Error('Dit account staat uit. Vraag je beheerder om hulp.'); }
+  const ikke = d => ({ id: u.uid, ...d, rechten: d.role === 'beheerder' ? rechtenVan('beheerder') : d.rechten ?? rechtenVan(d.role), hoofd });
+  const l = L = { uid: u.uid, org: me.data().org, me: ikke(me.data()), stop: [], reeks: new Map(), rij: Promise.resolve() };
   // Legingen veranderen niet meer. Wat deze browser al heeft, wordt niet opnieuw opgehaald.
   const eerder = await winkel('readonly', k => k.get('acties')), acties = new Map(eerder?.org === l.org ? eerder.l.map(a => [a.id, a]) : []), vanaf = Math.max(Date.now() - LEER, ...[...acties.values()].map(a => a.ts - 36e5));
   const volg = (naam, bron, zet) => new Promise((klaar, nee) => l.stop.push(F.onSnapshot(bron, s => {
@@ -50,6 +55,8 @@ async function open() {
   }, e => { nee(e); if (l.alles) { sluit(); F.signOut(auth).finally(() => location.reload()); } })));
   const lijst = s => s.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), id: Number(d.id) || d.id }));
   l.klaar = wacht(Promise.all([
+    // Een andere rol of een uitgezet account werkt meteen, ook als de app al open is.
+    volg('me', ref, s => { const d = s.data(); if (!d || d.uit || d.dicht || d.org !== l.org) { sluit(); F.signOut(auth).finally(() => location.reload()); return l.me; } return ikke(d); }),
     volg('info', F.doc(db, 'orgs', l.org), s => s.data()),
     volg('projects', col('projects'), lijst), volg('devices', col('devices'), lijst),
     ...['problemen', 'ritten'].map(n => volg(n, F.query(col(n), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) })))),
@@ -114,7 +121,7 @@ function bekijk(d, rules) {
 const alles = () => { const r = regels(); return [...L.devices].sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => bekijk(d, r)); };
 
 /* ---------- controles ---------- */
-const mag = rol => need(ROLES[L.me.role] >= ROLES[rol], 'Hiervoor heb je geen rechten');
+const mag = recht => need(heeft(L.me, recht), 'Hiervoor heb je geen rechten');
 const naam = (v, wat = 'een naam') => { v = String(v ?? '').trim(); need(v, `Vul ${wat} in`); need(v.length <= 120, 'Deze naam is te lang'); return v; };
 const plek = b => { need(Number.isFinite(b.lat) && Math.abs(b.lat) <= 90 && Number.isFinite(b.lng) && Math.abs(b.lng) <= 180, 'Deze plek klopt niet'); return { lat: b.lat, lng: b.lng }; };
 const GEGEVENS = ['nummer', 'merk', 'jaar', 'staat', 'notitie', 'taak', 'dagen', 'laatst', 'sinds', 'bgt', 'vorm'];
@@ -188,6 +195,32 @@ async function zetActie(b, o) {
   return ok;
 }
 
+/* ---------- gebruikers, rollen en bedrijven (shared/team.js) ---------- */
+/** Maakt een inlogaccount via een tweede, tijdelijke verbinding: anders zou je zelf ingelogd raken als je collega. */
+async function maakLogin(email, bewaar) {
+  const password = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(12)))).replace(/[+/]/g, 'x'), tweede = F.initializeApp(FIREBASE, 'collega-' + nieuwId()), a2 = F.getAuth(tweede);
+  if (auth.emulatorConfig) F.connectAuthEmulator(a2, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const { user } = await F.createUserWithEmailAndPassword(a2, email, password); let uit;
+  try { uit = await bewaar(user); } catch (e) { await F.deleteUser(user).catch(() => {}); throw e; } // anders blijft er een half account achter
+  await F.signOut(a2); return { ...uit, password };
+}
+async function nieuwBedrijf(o, u) {
+  const ref = F.doc(F.collection(db, 'orgs')), batch = F.writeBatch(db); batch.set(ref, { name: o.name, plan: o.plan, owner: u.id }); batch.set(F.doc(db, 'users', u.id), { org: ref.id, name: u.name, email: u.email, role: 'beheerder' });
+  await wacht(batch.commit()); return { id: ref.id };
+}
+const teamkast = () => {
+  const lees = async bron => Promise.all((await wacht(F.getDocs(bron))).docs.map(persoon)), persoon = async d => ({ id: d.id, ...d.data(), hoofd: await isHoofd(d.data().email) }), U = F.collection(db, 'users'), van = id => F.doc(db, 'users', String(id));
+  const bij = (org, o, l, p) => { if (l.length > 450) throw new Error('Dit zijn te veel gebruikers tegelijk'); const batch = F.writeBatch(db); batch.update(F.doc(db, 'orgs', org.id), o); l.forEach(u => batch.update(van(u.id), p)); return wacht(batch.commit()); };
+  return {
+    me: L.me, users: async org => (await lees(org === null ? U : F.query(U, F.where('org', '==', org)))).sort((a, b) => a.name.localeCompare(b.name, 'nl')),
+    user: async id => { const s = await wacht(F.getDoc(van(id))).catch(() => null); return s?.exists() ? persoon(s) : null; }, org: async id => { const s = await wacht(F.getDoc(F.doc(db, 'orgs', String(id)))); return s.exists() ? { id: s.id, ...s.data() } : null; },
+    orgs: async () => (await wacht(F.getDocs(F.collection(db, 'orgs')))).docs.map(d => ({ id: d.id, ...d.data() })),
+    maakUser: (org, u) => maakLogin(u.email, async user => { await wacht(F.setDoc(van(user.uid), { org: org.id, name: u.name, email: user.email, role: u.role, rechten: u.rechten, ...(org.dicht && { dicht: true }) })); }),
+    zetUser: (u, o) => wacht(F.updateDoc(van(u.id), o)), wegUser: u => wacht(F.deleteDoc(van(u.id))), reset: async u => { await F.sendPasswordResetEmail(auth, u.email); return { mail: true }; },
+    zetRollen: (org, rollen, l, rechten) => bij(org, { rollen }, l, { rechten }), maakOrg: (o, u) => maakLogin(u.email, user => nieuwBedrijf(o, { id: user.uid, name: u.name, email: user.email })), zetOrg: (org, o, l) => bij(org, o, l, { dicht: o.dicht }),
+  };
+};
+
 /* ---------- pushberichten ---------- */
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 const pushId = async s => b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s.endpoint))).slice(0, 40).replace(/[-_]/g, 'x');
@@ -197,7 +230,7 @@ const pushAf = async () => { const s = await abonnement().catch(() => null); if 
 const table = [
   ['GET', /^\/state$/, () => {
     const x = alles();
-    return { now: Date.now(), me: { ...L.me }, tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, plan: L.info.plan, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
+    return { now: Date.now(), me: { ...L.me }, tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, plan: L.info.plan, rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
       projects: L.projects.map(p => ({ ...p })), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)).sort((a, b) => b.opened - a.opened), rules: regels() };
   }],
   ['GET', /^\/alerts$/, () => alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
@@ -208,20 +241,20 @@ const table = [
   ['GET', /^\/devices\/(\d+)\/series$/, (id, b, q) => { const [span, stap] = bereik(q); return vakken(reeks(vind(L.devices, id)), q.get('metric'), Date.now() - span, stap); }],
   ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(vind(L.devices, id), regels()).alerts.slice(0, 20), commands: [], visits: bezoeken().filter(v => String(v.device) === id).reverse().slice(0, 20) })],
   ['POST', /^\/devices$/, async (_, b) => {
-    mag('medewerker'); need(isAsset(b.type), 'Kies wat je wilt plaatsen');
+    mag('plaats'); need(isAsset(b.type), 'Kies wat je wilt plaatsen');
     const max = PLANS[L.info.plan].devices; need(L.devices.length < max, `Je abonnement gaat tot ${max} assets`);
     const id = nieuwId(), bord = heeftCode(b.type) ? nieuwBord() : undefined, batch = F.writeBatch(db), d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: conf(b.type, b.config ?? {}) };
     batch.set(docIn('devices', id), d); if (bord) batch.set(F.doc(db, 'borden', bord), { org: L.org, device: id, naam: TYPES[d.type].label, soort: d.type });
     await wacht(batch.commit()); return { id, bord };
   }],
   ['PATCH', /^\/devices\/(\d+)$/, async (id, b) => {
-    mag('medewerker'); const d = vind(L.devices, id), batch = F.writeBatch(db);
+    mag('pas'); const d = vind(L.devices, id), batch = F.writeBatch(db);
     batch.update(docIn('devices', id), { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: conf(d.type, { ...d.config, ...b.config }) });
     const bord = L.borden.find(x => x.device === d.id); if (bord && bord.naam !== TYPES[d.type].label) batch.update(F.doc(db, 'borden', bord.id), { naam: TYPES[d.type].label }); // openbaar: alleen de soort
     await wacht(batch.commit()); return ok;
   }],
   ['DELETE', /^\/devices\/(\d+)$/, async id => {
-    mag('beheerder');
+    mag('weg');
     const codes = [...new Set((vind(L.devices, id).codes ?? []).map(c => c.code))].filter(c => L.sensoren.get(c)?.device === Number(id));
     for (const code of codes) for (;;) { // eerst de metingen, in porties
       const l = await wacht(F.getDocs(F.query(F.collection(db, 'sensoren', code, 'metingen'), F.limit(400)))); if (l.empty) break;
@@ -230,32 +263,20 @@ const table = [
     const batch = F.writeBatch(db); codes.forEach(c => batch.delete(F.doc(db, 'sensoren', c))); batch.delete(docIn('devices', id)); L.borden.filter(x => x.device === Number(id)).forEach(x => batch.delete(F.doc(db, 'borden', x.id))); await wacht(batch.commit());
     codes.forEach(c => { L.reeks.delete(c); winkel('readwrite', k => k.delete(c)); }); return ok;
   }],
-  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('medewerker'); const vol = b?.vol ?? null, kijk = b?.kijk === true; need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); const d = vind(L.devices, id), vak = b?.vak ?? null; need(vak === null || vakkenVan(d.config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld'); await zetActie(b, { visit: Number(id), ...(vol !== null && { vol }), ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) await wacht(F.updateDoc(docIn('devices', id), { 'config.laatst': Math.max(d.config.laatst ?? 0, b?.op ?? Date.now()) })); if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
-  ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('medewerker'); return zetActie(b, { alert: id }); }],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('werk'); const vol = b?.vol ?? null, kijk = b?.kijk === true; need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); const d = vind(L.devices, id), vak = b?.vak ?? null; need(vak === null || vakkenVan(d.config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld'); await zetActie(b, { visit: Number(id), ...(vol !== null && { vol }), ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) await wacht(F.updateDoc(docIn('devices', id), { 'config.laatst': Math.max(d.config.laatst ?? 0, b?.op ?? Date.now()) })); if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
+  ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('werk'); return zetActie(b, { alert: id }); }],
   ['POST', /^\/projects$/, async (_, b) => {
-    mag('beheerder'); const max = PLANS[L.info.plan].projects; need(L.projects.length < max, `Je abonnement gaat tot ${max} projecten`);
+    mag('project'); const max = PLANS[L.info.plan].projects; need(L.projects.length < max, `Je abonnement gaat tot ${max} projecten`);
     const id = nieuwId(); await wacht(F.setDoc(docIn('projects', id), project(b))); return { id };
   }],
-  ['PUT', /^\/projects\/(\d+)$/, async (id, b) => { mag('beheerder'); await wacht(F.updateDoc(docIn('projects', id), project(b))); return ok; }],
-  ['DELETE', /^\/projects\/(\d+)$/, async id => { mag('beheerder'); need(!L.devices.some(d => String(d.project) === id), 'Verwijder eerst de assets in dit project'); await wacht(F.deleteDoc(docIn('projects', id))); return ok; }],
+  ['PUT', /^\/projects\/(\d+)$/, async (id, b) => { mag('project'); await wacht(F.updateDoc(docIn('projects', id), project(b))); return ok; }],
+  ['DELETE', /^\/projects\/(\d+)$/, async id => { mag('project'); need(!L.devices.some(d => String(d.project) === id), 'Verwijder eerst de assets in dit project'); await wacht(F.deleteDoc(docIn('projects', id))); return ok; }],
   ['PUT', /^\/rules\/([\w-]+)$/, async (id, b) => {
-    mag('beheerder'); const r = regels().find(x => x.id === id), m = METRICS[r?.metric]; need(r, 'Regel niet gevonden');
+    mag('regels'); const r = regels().find(x => x.id === id), m = METRICS[r?.metric]; need(r, 'Regel niet gevonden');
     const value = b.value ?? r.value; need(Number.isFinite(value) && value >= m.min && value <= m.max, `${m.label} moet tussen ${m.min} en ${m.max} liggen`);
     await wacht(F.updateDoc(F.doc(db, 'orgs', L.org), { rules: { ...L.info.rules, [id]: { value, enabled: (b.enabled ?? r.enabled) ? 1 : 0 } } })); return ok;
   }],
-  ['PUT', /^\/org$/, async (_, b) => { mag('beheerder'); await wacht(F.updateDoc(F.doc(db, 'orgs', L.org), { name: naam(b.name) })); await wacht(F.setDoc(F.doc(db, 'stijl', L.org), { kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '', naam: naam(b.name) })); return ok; }],
-  ['GET', /^\/users$/, async () => (await wacht(F.getDocs(F.query(F.collection(db, 'users'), F.where('org', '==', L.org))))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, 'nl'))],
-  ['POST', /^\/users$/, async (_, b) => {
-    mag('beheerder'); need(Object.hasOwn(ROLES, b.role), 'Kies een rol');
-    const name = naam(b.name), password = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(12)))).replace(/[+/]/g, 'x');
-    // Een tweede, tijdelijke verbinding: anders zou je zelf ingelogd raken als je collega.
-    const tweede = F.initializeApp(FIREBASE, 'collega-' + nieuwId()), a2 = F.getAuth(tweede);
-    if (auth.emulatorConfig) F.connectAuthEmulator(a2, 'http://127.0.0.1:9099', { disableWarnings: true });
-    const { user } = await F.createUserWithEmailAndPassword(a2, String(b.email).trim(), password);
-    try { await wacht(F.setDoc(F.doc(db, 'users', user.uid), { org: L.org, name, email: user.email, role: b.role })); } catch (e) { await F.deleteUser(user).catch(() => {}); throw e; }
-    await F.signOut(a2); return { password };
-  }],
-  ['DELETE', /^\/users\/(\w+)$/, async id => { mag('beheerder'); need(id !== L.uid, 'Je kunt jezelf niet verwijderen'); await wacht(F.deleteDoc(F.doc(db, 'users', id))); return ok; }],
+  ['PUT', /^\/org$/, async (_, b) => { mag('stijl'); await wacht(F.updateDoc(F.doc(db, 'orgs', L.org), { name: naam(b.name) })); await wacht(F.setDoc(F.doc(db, 'stijl', L.org), { kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '', naam: naam(b.name) })); return ok; }],
   ['POST', /^\/password$/, async (_, b) => {
     const nieuw = wachtwoord(b.password);
     await F.reauthenticateWithCredential(auth.currentUser, F.EmailAuthProvider.credential(auth.currentUser.email, b.current)).catch(e => { throw ['auth/invalid-credential', 'auth/wrong-password'].includes(e.code) ? new Error('Je huidige wachtwoord klopt niet') : e; });
@@ -274,17 +295,12 @@ const table = [
     if (L) await pushAf(); sluit(); await winkel('readwrite', k => k.clear()); await F.signOut(auth); return ok; }],
 ];
 const zonder = { // werkt ook als je niet bent ingelogd
-  'GET /public': () => ({ signup: true, reset: true }),
+  'GET /public': () => ({ signup: false, reset: true }),
   'POST /login': async b => { await F.signInWithEmailAndPassword(auth, b.email.trim(), b.password); await open(); return ok; },
   'POST /reset': async b => { await F.sendPasswordResetEmail(auth, b.email.trim()); return ok; },
-  'POST /register': async b => {
-    const org = naam(b.org, 'de naam van je organisatie'), name = naam(b.name, 'je naam'); wachtwoord(b.password);
-    const { user } = await F.createUserWithEmailAndPassword(auth, b.email.trim(), b.password);
-    try {
-      const o = F.doc(F.collection(db, 'orgs')), batch = F.writeBatch(db);
-      batch.set(o, { name: org, owner: user.uid, plan: 'proef' }); batch.set(F.doc(db, 'users', user.uid), { org: o.id, name, email: user.email, role: 'beheerder' });
-      await wacht(batch.commit());
-    } catch (e) { await F.deleteUser(user).catch(() => {}); throw e; } // anders blijft er een half account achter
+  'POST /register': async b => { // alleen voor het hoofdaccount, de eerste keer
+    need(await isHoofd(b.email), 'Je kunt niet zelf een account maken. Vraag je beheerder of BOR-IoT.'); const name = naam(b.name, 'je naam'), org = naam(b.org, 'de naam van je organisatie'); wachtwoord(b.password);
+    const { user } = await F.createUserWithEmailAndPassword(auth, b.email.trim(), b.password); await nieuwBedrijf({ name: org, plan: 'stad' }, { id: user.uid, name, email: user.email });
     await open(); return ok;
   },
 };
@@ -311,7 +327,7 @@ async function stand() {
 async function route(method, path, body) {
   const [pad, vraag] = path.split('?'), q = new URLSearchParams(vraag);
   for (const [m, re, fn] of table) { const x = m === method && re.exec(pad); if (x) return await fn(x[1], body, q); }
-  const e = await extraRoute(kistje(), method, pad, body, q); if (e) return e.uit;
+  const e = await extraRoute(kistje(), method, pad, body, q) ?? await teamRoute(teamkast(), method, pad, body); if (e) return e.uit;
   throw new Error('Dit kan niet in deze versie');
 }
 window.borCloud = {
