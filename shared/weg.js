@@ -84,8 +84,9 @@ async function opstap(net, p, wat) {
   l.sort((x, y) => x.ver - y.ver);
   return l.filter(x => x.ver < l[0].ver + 60).slice(0, 10);
 }
-/** Is er een weg in de buurt van deze plek? */
-export const bijWeg = async (net, p, wat) => (await opstap(net, [p.lng, p.lat], wat)).length > 0;
+/** De dichtstbijzijnde weg bij een plek: { e, plek, ver }, of undefined als er geen is. */
+export const dichtsteWeg = async (net, p, wat) => (await opstap(net, [p.lng, p.lat], wat))[0];
+export const bijWeg = async (net, p, wat) => !!await dichtsteWeg(net, p, wat);
 const stukWeg = (e, van, tot) => { // deel van een weg tussen twee punten uit opLijn, van klein naar groot
   return [van.plek, ...e.pts.slice(van.i + 1, tot.i + 1), tot.plek];
 };
@@ -106,16 +107,16 @@ async function zoek(net, van, naar, wat, straal, ver) {
   if (lang) for (const p of [van, naar]) for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) { net.vooruit([p[0] + dx * FIJN[0], p[1] + dy * FIJN[1]], FIJN); net.vooruit([p[0] + dx * GROF[0] / 2, p[1] + dy * GROF[1] / 2], GROF); }
   const [begin, eind] = await Promise.all([opstap(net, van, wat), opstap(net, naar, wat)]);
   if (!begin.length || !eind.length) throw new Error(`Er is geen weg gevonden bij ${begin.length ? 'de bestemming' : 'je locatie'}`);
-  const loop = m => m / 1.2, tempo = e => snelheid(e, wat) / 3.6, top = (wat === 'lopen' ? 5 : wat === 'fiets' ? 16 : lang ? 80 : 62) / 3.6;
+  const loop = m => m / 1.2, sjouw = m => loop(m) * (wat === 'auto' ? 2.5 : 1), tempo = e => snelheid(e, wat) / 3.6, top = (wat === 'lopen' ? 5 : wat === 'fiets' ? 16 : lang ? 80 : 62) / 3.6;
   const heur = pt => meter(pt, naar) / top;
 
   const kost = new Map(), via = new Map(), klaar = new Set(), rij = hoop();
   const doel = new Map(); let best = { t: Infinity };
-  for (const d of eind) for (const [k, heen, m] of [[d.e.a, true, d.langs], [d.e.b, false, d.e.len - d.langs]]) if (mag(d.e, wat, heen)) (doel.get(k) ?? doel.set(k, []).get(k)).push({ d, heen, t: m / tempo(d.e) + loop(d.ver) });
+  for (const d of eind) for (const [k, heen, m] of [[d.e.a, true, d.langs], [d.e.b, false, d.e.len - d.langs]]) if (mag(d.e, wat, heen)) (doel.get(k) ?? doel.set(k, []).get(k)).push({ d, heen, t: m / tempo(d.e) + sjouw(d.ver) }); // met de auto stop je liever dichtbij dan dat je ver moet lopen
   const zet = (k, t, v) => { if (t < (kost.get(k) ?? Infinity)) { kost.set(k, t); via.set(k, v); rij.in(t + heur(net.knopen.get(k).pt), k); } };
   for (const s of begin) {
     for (const [k, heen, m] of [[s.e.b, true, s.e.len - s.langs], [s.e.a, false, s.langs]]) if (mag(s.e, wat, heen)) zet(k, m / tempo(s.e) + loop(s.ver), { s, heen });
-    for (const d of eind) if (d.e === s.e && (mag(s.e, wat, d.langs >= s.langs))) { const t = Math.abs(d.langs - s.langs) / tempo(s.e) + loop(d.ver) + loop(s.ver); if (t < best.t) best = { t, zelfde: [s, d] }; }
+    for (const d of eind) if (d.e === s.e && (mag(s.e, wat, d.langs >= s.langs))) { const t = Math.abs(d.langs - s.langs) / tempo(s.e) + sjouw(d.ver) + loop(s.ver); if (t < best.t) best = { t, zelfde: [s, d] }; }
   }
   const grens = lang ? 260 : 220, had = net.vakken;
   for (let x; (x = rij.uit());) {
@@ -153,7 +154,7 @@ async function zoek(net, van, naar, wat, straal, ver) {
   while (delen.length > 1 && lengte(delen.at(-1).pts) < 8) delen.pop();
   const punten = [delen[0].pts[0]]; let m = 0;
   for (const d of delen) { d.op = m; for (const p of d.pts.slice(1)) punten.push(p); m += d.len = lengte(d.pts); }
-  return { punten, meters: m, sec: best.t - loop(start.ver) - loop(slot.ver) + (slot.ver > 25 ? loop(slot.ver) : 0), voet: slot.ver, stappen: aanwijzingen(net, delen, wat, m), wat };
+  return { punten, meters: m, sec: best.t - loop(start.ver) - sjouw(slot.ver) + (slot.ver > 25 ? loop(slot.ver) : 0), voet: slot.ver, stappen: aanwijzingen(net, delen, wat, m), wat };
 }
 /** Reistijden in seconden tussen alle plekken, over de wegen die al zijn opgehaald. Niet bereikbaar: null. */
 export async function tijden(net, plekken, wat = 'auto') {
@@ -268,4 +269,12 @@ export function strak(route) {
   erbij(p.at(-1)); anker.push([oud.at(-1), lang]);
   const om = m => { let i = 1; while (i < anker.length - 1 && anker[i][0] < m) i++; const [a, x] = anker[i - 1], [b, y] = anker[i]; return x + (y - x) * Math.max(0, Math.min(1, (m - a) / ((b - a) || 1))); };
   return { ...route, punten: uit, meters: lang, stappen: route.stappen.map(s => ({ ...s, op: om(s.op) })) };
+}
+/** Het laatste stuk te voet: over een pad of stoep als die bekend zijn, en alleen een kort stukje recht. Zonder pad geen lijn, want die zou dwars door gebouwen lopen. */
+export async function looplijn(net, route, doel) {
+  const eind = route.punten.at(-1), naar = [doel.lng, doel.lat], KORT = 25; if (route.voet <= 12) return []; if (route.voet <= KORT) return [eind, naar];
+  try {
+    const r = strak(await zoekRoute(net, { lat: eind[1], lng: eind[0] }, doel, 'lopen')); if (r.voet > route.voet * .7 || r.meters > route.voet * 4) return [];
+    return [eind, ...r.punten, ...(r.voet <= KORT ? [naar] : [])];
+  } catch { return []; }
 }

@@ -7,7 +7,7 @@ import { fijneLijn, makeMap } from './map.js';
 import { maaischerm } from './maaien.js';
 import { maaibaar } from './shared/maaien.js';
 import { baan, kijkhoogte, rijder } from './shared/rijden.js';
-import { VERVOER, meter, opLijn, strak, wegennet, zoekRoute } from './shared/weg.js';
+import { VERVOER, looplijn, meter, opLijn, strak, wegennet, zoekRoute } from './shared/weg.js';
 
 export const net = wegennet(), vervoer = () => VERVOER[lees(KEUS)] ? lees(KEUS) : 'auto';
 const L = window.L, KEUS = 'bor-vervoer';
@@ -66,11 +66,11 @@ export function navigatie(x) {
     }
     /** De straten langs de stops die nog komen, en hoe lang de hele ronde nog duurt. */
     async function vooruit() {
-      const beurt = n.vooruit = (n.vooruit ?? 0) + 1, l = [doel, ...komt().map(x.byId)], wat = n.wat; n.rest = null; later.clearLayers(); let sec = 0, heelBekend = true;
+      const beurt = n.vooruit = (n.vooruit ?? 0) + 1, l = [doel, ...komt().map(x.byId)], wat = n.wat, eind = r => ({ lat: r.punten.at(-1)[1], lng: r.punten.at(-1)[0] }); n.rest = null; later.clearLayers(); let sec = 0, heelBekend = true, begin = n.route ? eind(n.route) : doel; // elk stuk begint waar het vorige stopt
       for (let i = 1; i < l.length; i++) {
-        const [a, b] = [l[i - 1], l[i]], k = [a.lat, a.lng, b.lat, b.lng, wat].join();
+        const [a, b] = [begin, l[i]], k = [a.lat, a.lng, b.lat, b.lng, wat].join();
         try { if (!benen.has(k)) benen.set(k, strak(await zoekRoute(net, a, b, wat))); } catch { heelBekend = false; continue; } finally { if (n.dood || beurt !== n.vooruit) return; }
-        const w = benen.get(k); sec += w.sec; fijneLijn(w.punten.map(q => [q[1], q[0]]), { className: 'm-straks', interactive: false }).addTo(later);
+        const w = benen.get(k); sec += w.sec; begin = eind(w); fijneLijn(w.punten.map(q => [q[1], q[0]]), { className: 'm-straks', interactive: false }).addTo(later).bringToBack();
       }
       if (l.length > 1 && heelBekend) n.rest = sec; toon();
     }
@@ -118,7 +118,7 @@ export function navigatie(x) {
     }
     function teken() {
       const r = n.route, p = r.punten.map(q => [q[1], q[0]]); lijn = baan(r.punten); rij.route(lijn); kop = null; wit.setLatLngs(p); weg.setLatLngs(p); witKop.setLatLngs([]); wegKop.setLatLngs([]);
-      voet.setLatLngs(r.voet > 12 ? [p.at(-1), [doel.lat, doel.lng]] : []);
+      voet.setLatLngs([]); looplijn(net, r, doel).then(l => { if (!n.dood && n.route === r) voet.setLatLngs(l.map(om)); });
     }
     const bodem = () => $('#nonder').hidden ? el.getBoundingClientRect().bottom : $('#nonder').getBoundingClientRect().top; // onderrand van de zichtbare kaart op de telefoon
     const ruimte = () => { const o = $('#nonder').getBoundingClientRect(), k = $('#map').getBoundingClientRect(); return x.tel() ? { paddingTopLeft: [40, 90], paddingBottomRight: [40, Math.min(k.height * .6, k.bottom - bodem()) + 30] } : { paddingTopLeft: [o.right - k.left + 50, 110], paddingBottomRight: [90, 60] }; };
@@ -234,7 +234,8 @@ export function navigatie(x) {
       n.dichtbij = recht < 25;
       const tegen = meting?.v > 3 && meting.koers !== null && n.koers !== null && o.ver > 12 && Math.abs(((meting.koers - n.koers + 540) % 360 + 360) % 360 - 180) > 60; // je bent een andere straat ingereden
       if (o.ver <= marge && !tegen) { n.langs = o.langs; n.los = 0; } else n.los++;
-      if (n.dichtbij || o.ver <= marge && rest() < (n.wat === 'auto' ? 25 : 12)) { n.fase = 'er'; rijd(); [wit, witKop, weg, wegKop].forEach(y => y.setLatLngs([])); draaiUit(); spreek(r.voet > 25 && !n.dichtbij ? `Loop de laatste ${zeg(r.voet)} naar ${doel.name}` : 'Je bent er'); klaar(); return; }
+      // De auto in de demo rijdt door tot het eind.
+      if (n.dichtbij && !x.auto || o.ver <= marge && rest() < (x.auto ? 3 : n.wat === 'auto' ? 25 : 12)) { n.fase = 'er'; rijd(); [wit, witKop, weg, wegKop].forEach(y => y.setLatLngs([])); draaiUit(); spreek(r.voet > 25 && !n.dichtbij ? `Loop de laatste ${zeg(r.voet)} naar ${doel.name}` : 'Je bent er'); klaar(); return; }
       if (n.los >= 3 && Date.now() - laatst > 6000) { reken(true); return; }
       if (n.los) return;
       const s = volgende(), ver = s.op - n.langs, [ruim, dicht] = VOORAF[n.wat], nr = r.stappen.indexOf(s);

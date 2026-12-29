@@ -37,8 +37,9 @@ export function rondrit(x) {
     }
     async function reken(alles, beurt) {
       const oud = () => n.dood || beurt !== n.beurt, wat = vervoer(); let l = alles, plekken = [plek, ...l]; const benen = new Map();
-      const been = async (a, b) => { const k = `${a}-${b}`; if (!benen.has(k)) benen.set(k, strak(await zoekRoute(net, plekken[a], plekken[b], wat))); return benen.get(k); };
-      const rijd = async orde => { const uit = []; let van = 0; for (const [i, k] of orde.entries()) { n.stap = `Weg zoeken naar stop ${i + 1} van ${orde.length}`; toon(); uit.push(await been(van, k)); if (oud()) return null; van = k; } return uit; };
+      const been = async (p, b) => { const k = `${p.lat},${p.lng}-${b}`; if (!benen.has(k)) benen.set(k, strak(await zoekRoute(net, p, plekken[b], wat))); return benen.get(k); };
+      const rijd = async orde => { const uit = []; let van = plek; for (const [i, k] of orde.entries()) { n.stap = `Weg zoeken naar stop ${i + 1} van ${orde.length}`; toon(); uit.push(await been(van, k)); if (oud()) return null; const [lng, lat] = uit.at(-1).punten.at(-1); van = { lat, lng }; } // verder vanaf waar je gestopt bent
+        return uit; };
       const zet = (orde, r) => { n.stops = orde.map(k => l[k - 1]); n.uitslag = { m: r.reduce((s, y) => s + y.meters, 0), sec: r.reduce((s, y) => s + y.sec, 0), benen: r }; };
       try {
         const wel = []; for (const d of alles) { wel.push(await bijWeg(net, d, wat)); if (oud()) return; }
