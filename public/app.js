@@ -93,7 +93,7 @@ function shell() {
   put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="BOR-IoT, naar de kaart">${S.org.logo ? html`<img class="klantlogo" src="${S.org.logo}" alt="${S.org.name}">` : LOGO}</a>
       <label class="switch"><span id="pname"></span>${icon('down', 18)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></div>
     <nav class="pil" aria-label="Hoofdmenu">${NAV.map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}<span>${l}</span><em></em></a>`)}
-      <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span></summary><div class="menu2">${MEER.filter(magMeer).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}</a>`)}<p>${S.me.name}<small>${S.org.name}</small></p><button data-act="film">Bekijk de film</button>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
+      <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span></summary><div class="menu2">${MEER.filter(magMeer).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}</a>`)}<p>${S.me.name}<small>${S.org.name}</small></p>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
       ${can('plaats') && html`<button class="plus2" data-act="add">${icon('plus', 19)}<span>Asset</span></button>`}</nav></header>
     <div class="regel"><button class="iconbtn" data-act="terug" aria-label="Terug">${icon('back', 24)}</button><h1 id="title"></h1></div>
     <main id="view" tabindex="-1"></main></div>`);
@@ -498,7 +498,6 @@ const act = {
     await api('POST', '/reset', { email }); toast('Als dit adres bekend is, krijg je een e-mail met een link');
   },
   toonww: e => { const i = e.previousElementSibling, aan = i.type === 'password'; i.type = aan ? 'text' : 'password'; e.textContent = aan ? 'Verberg' : 'Toon'; e.setAttribute('aria-label', aan ? 'Wachtwoord verbergen' : 'Wachtwoord tonen'); i.focus(); },
-  film: async () => { if ($('#meer')) $('#meer').open = false; const f = await import('./film.js'); if (f.stil()) return toast('Op dit apparaat staan bewegende beelden uit'); f.speel(); },
   logout: async () => { await api('POST', '/logout'); if (DICHT || POORT) location.assign('inloggen'); else location.reload(); },
   demo: async () => { await api('POST', '/demo-login'); start(); },
   mode: e => login(e.dataset.v),
@@ -562,12 +561,13 @@ let pub = {};
 /** Net ingelogd: eerst de film, terwijl de app erachter alvast klaargaat. Zonder film of als hij mislukt gewoon meteen de app. */
 async function binnen() {
   const film = await import('./film.js').catch(() => null); if (!film || film.stil()) return start();
-  $('.login')?.classList.add('vertrekt'); film.speel(true); await new Promise(r => setTimeout(r, 650)); start();
+  // de gegevens komen alvast binnen, maar de app wordt pas opgebouwd als de film klaar is: samen gaat de film haperen
+  const vooraf = load(); vooraf.catch(() => {}); $('.login')?.classList.add('vertrekt'); await film.speel(() => start(vooraf));
 }
 function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;
   const reg = mode === 'register';
-  put($('#app'), html`<div class="login"><div class="poster"><img src="poster.svg" alt=""></div>
+  put($('#app'), html`<div class="login"><div class="poster"><img src="poster.webp" alt=""></div>
     <div class="entry"><a class="logo">${LOGO}</a><h1>${reg ? 'Account aanmaken' : 'Inloggen'}</h1><p class="lead">Alles wat buiten staat op één kaart. Je ziet wat vandaag aandacht nodig heeft.</p>
     <form data-form="${mode}">${reg && html`<label>Organisatie<input name="org" required autocomplete="organization"></label><label>Je naam<input name="name" required autocomplete="name"></label>`}
       <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<span class="ww"><input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}"><button type="button" data-act="toonww" aria-label="Wachtwoord tonen">Toon</button></span>${reg && html`<small>Minstens 10 tekens</small>`}</label>
@@ -582,13 +582,13 @@ function login(mode = 'login') {
 const POORT = /\/inloggen\/?$/.test(location.pathname), DICHT = !PRE && !POORT && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
 const gescand = zet => { try { if (zet === undefined) return !!sessionStorage.getItem('gescand'); if (zet) sessionStorage.setItem('gescand', '1'); else sessionStorage.removeItem('gescand'); } catch { /* opslag staat uit */ } };
 const bord = leesBord(new URLSearchParams(location.search).get('b'));
-async function start() {
+async function start(vooraf) {
   // De sticker met de gewone camera gescand: alleen anoniem melden over deze ene asset, ook voor wie is ingelogd. Meer kan door in de app te scannen.
   if (bord && CLOUD?.meld) { gescand(true); return location.replace(`${CLOUD.meld}/?b=${bord}`); } // een oude sticker, van voor de losse meldsite
   const buiten = await import('./bewoner.js');
   if (bord) { gescand(true); return buiten.bewoner(bord, api); }
   if (DICHT && gescand()) return buiten.welkom();
-  try { await load(); } catch (e) {
+  try { await (vooraf || load()); } catch (e) {
     if (DICHT) return buiten.welkom();
     pub = await api('GET', '/public').catch(() => ({}));
     return login(location.hash === '#hoofdaccount' ? 'register' : 'login'); // het hoofdaccount maakt zichzelf één keer aan

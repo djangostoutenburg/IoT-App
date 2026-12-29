@@ -1,4 +1,4 @@
-"""Tekent de stad van het inlogscherm (public/poster.svg) en die van de film: public/film.svg is wat stilstaat, film-delen.svg zijn de
+"""Tekent de stad van het inlogscherm (poster.svg) en die van de film: film.svg is wat stilstaat, film-delen.svg zijn de
 losse onderdelen (bomen, auto's, boten) en film-delen.js zegt waar ze staan, zodat film.js alles in de goede volgorde kan tekenen.
 
     python3 scripts/tekening.py public

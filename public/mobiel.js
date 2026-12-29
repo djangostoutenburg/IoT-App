@@ -124,7 +124,7 @@ export function telefoon(x) {
       ${!los && !x.PRE && html`<details class="install"><summary><i>${icon('phone', 22)}</i><span><b>Zet BOR-IoT op je beginscherm</b><small>Dan opent hij als een gewone app</small></span></summary><ol class="steps">${ios
         ? html`<li>Open deze pagina in Safari en tik op het deelknopje (vierkant met pijl omhoog).</li><li>Kies <q>Zet op beginscherm</q>.</li><li>Tik op <q>Voeg toe</q>.</li>`
         : html`<li>Tik in Chrome rechtsboven op de drie puntjes.</li><li>Kies <q>Toevoegen aan startscherm</q> of <q>App installeren</q>.</li>`}</ol></details>`}
-      <button class="uit film-weer" data-act="film">Bekijk de film</button>${!x.PRE && html`<button class="uit" data-act="logout">Uitloggen</button>`}`);
+      ${!x.PRE && html`<button class="uit" data-act="logout">Uitloggen</button>`}`);
     return {};
   }
 
