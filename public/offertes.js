@@ -52,7 +52,7 @@ export function offertes(x) {
       if (bezig) return; bezig = true; try { await maak(v); } finally { bezig = false; }
     },
     act: {
-      onieuw: () => formulier(), ogegevens: e => jouw(e.dataset.id), otoon: e => toon(van(e)), oaanpas: e => formulier(van(e)), opdf: e => { const o = van(e); bewaarPdf(o, linkVan(o)); },
+      onieuw: () => formulier(), ogegevens: e => jouw(e.dataset.id), otoon: e => toon(van(e)), oaanpas: e => formulier(van(e)), opdf: async e => { const o = van(e); await bewaarPdf(o, linkVan(o)); },
       oweg: async e => { await x.api('PATCH', '/offertes/' + e.dataset.id, { status: 'weg' }); dlg.close(); toast('Offerte ingetrokken'); await haal(); }, owis: async e => { await x.api('DELETE', '/offertes/' + e.dataset.id); dlg.close(); toast('Offerte verwijderd'); await haal(); },
       obedrijf: async e => { const o = van(e); e.disabled = true; try { await x.bedrijf(o); } catch (err) { e.disabled = false; throw err; } await x.api('PATCH', '/offertes/' + o.id, { klant: true }); await haal(); },
     },
