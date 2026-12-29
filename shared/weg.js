@@ -91,21 +91,24 @@ const stukWeg = (e, van, tot) => { // deel van een weg tussen twee punten uit op
   return [van.plek, ...e.pts.slice(van.i + 1, tot.i + 1), tot.plek];
 };
 
+/** Waar een route eindigt, als begin van de volgende. vast: precies hier verder rijden en niet in een straat ernaast beginnen. */
+export const einde = r => ({ lat: r.punten.at(-1)[1], lng: r.punten.at(-1)[0], vast: true });
 /** Snelste route van a naar b, beide { lat, lng }. Geeft punten [lng, lat], meters, seconden, aanwijzingen en het laatste stukje te voet. */
 export async function zoekRoute(net, a, b, wat = 'auto') {
   const van = [a.lng, a.lat], naar = [b.lng, b.lat], ver = km(a, b);
   if (ver > 150) throw new Error('Deze plek is te ver weg voor navigatie in de app');
   const lang = ver > LANG && wat === 'auto';
-  for (const straal of lang ? DICHT : [Infinity]) { const r = await zoek(net, van, naar, wat, straal, ver); if (r) return r; }
+  for (const straal of lang ? DICHT : [Infinity]) { const r = await zoek(net, van, naar, wat, straal, ver, a.vast); if (r) return r; }
+  if (a.vast) return zoekRoute(net, { ...a, vast: false }, b, wat); // een doodlopende eenrichtingsweg
   throw new Error('Er is geen route gevonden');
 }
-async function zoek(net, van, naar, wat, straal, ver) {
+async function zoek(net, van, naar, wat, straal, ver, vast) {
   const lang = straal < Infinity, fijn = pt => !lang || meter(pt, van) < straal * 1000 || meter(pt, naar) < straal * 1000;
   // Alvast ophalen wat op de rechte lijn ligt.
   const n = Math.ceil(ver / .7) + 1;
   for (let i = 0, f = 0; i <= n; i++) { const pt = [van[0] + (naar[0] - van[0]) * i / n, van[1] + (naar[1] - van[1]) * i / n]; if (!fijn(pt)) net.vooruit(pt, GROF); else if (lang || f++ < 16) net.vooruit(pt, FIJN); }
   if (lang) for (const p of [van, naar]) for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) { net.vooruit([p[0] + dx * FIJN[0], p[1] + dy * FIJN[1]], FIJN); net.vooruit([p[0] + dx * GROF[0] / 2, p[1] + dy * GROF[1] / 2], GROF); }
-  const [begin, eind] = await Promise.all([opstap(net, van, wat), opstap(net, naar, wat)]);
+  const [om, eind] = await Promise.all([opstap(net, van, wat), opstap(net, naar, wat)]), begin = vast ? om.filter(q => q.ver < om[0].ver + 1) : om;
   if (!begin.length || !eind.length) throw new Error(`Er is geen weg gevonden bij ${begin.length ? 'de bestemming' : 'je locatie'}`);
   const loop = m => m / 1.2, sjouw = m => loop(m) * (wat === 'auto' ? 2.5 : 1), tempo = e => snelheid(e, wat) / 3.6, top = (wat === 'lopen' ? 5 : wat === 'fiets' ? 16 : lang ? 80 : 62) / 3.6;
   const heur = pt => meter(pt, naar) / top;
