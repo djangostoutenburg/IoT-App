@@ -561,8 +561,8 @@ let pub = {};
 function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;
   const reg = mode === 'register';
-  put($('#app'), html`<div class="login"><div class="poster"><img src="poster.svg" alt=""><p>Alles wat buiten staat op één kaart. Je ziet wat vandaag aandacht nodig heeft.</p></div>
-    <div class="entry"><a class="logo">${LOGO}</a><h1>${reg ? 'Account aanmaken' : 'Inloggen'}</h1>
+  put($('#app'), html`<div class="login"><div class="poster"><img src="poster.svg" alt=""></div>
+    <div class="entry"><a class="logo">${LOGO}</a><h1>${reg ? 'Account aanmaken' : 'Inloggen'}</h1><p class="lead">Alles wat buiten staat op één kaart. Je ziet wat vandaag aandacht nodig heeft.</p>
     <form data-form="${mode}">${reg && html`<label>Organisatie<input name="org" required autocomplete="organization"></label><label>Je naam<input name="name" required autocomplete="name"></label>`}
       <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<span class="ww"><input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}"><button type="button" data-act="toonww" aria-label="Wachtwoord tonen">Toon</button></span>${reg && html`<small>Minstens 10 tekens</small>`}</label>
       <button class="btn">${reg ? 'Account aanmaken' : 'Inloggen'}</button></form>
