@@ -107,7 +107,16 @@ export function werk(x) {
     const l = hier(x.S.ritten).filter(r => !alleenMijn || mijn(r)); if (!l.length) return '';
     return html`<ul class="ritten">${l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? []), n = r.stops.length, laatste = (x.S.visits ?? []).filter(v => klaar.includes(v.device) && v.ts >= r.ts).at(-1);
       return html`<li><div><b>${r.naam}</b><small>${mijn(r) ? 'Voor jou' : 'Voor ' + r.voor_naam}, ${klaar.length} van ${n} klaar${laatste ? `, laatste ${ago(laatste.ts)}` : ''}</small><span class="meter"><i style="width:${klaar.length / n * 100}%"></i></span></div>
-        ${x.can('werk') && (over.length ? html`<button class="btn small" data-act="ritstart" data-id="${r.id}">${klaar.length ? 'Verder' : 'Start'}</button>` : html`<button class="btn small" data-act="ritklaar" data-id="${r.id}">Afronden</button>`)}${over.length > 0 && !mijn(r) && x.can('ronde') && html`<button class="iconbtn" data-act="ritklaar" data-sure data-id="${r.id}" aria-label="Ronde intrekken">${icon('x', 18)}</button>`}</li>`; })}</ul>`;
+        ${x.can('werk') && (mijn(r) || x.can('vrij')) && (over.length ? html`<button class="btn small" data-act="ritstart" data-id="${r.id}">${klaar.length ? 'Verder' : 'Start'}</button>` : html`<button class="btn small" data-act="ritklaar" data-id="${r.id}">Afronden</button>`)}${over.length > 0 && !mijn(r) && x.can('ronde') && html`<button class="iconbtn" data-act="ritklaar" data-sure data-id="${r.id}" aria-label="Ronde intrekken">${icon('x', 18)}</button>`}</li>`; })}</ul>`;
+  }
+  /** Alle rondes die voor mij klaarstaan, uit elk project, met de stops erbij. */
+  const vanMij = () => (x.S.ritten ?? []).filter(mijn);
+  function eigen() {
+    const l = vanMij(); if (!l.length) return html`<section class="panel"><h2>Er staat geen ronde voor je klaar</h2><p>Krijg je er een toegewezen, dan zie je hem hier.</p></section>`;
+    return l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? []), stops = r.stops.map(x.byId).filter(Boolean), n = r.stops.length;
+      return html`<section class="panel"><header><div><h2>${r.naam}</h2><p>${[x.S.projects.length > 1 && x.S.projects.find(p => p.id === r.project)?.name, `${klaar.length} van ${n} klaar`].filter(Boolean).join(', ')}</p></div></header><div class="meter"><i style="width:${klaar.length / n * 100}%"></i></div>
+        <ol>${stops.map((d, i) => html`<li class="${klaar.includes(d.id) && 'done'}"><i class="stop ${d.status}">${klaar.includes(d.id) ? icon('check', 15) : i + 1}</i><button class="link" data-act="open" data-id="${d.id}">${d.name}</button></li>`)}</ol>
+        ${x.can('werk') && (over.some(id => x.byId(id)) ? html`<button class="btn" data-act="ritstart" data-id="${r.id}">${icon('nav', 20)}${klaar.length ? 'Ga verder' : 'Start de ronde'}</button>` : html`<button class="btn" data-act="ritklaar" data-id="${r.id}">${icon('check', 20)}Afronden</button>`)}</section>`; });
   }
   async function geef(ids) {
     if (!ids.length) throw new Error('Er zijn geen stops om te geven');
@@ -155,6 +164,7 @@ export function werk(x) {
 
   const vind = id => x.S.problemen.find(p => p.id === Number(id)), rit = id => x.S.ritten.find(r => r.id === Number(id));
   return {
+    eigen, mijnRondes: () => vanMij().length,
     problemen, ritten, opKaart, naarBak, vraag, gescand, aantal: () => hier(x.S.problemen).length,
     act: {
       pnieuw: e => meld(e?.dataset.id), scan,

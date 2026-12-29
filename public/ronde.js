@@ -13,7 +13,12 @@ const MAX = 80;
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function rondrit(x) {
   let plek = null, nu = null; // plek: waar de ronde begint, met soort 'ik', 'kaart' of 'project'
+  /** Wie zelf geen ronde mag samenstellen, ziet alleen wat er is toegewezen. */
+  function toegewezen(el) {
+    put(el, html`<div class="eigenrit" id="eigenrit"></div>`); const update = () => $('#eigenrit') && renew($('#eigenrit'), x.eigen()); update(); return { update };
+  }
   function scherm(el) {
+    if (!x.can('vrij')) return toegewezen(el);
     const { S, R } = x, eigen = S.devices.filter(d => !d.config.public), beurt = Object.keys(TYPES).filter(t => eigen.some(d => d.type === t && d.beurt?.dagen)), keuzes = [beurt.length && ['alles', 'Alles wat aan de beurt is'], eigen.some(d => d.type === 'bin') && ['bin', 'Prullenbakken legen'], S.devices.some(d => d.type === 'tree' && !d.beurt) && ['tree', 'Bomen met droge grond'], ...beurt.map(t => ['s-' + t, 'Alleen ' + TYPES[t].plural.toLowerCase()])].filter(Boolean);
     if (keuzes.length && !keuzes.some(k => k[0] === R.type)) { R.type = keuzes[0][0]; R.keuze = null; }
     const bin = R.type === 'bin', boom = R.type === 'tree', dag = !bin && !boom, schuif = dag ? 'dagen' : R.type, n = nu = { dood: false, beurt: 0, sleutel: '', fase: 'plek', stops: [], los: [], kies: false };

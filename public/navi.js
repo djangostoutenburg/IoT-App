@@ -53,7 +53,7 @@ export function navigatie(x) {
     const komt = () => rit.filter(i => i !== id && !af.has(i) && x.byId(i)), mag = d => klaarwoord(d) && !d.config.public && x.can('werk');
     const klaarMet = d => af.get(d.id) === 'leeg' || x.doneNow.has(d.id), soort = k => rit.some(i => x.byId(i)?.type !== doel.type) ? k === 1 ? 'stop' : 'stops' : k === 1 ? { bin: 'bak' }[doel.type] ?? TYPES[doel.type].label.toLowerCase() : TYPES[doel.type].plural.toLowerCase();
     const vol = d => d.type === doel.type && (d.beurt || d.value !== undefined) && !d.config.public && !af.has(d.id) && !klaarMet(d) && (d.beurt ? aanBeurt(d, x.R.dagen) : d.type === 'bin' ? d.value >= x.R.bin : d.type === 'tree' && d.value <= x.R.tree);
-    const ookVol = () => x.S.devices.filter(d => d.id !== id && vol(d)).sort((a, b) => km(doel, a) - km(doel, b));
+    const ookVol = () => !x.can('vrij') ? [] : x.S.devices.filter(d => d.id !== id && vol(d)).sort((a, b) => km(doel, a) - km(doel, b));
     /** Alle assets van deze soort op de kaart. De stops hebben een nummer, en elke pin kun je aantikken. */
     function pins() {
       const nabij = x.S.devices.filter(d => d.type === doel.type && !d.config.public && d.id !== id && !rit.includes(d.id)).map(d => [km(doel, d), d]).sort((a, b) => a[0] - b[0]).slice(0, 150).map(y => y[1]); // meer pinnen maken de kaart traag

@@ -16,6 +16,7 @@ export const RECHTEN = {
   zteam: ['Gegevens', 'Werk van collega’s', 'Zonder dit ziet iemand alleen eigen werk en werk dat nog van niemand is'],
   znamen: ['Gegevens', 'Namen van collega’s', 'Zonder dit staat er ‘een collega’ bij wat een ander heeft gedaan'],
   werk: ['Buiten', 'Werk afvinken', 'Legen, maaien, water geven, controleren en rondes rijden'],
+  vrij: ['Buiten', 'Zelf rondes samenstellen', 'Zonder dit rijdt iemand alleen rondes die aan diegene zijn gegeven'],
   meld: ['Buiten', 'Problemen melden', 'Met een foto en de plek'],
   oplos: ['Buiten', 'Problemen oplossen', 'Ook meldingen van bewoners afhandelen'],
   ronde: ['Buiten', 'Werk plannen en verdelen', 'De planning aanpassen, klussen maken en rondes aan collega’s geven'],
@@ -33,12 +34,13 @@ export const RECHTEN = {
 export const ALLES = Object.keys(RECHTEN);
 export const kijkt = r => r[0] === 'z';
 /** Wie iets mag doen, moet het ook kunnen zien. */
-export const HOORTBIJ = { oplos: ['zprob'], ronde: ['zplan', 'zteam', 'znamen'], project: ['zproject'], regels: ['zregels'] };
+export const HOORTBIJ = { oplos: ['zprob'], ronde: ['zplan', 'zteam', 'znamen', 'zronde', 'vrij'], vrij: ['zronde'], project: ['zproject'], regels: ['zregels'] };
 const KIJKEN = ALLES.filter(kijkt), VAST = { kijker: ['Kijker', [...KIJKEN, 'export', 'ticket']], medewerker: ['Medewerker', ['zmeld', 'zronde', 'zplan', 'werk', 'meld', 'ticket']], beheerder: ['Beheerder', ALLES] };
 export const ROLLEN_MAX = 12;
 export const schoon = l => { const heb = new Set(Array.isArray(l) ? l.flatMap(r => [r, ...(Object.hasOwn(HOORTBIJ, r) ? HOORTBIJ[r] : [])]) : []); return ALLES.filter(r => heb.has(r)); };
-/** Een rol van voor er rechten om te zien waren (zonder v). Een eigen rol houdt wat hij kon; de vaste medewerker krijgt de kleinere standaard om te zien. */
-const vanRol = (id, r) => r.v >= 2 ? schoon(r.rechten) : schoon([...r.rechten ?? [], ...(r.rechten?.includes('meld') && id !== 'medewerker' ? ['oplos'] : []), 'ticket', ...(id === 'medewerker' ? VAST.medewerker[1].filter(kijkt) : [...KIJKEN, 'export'])]);
+/** v: de versie waarin een rol is opgeslagen. In 3 kwam vrij erbij; een eigen rol die werk afvinkt, mocht dat al. Een rol van voor er rechten om te zien waren, heeft geen v. Een eigen rol houdt wat hij kon; de vaste medewerker krijgt de kleinere standaard om te zien. */
+const vrijVan = (id, r) => id !== 'medewerker' && r.rechten?.includes('werk') ? ['vrij'] : [];
+const vanRol = (id, r) => r.v >= 3 ? schoon(r.rechten) : r.v === 2 ? schoon([...r.rechten, ...vrijVan(id, r)]) : schoon([...vrijVan(id, r), ...r.rechten ?? [], ...(r.rechten?.includes('meld') && id !== 'medewerker' ? ['oplos'] : []), 'ticket', ...(id === 'medewerker' ? VAST.medewerker[1].filter(kijkt) : [...KIJKEN, 'export'])]);
 /** Alle rollen van een organisatie. Een beheerder mag altijd alles, zodat niemand zichzelf buitensluit. */
 export function alleRollen(rollen = {}) {
   const eigen = Object.entries(rollen ?? {}).filter(([k]) => !Object.hasOwn(VAST, k)).map(([id, r]) => ({ id, naam: r.naam, rechten: vanRol(id, r), eigen: true })).sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));

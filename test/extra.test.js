@@ -98,7 +98,7 @@ test('problemen en rondes: controles en rechten', async () => {
   await assert.rejects(doe('/problemen', { soort: 'kapot', device: 1 }, 'kijker'), /rechten/); await assert.rejects(doe('/problemen', { soort: 'x', device: 1 }), /Kies wat/);
   await assert.rejects(doe('/problemen', { soort: 'kapot', device: 1, foto: 'data:text/html;base64,PGI+' }), /foto/); await assert.rejects(doe('/problemen', { soort: 'kapot', project: 1 }), /plek/);
   await doe('/problemen', { soort: 'kapot', device: 1, tekst: ' deksel los ' }); assert.deepEqual([z.problemen[0].tekst, z.problemen[0].project, z.problemen[0].by], ['deksel los', 1, 'Mo']);
-  await assert.rejects(doe('/ritten', { naam: 'x', stops: [1], voor: 'u2', voor_naam: 'Bo' }), /Je mag geen ronde/); await assert.rejects(doe('/ritten', { naam: 'x', stops: [9], voor: 'u1' }), /project/);
+  await assert.rejects(doe('/ritten', { naam: 'x', stops: [1], voor: 'u2', voor_naam: 'Bo' }), /rechten/); await assert.rejects(doe('/ritten', { naam: 'x', stops: [9], voor: 'u1' }, 'beheerder'), /project/);
   await doe('/ritten', { naam: 'x', stops: [1, 1], voor: 'u2', voor_naam: 'Bo' }, 'beheerder'); assert.deepEqual(z.ritten[0].stops, [1]);
   await doe('/borden', { devices: [1] }, 'beheerder'); assert.match(z.borden[0].id, /^[0-9A-Z]{16}$/); assert.equal((await doe('/borden', { devices: [1] }, 'beheerder')).uit.nieuw, 0); await assert.rejects(doe('/borden', { devices: [1] }), /rechten/); await assert.rejects(doe('/problemen/5/klaar', {}), /rechten/);
 });

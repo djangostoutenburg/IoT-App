@@ -39,11 +39,11 @@ export const teamRoutes = [
 
   ['POST', /^\/rollen$/, 'beheerder', async (k, _, b) => {
     const org = await k.org(k.me.org), l = alleRollen(org.rollen); magRollen(org); need(l.length < ROLLEN_MAX, `Je kunt ${ROLLEN_MAX} rollen hebben`);
-    const id = 'r' + Date.now().toString(36); await k.zetRollen(org, { ...org.rollen, [id]: { naam: rolnaam(l, b.naam), rechten: schoon(b.rechten), v: 2 } }, []); return { id };
+    const id = 'r' + Date.now().toString(36); await k.zetRollen(org, { ...org.rollen, [id]: { naam: rolnaam(l, b.naam), rechten: schoon(b.rechten), v: 3 } }, []); return { id };
   }],
   ['PUT', /^\/rollen\/(\w+)$/, 'beheerder', async (k, id, b) => {
     const org = await k.org(k.me.org), l = alleRollen(org.rollen), r = l.find(y => y.id === id); magRollen(org); need(r, 'Niet gevonden'); need(id !== 'beheerder', 'Een beheerder mag altijd alles');
-    const rechten = schoon(b.rechten); await k.zetRollen(org, { ...org.rollen, [id]: { ...(r.eigen && { naam: rolnaam(l, b.naam, id) }), rechten, v: 2 } }, (await k.users(org.id)).filter(u => u.role === id), rechten); return { ok: true };
+    const rechten = schoon(b.rechten); await k.zetRollen(org, { ...org.rollen, [id]: { ...(r.eigen && { naam: rolnaam(l, b.naam, id) }), rechten, v: 3 } }, (await k.users(org.id)).filter(u => u.role === id), rechten); return { ok: true };
   }],
   ['DELETE', /^\/rollen\/(\w+)$/, 'beheerder', async (k, id) => {
     const org = await k.org(k.me.org), r = alleRollen(org.rollen).find(y => y.id === id); need(r?.eigen, 'Deze rol kun je niet verwijderen');

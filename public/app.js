@@ -121,7 +121,7 @@ function updateNav() {
   const now = document.body.dataset.scherm, open = S.alerts.filter(a => !a.ack_by).length;
   document.querySelectorAll('[data-nav]').forEach(a => {
     a.toggleAttribute('aria-current', a.dataset.nav === now);
-    if (a.dataset.nav === 'meldingen') $('em', a).textContent = open || '';
+    if (a.dataset.nav === 'meldingen') $('em', a).textContent = open || ''; if (a.dataset.nav === 'rondes' && !can('vrij')) $('em', a).textContent = straat.mijnRondes() || '';
   });
   $('#meer').classList.toggle('nu', MEER.some(m => m[0] === now));
   renew($('#pname'), html`${P.none ? 'Nog geen project' : P.name}`);
@@ -530,13 +530,13 @@ const act = {
   kosten: () => kosten(), vraagaan: () => aanvraag(),
   mode: e => login(e.dataset.v),
 };
-const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, ziet, byId, go, ritten: mijn => straat.ritten(mijn), problemen: () => straat.aantal(), openProject, projectForm, etaText, alertText });
+const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, ziet, byId, go, ritten: mijn => straat.ritten(mijn), mijnRondes: () => straat.mijnRondes(), problemen: () => straat.aantal(), openProject, projectForm, etaText, alertText });
 const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, can, byId, ronde: v => tel.act.ronde({ dataset: { v } }), problemen: () => straat.aantal() });
 const straat = werk({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, R, api, can, byId, refresh, rijd: ids => navi.ronde(ids), stops: () => ronde.stops(), opKaart: id => home.act.opkaart({ dataset: { id } }), visit: e => act.visit(e) });
 const plan = planner({ get S() { return S; }, get P() { return P; }, get view() { return view; }, tel: () => TEL.matches, R, api, can, byId, load, go, visit: e => act.visit(e), open: openDevice, opKaart: id => home.act.opkaart({ dataset: { id } }) });
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, auto: PRE?.auto, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
-const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
+const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), eigen: () => straat.eigen(), open: openDevice, rijd: ids => navi.ronde(ids) });
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load, kijkAls });
 const telOp = (k, n) => { tellers[k] = n; tellen(); };
 const hulp = tickets({ get S() { return S; }, PRE, api, tel: telOp });

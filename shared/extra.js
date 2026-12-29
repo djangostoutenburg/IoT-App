@@ -75,7 +75,7 @@ export const extraRoutes = [
   ['POST', /^\/problemen\/(\d+)\/klaar$/, 'oplos', async (k, id, b) => { await k.wijzig(b.bewoner ? 'bewoners' : 'problemen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
   ['DELETE', /^\/problemen\/(\d+)$/, 'weg', async (k, id, _, q) => { const b = q.get('bewoner'); if (!b && await k.foto(id).catch(() => null)) await k.weg('fotos', id); await k.weg(b ? 'bewoners' : 'problemen', id); return { ok: true }; }],
 
-  ['POST', /^\/ritten$/, 'werk|ronde', async (k, _, b) => {
+  ['POST', /^\/ritten$/, 'vrij|ronde', async (k, _, b) => {
     const stops = [...new Set(b.stops ?? [])]; need(stops.length > 0 && stops.length <= 100, 'Kies 1 tot 100 stops');
     const l = stops.map(id => k.devices().find(d => d.id === id)); need(l.every(d => d && d.project === l[0].project), 'Deze stops horen niet bij hetzelfde project');
     const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam');
@@ -83,7 +83,7 @@ export const extraRoutes = [
     const id = k.id(); await k.zet('ritten', id, { naam, project: l[0].project, stops, voor: b.voor, voor_naam: String(b.voor) === String(k.me.id) ? k.me.name : tekst(b.voor_naam, 120, 'De naam'), by: k.me.name, ts: k.NU, status: 'open' });
     return { id };
   }],
-  ['POST', /^\/ritten\/(\d+)\/klaar$/, 'werk|ronde', async (k, id) => { await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
+  ['POST', /^\/ritten\/(\d+)\/klaar$/, 'werk|ronde', async (k, id) => { const r = k.open('ritten').find(y => String(y.id) === id); need(r, 'Niet gevonden'); need(String(r.voor) === String(k.me.id) || heeft(k.me, 'ronde|vrij'), 'Deze ronde is van een collega'); await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
 
   ['POST', /^\/borden$/, 'code|plaats', async (k, _, b) => { // maakt een code voor elke asset die er nog geen heeft; de sticker is openbaar, dus de naam van de asset staat er niet in
     const heb = new Set(k.open('borden').map(x => x.device)), nodig = k.devices().filter(d => (b.devices ?? []).includes(d.id) && heeftCode(d.type) && !heb.has(d.id));
