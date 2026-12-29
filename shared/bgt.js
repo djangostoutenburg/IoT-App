@@ -46,7 +46,7 @@ function opLijn(l) {
   for (let i = 1; i < l.length; i++) { const s = d(l[i - 1], l[i]); if (s && rest <= s) return l[i - 1].map((v, k) => v + (l[i][k] - v) * rest / s); rest -= s; }
   return l[0];
 }
-const punt = g => g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? opLijn(g.coordinates) : g.type === 'Polygon' ? inVlak(g.coordinates) : g.type === 'MultiPoint' ? g.coordinates[0] : g.type === 'MultiLineString' ? opLijn(g.coordinates[0]) : g.type === 'MultiPolygon' ? inVlak(g.coordinates[0]) : null;
+export const punt = g => g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? opLijn(g.coordinates) : g.type === 'Polygon' ? inVlak(g.coordinates) : g.type === 'MultiPoint' ? g.coordinates[0] : g.type === 'MultiLineString' ? opLijn(g.coordinates[0]) : g.type === 'MultiPolygon' ? inVlak(g.coordinates[0]) : null;
 /** Maakt van het antwoord van PDOK een lijst { id, lat, lng, vorm }. deel is het volgnummer van het adres. */
 export function objecten(soort, deel, antwoord) {
   const zeef = BGT[soort][deel][2], uit = [];

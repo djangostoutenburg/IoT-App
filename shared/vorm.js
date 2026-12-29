@@ -48,5 +48,9 @@ export function vakkenVan(v) {
 }
 /** Voegt dingen { lat, lng, vorm } samen tot één vorm. */
 export const samen = l => schrijf(l.flatMap(o => (leesVorm(o.vorm) ?? [{ soort: 'P', ringen: [[[o.lat, o.lng]]] }]).map(d => ({ soort: d.soort, ringen: d.ringen.map(r => r.map(([a, b]) => [b, a])) }))), SAMEN);
+/** Ligt dit punt [lat, lng] binnen deze ring? */
+export const binnenRing = (ring, [y, x]) => { let in_ = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if (a > y !== c > y && x < (d - b) * (y - a) / (c - a) + b) in_ = !in_; } return in_; };
+/** Hoort dit ding { lat, lng, vorm } bij een getekend gebied? Ja als zijn midden erin ligt, of minstens de helft van zijn hoeken. */
+export function inGebied(ring, o) { if (binnenRing(ring, [o.lat, o.lng])) return true; const l = leesVorm(o.vorm)?.flatMap(d => d.ringen[0]) ?? []; return l.length > 0 && l.filter(p => binnenRing(ring, p)).length >= l.length / 2; }
 /** Ligt dit punt bij de vorm? Ruim genomen: binnen het kader. */
 export function bijVorm(v, p) { const l = leesVorm(v)?.flatMap(d => d.ringen[0]); if (!l?.length) return false; const s = i => l.map(q => q[i]), in_ = (w, a) => w >= Math.min(...a) - 2e-5 && w <= Math.max(...a) + 2e-5; return in_(p.lat, s(0)) && in_(p.lng, s(1)); }

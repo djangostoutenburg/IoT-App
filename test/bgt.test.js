@@ -34,3 +34,9 @@ test('BGT: een vlak of lijn houdt zijn vorm, en ook een heel grote past', async 
   assert.equal(leesVorm(samen([{ vorm: drie }, { lat: 52, lng: 5 }])).length, 4); assert.ok(bijVorm(drie, { lat: 52.45, lng: 5.35 }));
   const veel = samen(Array(100).fill({ vorm: vormVan({ type: 'Polygon', coordinates: [groot] }) })); assert.ok(veel.length <= 16000 && isVorm(veel) && leesVorm(veel).length === 100);
 });
+test('bgt: getekend gebied kiest wat erin ligt', async () => {
+  const { inGebied, vormVan } = await import('../shared/vorm.js'), g = [[52, 5], [52, 5.01], [52.01, 5.01], [52.005, 5.005], [52.01, 5]]; // met een deuk aan de bovenkant
+  const v = (a, b, c, d) => vormVan({ type: 'Polygon', coordinates: [[[b, a], [d, a], [d, c], [b, c], [b, a]]] });
+  assert.equal(inGebied(g, { lat: 52.003, lng: 5.005 }), true); assert.equal(inGebied(g, { lat: 52.009, lng: 5.005 }), false, 'in de deuk'); assert.equal(inGebied(g, { lat: 52.02, lng: 5.005 }), false);
+  assert.equal(inGebied(g, { lat: 51.999, lng: 5.005, vorm: v(51.999, 5.002, 52.002, 5.004) }), true, 'half erin'); assert.equal(inGebied(g, { lat: 52.03, lng: 5.03, vorm: v(52.02, 5.02, 52.04, 5.04) }), false);
+});

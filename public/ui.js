@@ -67,6 +67,7 @@ const P = {
   down: '<path d="m7 10 5 5 5-5"/>', pin: '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.700-4.700"/>',
   filter: '<path d="M4 5h16l-6.500 7.500V19l-3-1.500v-5z"/>',
+  gebied: '<path d="M6 6.500 17.500 5l1.500 11.500L8 19z"/><circle cx="6" cy="6.500" r="2" fill="currentColor"/><circle cx="17.500" cy="5" r="2" fill="currentColor"/><circle cx="19" cy="16.500" r="2" fill="currentColor"/><circle cx="8" cy="19" r="2" fill="currentColor"/>',
   koppel: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/>',
   left: '<path d="M19 12H5M11 6l-6 6 6 6"/>', right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
