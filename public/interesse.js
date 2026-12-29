@@ -52,16 +52,15 @@ export function aanvragen(x) {
     renew($('#alijst'), z.length ? z.map(a => html`<section class="panel bedrijf"><button type="button" class="bkop" data-act="aopen" data-id="${a.id}" aria-expanded="${open === a.id}"><i class="avatar">${a.org[0].toUpperCase()}</i><span><b>${a.org}</b><small>${wat(a)}, ${a.naam}, ${wanneer(a.ts)}</small></span><em class="rol ${a.status === 'nieuw' && 'vol'}">${STAND[a.status]}</em>${icon('down', 20)}</button>${open === a.id && inhoud(a)}</section>`)
       : html`<p class="empty">${!geladen ? 'Laden…' : zoek ? 'Niets gevonden.' : filter === 'open' ? 'Geen open aanvragen. Vraagt iemand op het inlogscherm een offerte of demo aan, dan staat die hier.' : 'Hier staat nog niets.'}</p>`);
   }
-  const badge = () => document.querySelectorAll('[data-aanvragen], [data-tab=meer] em').forEach(e => { e.textContent = nieuw() || ''; });
   /** Haalt de lijst op. Is er sinds de vorige keer iets nieuws, dan zie je dat meteen. */
   async function haal() {
     if (!x.S?.me.hoofd || x.PRE) return; l = await x.api('GET', '/interesse'); const vers = l.filter(a => a.status === 'nieuw' && !vorig?.has(a.id));
     if (vers.length) toast(vers.length === 1 ? `Nieuwe aanvraag van ${vers[0].org}: ${wat(vers[0]).toLowerCase()}` : `${vers.length} nieuwe aanvragen`);
-    vorig = new Set(l.map(a => a.id)); geladen = true; badge(); if (!$('#alijst')?.contains(document.activeElement) || !/^(TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) toon();
+    vorig = new Set(l.map(a => a.id)); geladen = true; x.tel('aanvragen', nieuw()); if (!$('#alijst')?.contains(document.activeElement) || !/^(TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) toon();
   }
   const stil = () => haal().catch(() => {});
   return {
-    badge, start() { stil(); setInterval(() => document.visibilityState === 'visible' && navigator.onLine && stil(), 3e5); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && navigator.onLine && stil()); },
+    start() { stil(); setInterval(() => document.visibilityState === 'visible' && navigator.onLine && stil(), 3e5); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && navigator.onLine && stil()); },
     scherm(el) {
       if (!x.S.me.hoofd) { location.hash = 'instellingen'; return null; } zoek = '';
       put(el, html`<div class="tools gtools"><div class="seg"><button data-act="afilter" data-v="open">Open</button><button data-act="afilter" data-v="klaar">Afgerond</button><button data-act="afilter" data-v="alles">Alles</button></div><input id="azoek" type="search" placeholder="Zoek naam, bedrijf of e-mail" aria-label="Zoek een contact"></div><div class="bedrijven" id="alijst"></div>`);

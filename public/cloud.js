@@ -255,6 +255,7 @@ async function nieuwBedrijf(o, u) {
   const ref = F.doc(F.collection(db, 'orgs')), batch = F.writeBatch(db); batch.set(ref, { ...o, owner: u.id }); batch.set(F.doc(db, 'users', u.id), { org: ref.id, name: u.name, email: u.email, role: 'beheerder', ...(o.tot && { tot: o.tot }) });
   await wacht(batch.commit()); return { id: ref.id };
 }
+const ticket = d => ({ ...d.data(), id: d.id, ts: ms(d.data().ts) ?? Date.now(), laatst: ms(d.data().laatst) ?? Date.now() });
 const teamkast = () => {
   const lees = async bron => Promise.all((await wacht(F.getDocs(bron))).docs.map(persoon)), persoon = async d => ({ id: d.id, ...d.data(), hoofd: await isHoofd(d.data().email) }), U = F.collection(db, 'users'), van = id => F.doc(db, 'users', String(id));
   const los = async (soort, id) => (await wacht(F.getDoc(F.doc(db, soort, id)))).data() ?? null, elk = async soort => Object.fromEntries((await wacht(F.getDocs(F.collection(db, soort)))).docs.map(d => [d.id, d.data()]));
@@ -268,6 +269,9 @@ const teamkast = () => {
     zetRollen: (org, rollen, l, rechten) => bij(org, { rollen }, l, { rechten }), maakOrg: (o, u) => maakLogin(u.email, user => nieuwBedrijf(o, { id: user.uid, name: u.name, email: user.email })), zetOrg: (org, o, l) => bij(org, o, l, { dicht: o.dicht, tot: o.tot }),
     tarief: async () => { const [t, o] = await Promise.all([los('tarief', 'nu'), los('openbaar', 'prijzen')]); if (t && (!o || 'contact' in o)) F.setDoc(F.doc(db, 'openbaar', 'prijzen'), openbaar(t)).catch(() => {}); return t; }, // opgeslagen voordat het inlogscherm prijzen had
     zetTarief: t => { const b = F.writeBatch(db); b.set(F.doc(db, 'tarief', 'nu'), t); b.set(F.doc(db, 'openbaar', 'prijzen'), openbaar(t)); return wacht(b.commit()); },
+    tickets: async ({ uid, klaar }) => (await wacht(F.getDocs(F.query(F.collection(db, 'tickets'), ...(uid ? [F.where('uid', '==', uid), F.where('org', '==', L.me.org)] : [klaar ? F.where('status', '==', 'klaar') : F.where('status', 'in', ['open', 'antwoord'])]))))).docs.map(ticket),
+    ticket: async id => { const s = await wacht(F.getDoc(F.doc(db, 'tickets', id))).catch(() => null); return s?.exists() ? ticket(s) : null; }, wegTicket: id => wacht(F.deleteDoc(F.doc(db, 'tickets', id))),
+    maakTicket: o => wacht(F.setDoc(F.doc(db, 'tickets', String(nieuwId())), { ...o, ts: F.serverTimestamp(), laatst: F.serverTimestamp() })), zetTicket: (t, o, nieuws) => wacht(F.updateDoc(F.doc(db, 'tickets', t.id), { ...o, ...(nieuws && { laatst: F.serverTimestamp() }) })),
     interesse: async () => (await wacht(F.getDocs(F.collection(db, 'interesse')))).docs.map(d => ({ ...d.data(), id: d.id, ts: d.data().ts?.toMillis() ?? Date.now() })), zetInteresse: (id, o) => wacht(F.updateDoc(F.doc(db, 'interesse', id), o)), wegInteresse: id => wacht(F.deleteDoc(F.doc(db, 'interesse', id))),
     contract: id => los('contracten', id), wens: id => los('aanvragen', id), contracten: () => elk('contracten'), wensen: () => elk('aanvragen'), zetContract: (id, c) => wacht(F.setDoc(F.doc(db, 'contracten', id), c)), zetWens: (id, w) => wacht(w ? F.setDoc(F.doc(db, 'aanvragen', id), w) : F.deleteDoc(F.doc(db, 'aanvragen', id))),
   };

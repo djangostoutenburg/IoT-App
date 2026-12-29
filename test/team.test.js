@@ -60,3 +60,12 @@ test('abonnement: limieten, looptijd, onderdelen en aanvragen', async () => {
     for (const o of [{ plan: 'gratis' }, { extra: { devices: -1 } }, { extra: { users: 'x' } }, { vanaf: Date.now(), tot: Date.now() - DAG }, { contract: { prijs: -5 } }]) assert.equal((await zet(o)).status, 400, JSON.stringify(o)); assert.equal((await k('PATCH', '/api/bedrijven/' + n.id, { plan: 'stad' })).status, 403);
   } finally { delete process.env.HOOFD; }
 });
+
+test('een ticket: de klant vraagt, het hoofdaccount antwoordt, een ander ziet niets', async () => {
+  const a = await signup('ticket@test.nl', 'Klant A'), c = await signup('ticket2@test.nl', 'Klant B'), v = { soort: 'storing', titel: 'Route laadt niet', tekst: 'Leeg scherm', tel: '', toestel: 'Mac' };
+  assert.equal((await client()('GET', '/api/tickets')).status, 401); for (const o of [{ soort: 'toString' }, { titel: ' ' }, { tekst: '' }, { tel: 'bel' }]) assert.equal((await a('POST', '/api/tickets', { ...v, ...o })).status, 400);
+  assert.equal((await a('POST', '/api/tickets', { ...v, uid: '1', status: 'klaar', orgnaam: 'x' })).status, 200); const [t] = (await a('GET', '/api/tickets')).data; assert.deepEqual([t.status, t.orgnaam, t.email, t.berichten[0].van], ['open', 'Klant A', 'ticket@test.nl', 'klant']);
+  assert.equal((await c('GET', '/api/tickets')).data.length, 0); assert.equal((await c('PATCH', '/api/tickets/' + t.id, { tekst: 'x' })).status, 400); assert.equal((await a('GET', '/api/tickets/klaar')).status, 403); assert.equal((await a('DELETE', '/api/tickets/' + t.id)).status, 403);
+  assert.equal((await a('PATCH', '/api/tickets/' + t.id, { status: 'antwoord' })).status, 400); assert.equal((await a('PATCH', '/api/tickets/' + t.id, { status: 'klaar' })).status, 200); assert.equal((await a('PATCH', '/api/tickets/' + t.id, { tekst: 'Toch niet' })).status, 200);
+  const [n] = (await a('GET', '/api/tickets')).data; assert.equal(n.status, 'open', 'een reactie opent het ticket weer'); assert.equal(n.berichten.length, 2);
+});

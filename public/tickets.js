@@ -1,0 +1,67 @@
+// Tickets: hulp vragen aan BOR-IoT. Een gebruiker ziet de eigen tickets, het hoofdaccount die van alle klanten.
+import { $, html, icon, put, renew, toast } from './ui.js';
+import { SOORT, STAND } from './shared/tickets.js';
+
+const wanneer = ts => new Date(ts).toLocaleString('nl-NL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+/** Op welk toestel iemand werkt, zodat een probleem sneller te vinden is. */
+function toestel() {
+  const u = navigator.userAgent, wat = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Computer';
+  const met = /Edg\//.test(u) ? 'Edge' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'andere browser'; return `${wat}, ${met}, scherm ${innerWidth} × ${innerHeight}`;
+}
+
+export function tickets(x) {
+  let l = [], klaar = null, filter = 'open', zoek = '', open = null, geladen = false, vorig = null;
+  const dlg = $('#dialog'), mag = () => x.S && (!x.PRE || x.PRE.vrij), baas = () => !!x.S.me.hoofd, vind = e => [...l, ...klaar ?? []].find(t => t.id === e.dataset.id);
+  const lijst = () => baas() ? filter === 'klaar' ? klaar ?? [] : l.filter(t => t.status === filter) : l;
+  const mail = t => `mailto:${encodeURIComponent(t.email).replace('%40', '@')}?subject=${encodeURIComponent(`Je ticket: ${t.titel}`)}&body=${encodeURIComponent(`Beste ${t.naam},\n\n\n\nMet vriendelijke groet,\n${x.S.me.name}`)}`;
+  function gesprek(t) {
+    const af = t.status === 'klaar', ik = baas() ? 'bor' : 'klant';
+    return html`<div class="avraag">${baas() && html`<dl class="contract"><dt>Naam</dt><dd>${t.naam}</dd><dt>E-mail</dt><dd><a href="${mail(t)}">${t.email}</a></dd>${t.tel && html`<dt>Telefoon</dt><dd><a href="tel:${t.tel.replace(/[^\d+]/g, '')}">${t.tel}</a></dd>`}${t.toestel && html`<dt>Toestel</dt><dd>${t.toestel}</dd>`}</dl>
+      <div class="acts"><a class="btn quiet" href="${mail(t)}">${icon('mail', 18)}Mail</a>${t.tel && html`<a class="btn quiet" href="tel:${t.tel.replace(/[^\d+]/g, '')}">${icon('bel', 18)}Bel</a>`}</div>`}
+      <ol class="gesprek">${t.berichten.map(b => html`<li class="${b.van === ik && 'ik'}"><small>${b.van === ik ? 'Jij' : b.van === 'bor' ? `${b.naam} van BOR-IoT` : b.naam}, ${wanneer(b.ts)}</small><p>${b.tekst}</p></li>`)}</ol>
+      <form data-form="treactie" data-id="${t.id}"><label>${af ? 'Toch nog een vraag? Dan gaat het ticket weer open' : baas() ? 'Je antwoord' : 'Reageer'}<textarea name="tekst" rows="3" maxlength="2000" required></textarea></label>
+        <div class="acts"><button class="btn">Verstuur</button>${baas() && !af && html`<button class="btn quiet" name="status" value="klaar">Verstuur en los op</button>`}${!af && html`<button type="button" class="btn quiet" data-act="tklaar" data-id="${t.id}">${icon('check', 18)}${baas() ? 'Opgelost' : 'Het is opgelost'}</button>`}${baas() && html`<button type="button" class="btn danger" data-act="tweg" data-sure data-id="${t.id}">Verwijder</button>`}</div></form></div>`;
+  }
+  function toon() {
+    if (!$('#tlijst')) return; document.querySelectorAll('[data-act=tfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === filter));
+    const q = zoek.toLowerCase(), z = (q ? [...l, ...klaar ?? []] : lijst()).filter(t => [t.titel, t.naam, t.orgnaam, t.email, t.tel, ...t.berichten.map(b => b.tekst)].join(' ').toLowerCase().includes(q));
+    const rol = t => baas() ? t.status === 'open' && 'rood' : t.gelezen ? '' : 'vol';
+    renew($('#tlijst'), z.length ? z.map(t => html`<section class="panel bedrijf"><button type="button" class="bkop" data-act="topen" data-id="${t.id}" aria-expanded="${open === t.id}"><i class="avatar">${baas() ? t.orgnaam[0].toUpperCase() : icon('ticket', 22)}</i><span><b>${t.titel}</b><small>${baas() ? `${t.orgnaam}, ${SOORT[t.soort].toLowerCase()}` : SOORT[t.soort]}, ${wanneer(t.laatst)}</small></span><em class="rol ${rol(t)}">${!baas() && !t.gelezen ? 'Nieuw antwoord' : STAND[t.status]}</em>${icon('down', 20)}</button>${open === t.id && gesprek(t)}</section>`)
+      : html`<p class="empty">${!geladen || baas() && filter === 'klaar' && !klaar ? 'Laden…' : q ? 'Niets gevonden.' : !baas() ? 'Je hebt nog geen tickets. Werkt er iets niet of heb je een vraag? Maak dan een ticket.' : { open: 'Alles is beantwoord. Een nieuw ticket van een klant komt hier te staan.', antwoord: 'Er wacht geen klant meer op een oplossing.', klaar: 'Er zijn nog geen opgeloste tickets.' }[filter]}</p>`);
+  }
+  const druk = () => { const t = $('#tlijst textarea'); return !!t && (t === document.activeElement || t.value.trim() !== ''); }; // iemand typt: het scherm niet onder de vingers vandaan halen
+  async function haal(altijd) {
+    if (!mag()) return; const n = await x.api('GET', '/tickets'), telt = t => baas() ? t.status === 'open' : !t.gelezen, nieuw = n.filter(t => telt(t) && vorig?.get(t.id) !== t.laatst), eerst = !vorig;
+    l = n; geladen = true; vorig = new Map(l.map(t => [t.id, t.laatst])); x.tel('tickets', l.filter(telt).length);
+    if (nieuw.length && !eerst) toast(nieuw.length > 1 ? `${nieuw.length} tickets met nieuws` : baas() ? `Ticket van ${nieuw[0].orgnaam}: ${nieuw[0].titel}` : `Antwoord op je ticket: ${nieuw[0].titel}`);
+    if (altijd || !druk()) toon();
+    const hier = !baas() && $('#tlijst') && l.find(t => t.id === open && !t.gelezen); if (hier && !druk()) { await x.api('PATCH', '/tickets/' + hier.id, {}); hier.gelezen = true; x.tel('tickets', l.filter(telt).length); toon(); } // het gesprek staat al open
+  }
+  const haalKlaar = async () => { klaar = await x.api('GET', '/tickets/klaar'); toon(); }, stil = () => haal().catch(() => {}), nuKan = () => document.visibilityState === 'visible' && navigator.onLine && stil();
+  const bij = async () => { document.activeElement?.blur(); await haal(true); if (baas() && klaar) await haalKlaar(); };
+  function nieuw() {
+    put(dlg, html`<header><h2>Nieuw ticket</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header><form data-form="ticket" class="vraagaan"><p>Werkt er iets niet of heb je een vraag over de app? BOR-IoT kijkt ernaar en antwoordt hier.</p>
+      <label>Waar gaat het over?<select name="soort">${Object.entries(SOORT).map(([k, s]) => html`<option value="${k}">${s}</option>`)}</select></label><label>Onderwerp<input name="titel" maxlength="120" required placeholder="Bijvoorbeeld: route laadt niet"></label>
+      <label>Wat is er aan de hand?<textarea name="tekst" rows="5" maxlength="2000" required></textarea></label><label>Telefoon, als we je mogen bellen (mag leeg)<input name="tel" type="tel" maxlength="30" autocomplete="tel"></label>
+      <p class="note">Je naam, e-mailadres, organisatie en soort toestel gaan mee. Is een prullenbak vol of een bank kapot? Gebruik dan Problemen.</p><div class="acts"><button class="btn">Verstuur ticket</button></div></form>`);
+    if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+  }
+  return {
+    start() { stil(); setInterval(nuKan, 3e5); document.addEventListener('visibilitychange', nuKan); },
+    scherm(el) {
+      if (!mag()) { location.hash = 'kaart'; return null; } zoek = '';
+      put(el, html`<div class="tools gtools">${baas() ? html`<div class="seg"><button data-act="tfilter" data-v="open">Open</button><button data-act="tfilter" data-v="antwoord">Beantwoord</button><button data-act="tfilter" data-v="klaar">Opgelost</button></div><input id="tzoek" type="search" placeholder="Zoek klant of onderwerp" aria-label="Zoek een ticket">` : html`<button class="btn" data-act="tnieuw">${icon('plus', 18)}Nieuw ticket</button>`}</div><div class="bedrijven" id="tlijst"></div>`);
+      if ($('#tzoek')) $('#tzoek').oninput = e => { zoek = e.target.value; toon(); if (zoek && !klaar) haalKlaar().catch(() => {}); }; toon(); haal().catch(e => toast(e.message)); if (baas() && filter === 'klaar') haalKlaar().catch(e => toast(e.message)); return {};
+    },
+    act: {
+      tnieuw: () => nieuw(), tfilter: e => { filter = e.dataset.v; open = null; toon(); if (filter === 'klaar') return haalKlaar(); },
+      topen: async e => { const t = vind(e); open = open === t.id ? null : t.id; toon(); if (open) await haal(); },
+      tklaar: async e => { await x.api('PATCH', '/tickets/' + e.dataset.id, { status: 'klaar' }); toast('Ticket is opgelost'); await bij(); },
+      tweg: async e => { await x.api('DELETE', '/tickets/' + e.dataset.id); toast('Ticket verwijderd'); open = null; await bij(); },
+    },
+    form: {
+      ticket: async f => { await x.api('POST', '/tickets', { ...f, toestel: toestel() }); dlg.close(); toast('Je ticket is verstuurd'); await haal(true); },
+      treactie: async (f, el) => { await x.api('PATCH', '/tickets/' + el.dataset.id, { tekst: f.tekst, ...(f.status && { status: f.status }) }); toast(f.status ? 'Verstuurd en opgelost' : 'Verstuurd'); await bij(); },
+    },
+  };
+}

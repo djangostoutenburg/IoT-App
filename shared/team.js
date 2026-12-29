@@ -1,6 +1,7 @@
 // Gebruikers, rollen en bedrijven. Eén uitwerking voor Firebase, de eigen server en de proefversie; k is de opslag.
 import { abonnementVan, contractVan, limiet, vol, PLANS } from './abonnement.js';
 import { BEWAAR, opvolging } from './interesse.js';
+import { ticketRoutes } from './tickets.js';
 import { TARIEF, tariefVan } from './prijs.js';
 import { ROLLEN_MAX, alleRollen, heeft, rechtenVan, schoon } from './rechten.js';
 
@@ -18,6 +19,7 @@ async function doel(k, id) {
 const rolnaam = (l, v, id) => { const n = naam(v, 'een naam voor de rol', 40); need(!l.some(r => r.id !== id && r.naam.toLowerCase() === n.toLowerCase()), 'Er is al een rol met deze naam'); return n; };
 
 export const teamRoutes = [
+  ...ticketRoutes,
   ['GET', /^\/users$/, 'beheerder|ronde', async k => { const l = (await k.users(k.me.org)).map(toon); return heeft(k.me, 'beheerder') ? l : l.filter(u => !u.uit).map(({ id, name, role }) => ({ id, name, role })); }],
   ['POST', /^\/users$/, 'beheerder', async (k, _, b) => {
     const org = b.org && k.me.hoofd ? await k.org(b.org) : await k.org(k.me.org); need(org, 'Niet gevonden');

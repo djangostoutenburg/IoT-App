@@ -128,6 +128,24 @@ service cloud.firestore {
       allow create, update: if beheert(org) && request.resource.data.keys().hasOnly(['plan', 'tekst', 'by', 'ts']) && tekst(request.resource.data.plan, 20) && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && request.resource.data.by == ik().name && request.resource.data.ts is int;
       allow delete: if hoofd() || beheert(org);
     }
+    // Tickets: een gebruiker vraagt hulp, het hoofdaccount antwoordt. Een gebruiker ziet alleen de eigen tickets; niemand verandert wat er al staat.
+    match /tickets/{id} {
+      function mijn() { return request.auth != null && resource.data.uid == request.auth.uid && lid(resource.data.org); }
+      function bericht(b, van) { return b.keys().hasOnly(['van', 'naam', 'tekst', 'ts']) && b.van == van && b.naam == ik().name && tekst(b.tekst, 2000) && b.ts is int; }
+      function erbij(van) {
+        let oud = resource.data.berichten; let nieuw = request.resource.data.berichten;
+        return nieuw == oud || (nieuw.size() == oud.size() + 1 && nieuw.size() <= 100 && nieuw[0:oud.size()] == oud && bericht(nieuw[oud.size()], van));
+      }
+      allow read: if hoofd() || mijn();
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && lid(request.resource.data.org) && request.resource.data.keys().hasOnly(['soort', 'titel', 'tel', 'toestel', 'berichten', 'uid', 'org', 'orgnaam', 'naam', 'email', 'status', 'gelezen', 'ts', 'laatst'])
+        && request.resource.data.soort in ['storing', 'vraag', 'idee', 'abonnement'] && tekst(request.resource.data.titel, 120) && request.resource.data.tel is string && request.resource.data.tel.size() <= 30 && request.resource.data.toestel is string && request.resource.data.toestel.size() <= 200
+        && request.resource.data.naam == ik().name && request.resource.data.email == ik().email && request.resource.data.orgnaam == get(/databases/$(db)/documents/orgs/$(request.resource.data.org)).data.name
+        && request.resource.data.status == 'open' && request.resource.data.gelezen == true && request.resource.data.ts == request.time && request.resource.data.laatst == request.time
+        && request.resource.data.berichten.size() == 1 && bericht(request.resource.data.berichten[0], hoofd() ? 'bor' : 'klant');
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['berichten', 'status', 'gelezen', 'laatst']) && request.resource.data.status in ['open', 'antwoord', 'klaar'] && request.resource.data.gelezen is bool
+        && (request.resource.data.laatst == resource.data.laatst || request.resource.data.laatst == request.time) && ((hoofd() && erbij('bor')) || (mijn() && !hoofd() && erbij('klant')));
+      allow delete: if hoofd();
+    }
     // Offerte, demo of vraag van wie nog geen klant is. Iedereen mag er een sturen, alleen het hoofdaccount leest ze.
     // Hooguit één per vijf seconden van iedereen samen, zodat niemand de lijst kan volstorten.
     match /interesse/{id} {

@@ -103,6 +103,7 @@ const open = code => { const b = bord(code); need(!JSON.parse(b.data).blok, GEBL
 const abo = id => { const o = get('SELECT plan, abo FROM orgs WHERE id = ?', Number(id)), { extra = {}, zonder = [], vanaf = 0, tot = 0, contract = null, wens = null, tarief = null } = JSON.parse(o?.abo ?? '{}'); return { plan: o?.plan, extra, zonder, vanaf, tot, contract, wens, tarief }; };
 const zetAbo = (id, n) => { const { plan: _, ...oud } = abo(id); run('UPDATE orgs SET abo = ? WHERE id = ?', JSON.stringify({ ...oud, ...n }), Number(id)); changed(Number(id)); };
 const bedrijf = o => o && { ...o, ...(({ contract, wens, tarief, ...a }) => a)(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}') }, persoon = u => u && { ...u, hoofd: hoofdMail(u.email) }, U = 'SELECT id, org, name, email, role, uit FROM users';
+const ticket = r => r && { ...JSON.parse(r.data), id: r.id, status: r.status, laatst: r.laatst };
 const delen = ({ extra, zonder, vanaf, tot }) => ({ extra, zonder, vanaf, tot }), perOrg = wat => Object.fromEntries(all('SELECT id FROM orgs').map(o => [o.id, abo(o.id)[wat]]));
 const team = me => {
   const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', o, email(u.email), u.name, hash, u.role)) }; };
@@ -114,6 +115,9 @@ const team = me => {
     reset: async u => { const password = newToken('').slice(0, 14); run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(password), u.id); run('DELETE FROM sessions WHERE user = ?', u.id); return { password }; },
     wegUser: u => run('DELETE FROM users WHERE id = ?', u.id), zetRollen: (org, rollen) => { run('UPDATE orgs SET rollen = ? WHERE id = ?', JSON.stringify(rollen), org.id); changed(org.id); },
     tarief: () => abo(me.org).tarief, zetTarief: tarief => zetAbo(me.org, { tarief }),
+    tickets: ({ uid, klaar }) => (uid ? all('SELECT * FROM tickets WHERE uid = ?', uid) : all(`SELECT * FROM tickets WHERE status ${klaar ? '=' : '<>'} 'klaar'`)).map(ticket), ticket: id => ticket(get('SELECT * FROM tickets WHERE id = ?', id)), wegTicket: id => run('DELETE FROM tickets WHERE id = ?', id),
+    maakTicket: o => run('INSERT INTO tickets(id,uid,status,laatst,data) VALUES(?,?,?,?,?)', String(kast({}).id()), o.uid, o.status, Date.now(), JSON.stringify({ ...o, ts: Date.now() })),
+    zetTicket: (t, o, nieuws) => run('UPDATE tickets SET status = ?, laatst = ?, data = ? WHERE id = ?', o.status ?? t.status, nieuws ? Date.now() : t.laatst, JSON.stringify({ ...t, ...o }), t.id),
     interesse: () => all('SELECT id, ts, data FROM interesse').map(r => ({ ...JSON.parse(r.data), id: r.id, ts: r.ts })), wegInteresse: id => run('DELETE FROM interesse WHERE id = ?', id),
     zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
     contract: id => abo(id).contract, wens: id => abo(id).wens, contracten: () => perOrg('contract'), wensen: () => perOrg('wens'), zetContract: (id, contract) => zetAbo(id, { contract }), zetWens: (id, wens) => zetAbo(id, { wens }),

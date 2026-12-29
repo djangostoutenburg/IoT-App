@@ -7,7 +7,7 @@ import { teamRoute } from './shared/team.js';
 import { opgepakt, vakken } from './shared/toets.js';
 // De app zonder server. Voor de losse versie (npm run preview): begint leeg en bewaart wat je maakt in deze browser.
 // Voor de demo (demo.js): begint met voorbeelden en bewaart niets.
-const DEMO = window.borDemo, { state, kaart } = DEMO ?? await (await fetch('data/snapshot.json')).json();
+const DEMO = window.borDemo, VRIJ = !!DEMO?.vrij, NIET = DEMO ? 'Dit kan niet in de demo' : 'Dit werkt pas als de app op een server staat', { state, kaart } = DEMO ?? await (await fetch('data/snapshot.json')).json();
 const KEY = 'bor-iot-eigen', keep = DEMO?.keep ?? (() => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } })();
 const S = { ...state, projects: keep.projects ?? [], devices: keep.devices ?? [], rules: state.rules.map(r => ({ ...r, ...keep.rules?.[r.id] })) }, visits = keep.visits ?? {};
 let next = keep.next ?? 1, ping = () => {};
@@ -15,7 +15,8 @@ const zaken = keep.zaken ?? {}, NU = Symbol('nu'), vul = o => Object.fromEntries
 Object.assign(S.org, { kleur: KLEUR, logo: '', rollen: keep.rollen ?? {} }, keep.stijl); S.me.org = 0; const team = keep.team ?? [];
 /** Gebruikers in de proefversie: alleen om te bekijken hoe het werkt, niemand kan ermee inloggen. */
 const teamkast = { me: S.me, users: () => [S.me, ...team], user: id => [S.me, ...team].find(u => String(u.id) === String(id)), org: () => ({ id: 0, ...S.org }), maakUser: (_, u) => { need(![S.me, ...team].some(y => y.email === u.email), 'Er is al een account met dit e-mailadres'); team.push({ ...u, id: 'g' + next++, org: 0 }); return { proef: true }; },
-  zetUser: (u, o) => { Object.assign(u, o); }, wegUser: u => { team.splice(team.indexOf(u), 1); }, reset: () => { throw new Error('Dit werkt pas als de app op een server staat'); }, contract: () => null, wens: () => keep.wens ?? null, zetWens: (_, w) => { keep.wens = w; }, zetRollen: (_, rollen) => { S.org.rollen = rollen; } };
+  zetUser: (u, o) => { Object.assign(u, o); }, wegUser: u => { team.splice(team.indexOf(u), 1); }, reset: () => { throw new Error(NIET); },
+  tickets: () => structuredClone(lijst('tickets')), ticket: id => structuredClone(lijst('tickets').find(t => t.id === id)), maakTicket: o => { need(DEMO, NIET); (zaken.tickets ??= []).push({ ...o, id: 't' + next++, ts: Date.now(), laatst: Date.now() }); }, zetTicket: (t, o, nieuws) => { Object.assign(lijst('tickets').find(y => y.id === t.id), o, nieuws && { laatst: Date.now() }); }, contract: () => null, wens: () => keep.wens ?? null, zetWens: (_, w) => { keep.wens = w; }, zetRollen: (_, rollen) => { S.org.rollen = rollen; } };
 const kast = { NU, me: S.me, id: () => next++, devices: () => S.devices, projects: () => S.projects, open: s => lijst(s).filter(x => x.status !== 'klaar'), klaar: async s => lijst(s).filter(x => x.status === 'klaar'),
   tussen: async (s, van, tot) => lijst(s).filter(x => x.ts >= van && x.ts < tot), zet: async (s, id, o) => { (zaken[s] ??= []).push({ ...vul(o), id }); }, wijzig: async (s, id, o) => { Object.assign(lijst(s).find(x => String(x.id) === String(id)), vul(o)); },
   weg: async (s, id) => { zaken[s] = lijst(s).filter(x => String(x.id) !== String(id)); }, foto: async id => lijst('fotos').find(x => x.id === +id)?.data, bezoeken: async () => bezoeken(), stijl: async o => { Object.assign(S.org, o); } };
@@ -35,6 +36,7 @@ const table = [
   ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); const d = dev(id), vak = b?.vak ?? null; if (vak !== null && !vakkenVan(d.config.vorm).some(v => v.k === vak)) throw new Error('Dit vak hoort niet meer bij het veld'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) d.config.laatst = Date.now(); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
   ['PATCH', /^\/devices\/(\d+)$/, (id, b) => { const d = dev(id); Object.assign(d, b, { config: conf(d.type, { ...d.config, ...b.config }) }); return ok; }],
   ['DELETE', /^\/devices\/(\d+)$/, id => { S.devices = S.devices.filter(d => d.id !== +id); delete visits[id]; zaken.borden = lijst('borden').filter(x => x.device !== +id); return ok; }],
+  ['PUT', /^\/org$/, b => { need(DEMO, NIET); need(b.name?.trim(), 'Vul een naam in'); S.org.name = b.name.trim(); ping(); return ok; }],
   ['POST', /^\/projects$/, b => { const id = next++; S.projects.push({ id, ...b }); return { id }; }],
   ['PUT', /^\/projects\/(\d+)$/, (id, b) => { Object.assign(S.projects.find(p => p.id === +id), b); return ok; }],
   ['DELETE', /^\/projects\/(\d+)$/, id => { S.projects = S.projects.filter(p => p.id !== +id); return ok; }],
@@ -44,12 +46,17 @@ const table = [
 /** In de demo kun je kijken, werk afvinken, plannen, melden en een asset plaatsen. Aanpassen, verwijderen, stickers en beheer niet. */
 const DEMO_MAG = /^\/(devices(\/\d+\/visit)?$|alerts\/|problemen|ritten|klussen|planning|verdeling)/;
 window.borPreview = {
-  kaart, demo: !!DEMO, live: f => { ping = f; },
+  /** In een demo die je zelf geeft: een bewoner meldt dat een bak vol is. Kiest een bak in het gekozen project die nog niet vol is. */
+  melding() {
+    const vrij = S.devices.filter(d => d.type === 'bin' && !lijst('bewoners').some(b => b.device === d.id && b.status !== 'klaar')).map(d => ({ d, v: bekijk(d).d.value ?? 0 })).sort((a, b) => a.v - b.v), { d } = vrij[Math.floor(Math.random() * Math.min(5, vrij.length))] ?? {};
+    need(d, 'Alle bakken zijn al gemeld'); (zaken.bewoners ??= []).push({ id: next++, soort: 'vol', tekst: 'Er past niets meer bij', device: d.id, bord: lijst('borden').find(b => b.device === d.id)?.id, ts: Date.now(), status: 'open' }); ping(); return d.name;
+  },
+  kaart, demo: !!DEMO, vrij: VRIJ, rondleiding: !!DEMO && !VRIJ, live: f => { ping = f; },
   api: async (method, path, body) => {
-    if (DEMO && method !== 'GET' && !DEMO_MAG.test(path)) throw new Error('Dit kan niet in de demo');
+    if (DEMO && !VRIJ && method !== 'GET' && !DEMO_MAG.test(path)) throw new Error('Dit kan niet in de demo');
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) { const r = await fn(...x.slice(1), body); if (method !== 'GET') save(); return r; } }
     const [pad, vraag] = path.split('?'), e = await extraRoute(kast, method, pad, structuredClone(body), new URLSearchParams(vraag)) ?? await teamRoute(teamkast, method, pad, structuredClone(body)); if (e) { if (method !== 'GET') { save(); ping(); } return e.uit; }
-    throw new Error('Dit werkt pas als de app op een server staat');
+    throw new Error(NIET);
   },
 };
 await import('./app.js');

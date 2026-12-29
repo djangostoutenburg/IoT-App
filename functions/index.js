@@ -5,7 +5,7 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtRit, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtRit, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { isHoofd } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 
@@ -31,6 +31,7 @@ async function stuur(org, bericht, filter = () => true) {
     catch (e) { if ([404, 410].includes(e.statusCode)) await d.ref.delete(); else console.warn('Push mislukt', e.statusCode ?? e.message); }
   }));
 }
+async function naarHoofd(bericht) { for (const u of (await db.collection('users').get()).docs) if (await isHoofd(u.data().email)) await stuur(u.data().org, bericht, s => s.uid === u.id); }
 /** Leest de plek en de regels bij een sensor. Een sensor die is vervangen, telt niet meer. */
 async function plek(code, s) {
   const [d, o] = await Promise.all([db.doc(`orgs/${s.org}/devices/${s.device}`).get(), db.doc('orgs/' + s.org).get()]);
@@ -50,8 +51,13 @@ export const ronde = onDocumentCreated('orgs/{org}/ritten/{id}', async e => { co
 export const klus = onDocumentCreated('orgs/{org}/klussen/{id}', async e => { const k = e.data.data(); if (!k.titel || !k.voor || (await db.doc('users/' + k.voor).get()).data()?.name === k.by) return; await stuur(e.params.org, berichtKlus(k), s => s.uid === k.voor); });
 export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name)); });
 /** Iemand vraagt op het inlogscherm een offerte of demo aan: een bericht naar het hoofdaccount. */
-export const interesse = onDocumentCreated('interesse/{id}', async e => {
-  for (const u of (await db.collection('users').get()).docs) if (await isHoofd(u.data().email)) await stuur(u.data().org, berichtInteresse(e.data.data()), s => s.uid === u.id);
+export const interesse = onDocumentCreated('interesse/{id}', e => naarHoofd(berichtInteresse(e.data.data())));
+/** Een nieuw ticket of een reactie van een klant gaat naar het hoofdaccount, een antwoord naar de klant. */
+export const ticket = onDocumentCreated('tickets/{id}', e => naarHoofd(berichtTicket(e.data.data(), `Ticket van ${e.data.data().orgnaam}`)));
+export const ticketnieuws = onDocumentUpdated('tickets/{id}', async e => {
+  const na = e.data.after.data(), van = e.data.before.data(), erbij = na.berichten.length > van.berichten.length, laatste = na.berichten.at(-1);
+  if (erbij && laatste.van === 'klant') return naarHoofd(berichtTicket(na, `Ticket van ${na.orgnaam}`));
+  if (!na.gelezen && (erbij || na.status !== van.status)) await stuur(na.org, berichtTicket(na, na.status === 'klaar' ? 'Opgelost' : 'Antwoord van BOR-IoT'), s => s.uid === na.uid);
 });
 /** Elk kwartier: sleutels klaarzetten, zodat iedereen meldingen kan aanzetten. */
 export const klok = onSchedule('every 15 minutes', async () => { await sleutels(); });
