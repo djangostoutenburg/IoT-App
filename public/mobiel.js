@@ -1,5 +1,6 @@
 // De telefoonversie: eigen schil, startscherm, kaart en sensorscherm. De overige schermen komen uit app.js met opmaak uit mobiel.css.
 import { TYPES, METRICS, KINDS, fmt, isAsset, rulesFor } from './shared/types.js';
+import { maaibaar } from './shared/maaien.js';
 import { gedaan } from './shared/beurt.js';
 import { html, put, renew, $, icon, badge, ago, nl, bak, stand, cijfer, herkomst, statusNaam, feiten, ALGEMEEN } from './ui.js';
 import { plot } from './chart.js';
@@ -132,7 +133,7 @@ export function telefoon(x) {
   function apparaat(el, id, tabs) {
     const D = x.D, eerst = x.byId(id), t = TYPES[eerst.type], m = t.primary, kaal = !!eerst.beurt, klaar = gedaan(eerst), pub = eerst.config.public, op = x.can('medewerker') && !pub, keep = {}, view = {};
     put(el, html`${tabs}<section class="stand2" id="mstand"></section>
-      <div class="doen ${kaal && 'breed'}">${op && (klaar && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${klaar}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon('nav')}Route</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && t.primary === 'fill' && html`<button class="btn quiet plaatsknop" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${op && html`<div class="doen drie"><button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let')}Probleem</button>${isAsset(eerst.type) && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr')}Sticker</button>`}<button class="btn quiet" data-act="aanpassen" data-id="${id}">${icon('gear')}Aanpassen</button></div>`}
+      <div class="doen ${kaal && 'breed'}">${op && (klaar && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${klaar}</button>`)}<button class="btn quiet" data-act="navigeer" data-id="${id}">${icon(op && maaibaar(eerst) ? eerst.type : 'nav')}${op && maaibaar(eerst) ? 'Maaien' : 'Route'}</button><button class="btn quiet" data-act="opkaart" data-id="${id}">${icon('map')}Kaart</button></div>${op && t.primary === 'fill' && html`<button class="btn quiet plaatsknop" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${op && html`<div class="doen drie"><button class="btn quiet" data-act="pnieuw" data-id="${id}">${icon('let')}Probleem</button>${isAsset(eerst.type) && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr')}Sticker</button>`}<button class="btn quiet" data-act="aanpassen" data-id="${id}">${icon('gear')}Aanpassen</button></div>`}
       <div id="malarm"></div>
       ${!kaal && html`<section class="vlak"><header><h2>Verloop</h2><div class="seg small">${delen.map(([k, l]) => html`<button data-act="mduur" data-v="${k}" aria-pressed="${k === D.range}">${l}</button>`)}</div></header><div class="plot" id="mplot"></div></section>`}
       <section class="vlak"><dl id="mlijst2"></dl></section>`);

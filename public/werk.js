@@ -1,6 +1,7 @@
 // Voor de mensen buiten: problemen met foto, planning, uitgezette rondes en het scannen van een asset.
 import { PROBLEEM, FOTO_MAX, leesBord, problemenVan, voortgang } from './shared/extra.js';
 import { TAKEN, TYPES } from './shared/types.js';
+import { maaibaar } from './shared/maaien.js';
 import { gedaan } from './shared/beurt.js';
 import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
@@ -34,7 +35,7 @@ export function werk(x) {
   const standVan = d => html`<div class="sstand"><div class="tstand ${d.status}">${d.type === 'bin' ? tekenBak(d.value, d.status, 'klein') : icon(d.type, 28)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong></span>`}</div><p>${TYPES[d.type].label}<small>${herkomst(d)}</small></p></div>
     ${(x.S.problemen ?? []).filter(p => p.device === d.id).map(p => html`<div class="smeld">${icon(p.bewoner ? 'mensen' : 'let', 20)}<span><b>${PROBLEEM[p.soort]}</b><small>${p.tekst ? p.tekst + '. ' : ''}${p.bewoner ? 'Bewoner' : p.by}, ${ago(p.ts)}</small></span><button class="btn quiet small" data-act="pklaar" data-id="${p.id}">Opgelost</button></div>`)}`;
   /** Alles wat een medewerker verder kan na het scannen in de app. */
-  const meerVan = d => html`<div class="smeer">${[['pnieuw', 'let', 'Probleem'], ['navigeer', 'nav', 'Route'], ['opkaart', 'map', 'Kaart'], ['bekijk', 'chart', 'Gegevens'], ['aanpassen', 'gear', 'Aanpassen'], ['stickers', 'qr', 'Sticker'], ['nfc', 'nfc', 'NFC-tag']].map(([a, i, l]) => html`<button data-act="${a}" data-id="${d.id}">${icon(i, 22)}${l}</button>`)}</div>`;
+  const meerVan = d => html`<div class="smeer">${[['pnieuw', 'let', 'Probleem'], ['navigeer', maaibaar(d) ? d.type : 'nav', maaibaar(d) ? 'Maaien' : 'Route'], ['opkaart', 'map', 'Kaart'], ['bekijk', 'chart', 'Gegevens'], ['aanpassen', 'gear', 'Aanpassen'], ['stickers', 'qr', 'Sticker'], ['nfc', 'nfc', 'NFC-tag']].map(([a, i, l]) => html`<button data-act="${a}" data-id="${d.id}">${icon(i, 22)}${l}</button>`)}</div>`;
   dlg.addEventListener('click', e => { if (e.target.closest('.smeer [data-act=navigeer],.smeer [data-act=opkaart]')) dlg.close(); });
   /** Vraagt hoe vol de bak is of was. Geeft { vol, kijk }: vol is 0 tot 100 of null voor 'weet ik niet', kijk betekent niet geleegd. Undefined als iemand het venster sluit. */
   function vraag(id, { gescand, kijk, rijdt } = {}) {

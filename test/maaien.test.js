@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GENOEG, maaibaar, veld } from '../shared/maaien.js';
+import { vormVan } from '../shared/vorm.js';
+
+const mx = 111195 * Math.cos(52.37 * Math.PI / 180), P = (x, y) => [52.37 + y / 111195, 5.2 + x / mx], ring = l => l.map(([x, y]) => P(x, y).reverse());
+const vorm = vormVan({ type: 'Polygon', coordinates: [ring([[0, 0], [60, 0], [60, 40], [0, 40], [0, 0]]), ring([[20, 10], [30, 10], [30, 20], [20, 20], [20, 10]])] }); // met een vijver erin
+/** Maait banen van 1,5 meter. fout(t) is hoe ver de gps ernaast zit. */
+function maai(v, tot, fout = () => [0, 0]) { let vorig = null, t = 0; for (let y = .75, i = 0; y < 40 * tot; y += 1.5, i++) for (let s = 0; s <= 60; s += 1.5) { const [a, b] = fout(t++), p = P((i % 2 ? 60 - s : s) + a, y + b); if (vorig) v.rijd(vorig, p, 1.5); vorig = p; } return v.deel; }
+
+test('maaien: oppervlak en gemaaid deel kloppen, een gat telt niet mee', () => {
+  const v = veld(vorm); assert.ok(Math.abs(v.m2 - 2300) < 40, `${v.m2}`); assert.equal(v.binnen(P(25, 15)), false); assert.equal(v.binnen(P(5, 5)), true); assert.equal(v.binnen(P(-5, 5)), false);
+  assert.ok(Math.abs(maai(v, .5) - .48) < .03, `${v.deel}`); const half = v.deel;
+  v.rijd(P(0, .75), P(60, .75), 1.5); assert.equal(v.deel, half, 'dubbel rijden telt één keer');
+  const w = veld(vorm); assert.equal(w.laad(v.bewaar()), true); assert.equal(w.deel, half); assert.equal(w.laad('12:3 4'), false); assert.equal(w.deel, half);
+  assert.ok(maai(w, 1) > .97); w.leeg(); assert.equal(w.deel, 0);
+});
+test('maaien: met een gps die langzaam wegloopt haalt een helemaal gemaaid veld de grens', () => {
+  const d = maai(veld(vorm), 1, t => [1.5 * Math.sin(t / 90), 1.8 * Math.sin(t / 140)]); console.log('gps loopt weg:', d.toFixed(2)); assert.ok(d > GENOEG, `${d}`);
+  let x = 0, y = 0, r = 7; const toeval = () => (r = r * 16807 % 2147483647) / 2147483647 - .5, e = maai(veld(vorm), 1, () => [x = x * .95 + toeval() * 1.2, y = y * .95 + toeval() * 1.2]); console.log('gps springt:', e.toFixed(2)); assert.ok(e > .65, `${e}`);
+});
+test('maaien: alleen gras met een vlak', () => {
+  assert.equal(maaibaar({ type: 'gras', config: { vorm } }), true); assert.equal(maaibaar({ type: 'gras', config: {} }), false); assert.equal(maaibaar({ type: 'gras', config: { vorm, taak: 'geen' } }), false); assert.equal(maaibaar({ type: 'vijver', config: { vorm } }), false);
+});

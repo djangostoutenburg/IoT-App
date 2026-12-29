@@ -1,4 +1,5 @@
 // Extra onderdelen voor het grote scherm: kerncijfers, planning, ranglijst, sensorgegevens en het scherm Analyse.
+import { maaibaar } from './shared/maaien.js';
 import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
 import { TYPES } from './shared/types.js';
@@ -43,9 +44,9 @@ export function pc(x) {
   const vul = l => { renew($('#kpis'), cijfers(l)); for (const [k, f] of [['week', planning], ['rang', ranglijst], ['soort', soorten]]) if ($('#b-' + k)) renew($('#b-' + k), f(l)); };
 
   /* ---------- bak ---------- */
-  const bakinfo = d => { const r = (a, b) => b != null && b !== false && html`<div><dt>${a}</dt><dd>${b}</dd></div>`; if (d.type !== 'bin') return html`<dl class="feiten">${feiten(d).map(([k, v]) => r(k, v))}${r('Plek', html`<button class="link plekknop" data-act="navigeer" data-id="${d.id}">Route hierheen</button>`)}</dl>`; return html`<dl class="feiten">
+  const bakinfo = d => { const r = (a, b) => b != null && b !== false && html`<div><dt>${a}</dt><dd>${b}</dd></div>`; if (d.type !== 'bin') return html`<dl class="feiten">${feiten(d).map(([k, v]) => r(k, v))}${r('Plek', html`<button class="link plekknop" data-act="navigeer" data-id="${d.id}">${maaibaar(d) ? 'Maaien' : 'Route hierheen'}</button>`)}</dl>`; return html`<dl class="feiten">
     ${r('Laatst geleegd', d.geleegd ? when(d.geleegd) : 'nog niet')}${r('Waarschijnlijk vol', d.value === undefined ? `na nog ${d.nodig} keer legen bekend` : d.eta ? when(d.eta) : d.status === 'crit' ? 'nu' : 'voorlopig niet')}${r('Vult per dag', d.per_dag != null && 'ongeveer ' + nl(d.per_dag) + '%')}${r('Opgegeven vultijd', d.config.vol_dagen && `${d.config.vol_dagen} ${d.config.vol_dagen === 1 ? 'dag' : 'dagen'}`)}
-    ${feiten(d).slice(1).map(([k, v]) => r(k, v))}${r('Plek', html`<button class="link plekknop" data-act="navigeer" data-id="${d.id}">Route hierheen</button>`)}</dl>`; };
+    ${feiten(d).slice(1).map(([k, v]) => r(k, v))}${r('Plek', html`<button class="link plekknop" data-act="navigeer" data-id="${d.id}">${maaibaar(d) ? 'Maaien' : 'Route hierheen'}</button>`)}</dl>`; };
   const hoeVol = l => l.van == null ? 'Geleegd' : `Geleegd, was ${VOL[l.van].toLowerCase()}`;
   async function legingen(el, d, range) {
     const [r] = await x.api('GET', `/report?project=${d.project}&device=${d.id}&range=${range === '24h' ? '7d' : range}`).catch(() => []);

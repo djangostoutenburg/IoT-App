@@ -3,6 +3,7 @@ import { TYPES, rulesFor } from './shared/types.js';
 import { gedaan, primair } from './shared/beurt.js';
 import { html, put, renew, raw, $, icon, bak, stand, cijfer, bron, herkomst } from './ui.js';
 import { makeMap, markers, fit, randkleur } from './map.js';
+import { maaibaar } from './shared/maaien.js';
 import { zoeker } from './zoek.js';
 import { filtervak, kaartfilter } from './filter.js';
 import { bgt, vormenErbij } from './bgt.js';
@@ -10,7 +11,7 @@ import { bgt, vormenErbij } from './bgt.js';
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function thuis(x) {
   let gekozen, project = null, uit = false, lijnen = {}, wilBgt = false;
-  const f = kaartfilter(x);
+  const f = kaartfilter(x), maait = d => maaibaar(d) && x.can('medewerker');
 
   const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Meetpunten worden opgehaald' : 'Plaats je eerste asset';
   const leeg = () => { const { P } = x, none = P.none; return html`<div class="tleeg"><h2>${leegkop()}</h2>
@@ -29,7 +30,7 @@ export function thuis(x) {
     const klaar = gedaan(d), eta = d.status !== 'crit' && x.etaText(d);
     return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><div class="tstand ${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong>${bron(d) && html`<small>${bron(d)}</small>`}</span>`}</div></header>
       ${lijn(d)}${eta && html`<p class="teta">${eta[0].toUpperCase() + eta.slice(1)}</p>`}
-      <div class="tknop">${klaar && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${klaar}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon('nav', 18)}Route</button></div></section>`;
+      <div class="tknop">${klaar && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${klaar}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon(maait(d) ? d.type : 'nav', 18)}${maait(d) ? 'Maaien' : 'Route'}</button></div></section>`;
   }
 
   function kaart(el) {

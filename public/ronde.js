@@ -1,5 +1,6 @@
 // Rondes: de snelste volgorde langs alles wat aan de beurt is, over de weg en vanaf je eigen plek.
 import { TYPES } from './shared/types.js';
+import { maaibaar } from './shared/maaien.js';
 import { gedaan as klaarwoord } from './shared/beurt.js';
 import { html, put, renew, $, icon, nl, stand, taak, aanBeurt } from './ui.js';
 import { makeMap, drawRoute, fit } from './map.js';
@@ -61,7 +62,7 @@ export function rondrit(x) {
       renew($('#ruit'), html`${x.ritten()}${R.keuze && html`<div class="keuzebalk"><span>${R.keuze.length} ${R.keuze.length === 1 ? 'stop' : 'stops'} uit de planning</span><button class="btn quiet small" data-act="rvrij">Zelf kiezen</button></div>`}`);
       $('.slider').hidden = !!R.keuze; $('#rl').textContent = dag ? R.dagen ? `Alles wat binnen ${R.dagen} ${R.dagen === 1 ? 'dag' : 'dagen'} moet gebeuren` : 'Alleen wat vandaag moet gebeuren' : bin ? `Bakken die ongeveer ${R.bin}% vol zijn of meer` : `Bomen met bodemvocht tot ${R.tree}%`;
       let tel = 0; const rij = (d, i) => { const b = u?.benen[i]; tel += b?.sec ?? 0; return html`<li class="${gedaan(d) && 'done'}"><span class="stop ${d.status}">${gedaan(d) ? icon('check', 15) : i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${d.beurt ? `${taak(d)}${stand(d) && ', ' + stand(d).toLowerCase()}` : stand(d)}${b ? `, na ${duur(tel)}` : !d.beurt && x.etaText(d) ? ', ' + x.etaText(d) : ''}</small></span></button>
-        <button class="btn quiet small" data-act="navigeer" data-id="${d.id}">Route</button>${x.can('medewerker') && html`<button class="btn small" data-act="visit" title="${klaarwoord(d)}" data-id="${d.id}" ${gedaan(d) && 'disabled'}>${gedaan(d) ? 'Klaar' : d.beurt ? 'Gedaan' : klaarwoord(d)}</button>`}</li>`; };
+        <button class="btn quiet small" data-act="navigeer" data-id="${d.id}">${maaibaar(d) && x.can('medewerker') ? 'Maaien' : 'Route'}</button>${x.can('medewerker') && html`<button class="btn small" data-act="visit" title="${klaarwoord(d)}" data-id="${d.id}" ${gedaan(d) && 'disabled'}>${gedaan(d) ? 'Klaar' : d.beurt ? 'Gedaan' : klaarwoord(d)}</button>`}</li>`; };
       const start = { ik: 'Vanaf je huidige locatie', kaart: 'Vanaf de plek die je hebt gekozen', project: `Je locatie is niet beschikbaar. We rekenen vanaf het midden van ${x.P.name}` }[plek?.soort];
       const hoog = $('.stops', $('#rb'))?.scrollTop;
       renew($('#rb'), !l.length ? html`<p class="empty">${over.length ? dag ? 'In deze periode is er niets aan de beurt.' : 'Niets te doen bij deze grens.' : x.S.devices.some(d => d.type === 'bin') ? 'De app leert nog hoe snel je bakken vullen. Leeg ze een paar keer en tik aan hoe vol ze waren.' : 'Plaats eerst je assets.'}</p>` : html`

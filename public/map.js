@@ -1,6 +1,7 @@
 import { icon, html, put, share } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
 import { leesVorm } from './shared/vorm.js';
+import { fris } from './shared/maaien.js';
 import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 
@@ -50,8 +51,8 @@ export function vormLaag(v, stijl, meer) {
   const lagen = [V.length && L.polygon(V.map(d => d.ringen), o('V')), l.length && L.polyline(l.map(d => d.ringen[0]), o('L')), ...van('P').map(d => L.circleMarker(d.ringen[0][0], o('P')))].filter(Boolean);
   return lagen.length > 1 ? L.featureGroup(lagen) : lagen[0];
 }
-const kleurVan = d => d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
-const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: kleurVan(d), fillOpacity: 1 } : { color: kleurVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: .3, opacity: .95 };
+const kleurVan = d => fris(d) ? '#6fae12' : d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
+const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: kleurVan(d), fillOpacity: 1 } : { color: kleurVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: fris(d) ? .6 : .3, opacity: .95 };
 
 const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 };
 export function markers(map, onClick) {
