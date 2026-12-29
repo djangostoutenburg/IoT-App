@@ -6,8 +6,8 @@ import { PLANS, limiet } from './abonnement.js';
  * staffel: de prijs per asset, tot en met `tot` assets. Elke prijs geldt alleen voor de assets in die stap, zodat een klant nooit minder betaalt door er één bij te plaatsen.
  */
 export const TARIEF = {
-  basis: 2500, staffel: [{ tot: 200, prijs: 60 }, { tot: 1000, prijs: 35 }, { tot: 5000, prijs: 15 }, { tot: null, prijs: 7 }],
-  vrij: 5, gebruiker: 200, minimum: 4900, korting: 10, pakket: {}, kostKlant: 0, kostAsset: 0,
+  basis: 2000, staffel: [{ tot: 200, prijs: 50 }, { tot: 1000, prijs: 30 }, { tot: 5000, prijs: 12 }, { tot: null, prijs: 5 }],
+  vrij: 5, gebruiker: 150, minimum: 3900, korting: 10, pakket: {}, kostKlant: 0, kostAsset: 0,
 };
 const need = (goed, msg) => { if (!goed) throw new Error(msg); };
 

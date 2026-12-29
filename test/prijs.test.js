@@ -4,9 +4,9 @@ import { PLANS } from '../shared/abonnement.js';
 import { TARIEF, aboPrijs, pakketPrijs, pastIn, reken, tariefVan } from '../shared/prijs.js';
 
 test('de formule telt vast bedrag, staffel en extra gebruikers op', () => {
-  const r = reken({ assets: 500, users: 10 }, TARIEF); // 25 + 200 × 0,60 + 300 × 0,35 + 5 × 2
-  assert.deepEqual(r.regels.map(x => x.bedrag), [2500, 12000, 10500, 1000]); assert.equal(r.maand, 26000); assert.equal(r.perAsset, 52); assert.equal(r.jaar, 280800);
-  const klein = reken({ assets: 10, users: 1 }, TARIEF); assert.equal(klein.maand, 4900); assert.equal(klein.opMinimum, true);
+  const r = reken({ assets: 500, users: 10 }, TARIEF); // 20 + 200 × 0,50 + 300 × 0,30 + 5 × 1,50
+  assert.deepEqual(r.regels.map(x => x.bedrag), [2000, 10000, 9000, 750]); assert.equal(r.maand, 21800); assert.equal(r.perAsset, 43.6); assert.equal(r.jaar, 235400);
+  const klein = reken({ assets: 10, users: 1 }, TARIEF); assert.equal(klein.maand, 3900); assert.equal(klein.opMinimum, true);
   assert.equal(reken({ assets: 200, users: 5 }, TARIEF).regels.length, 2, 'precies op de grens'); assert.equal(reken({ assets: 201, users: 5 }, TARIEF).regels[2].n, 1);
 });
 test('meer assets kost nooit minder, en per asset wordt het nooit duurder', () => {
@@ -16,7 +16,7 @@ test('meer assets kost nooit minder, en per asset wordt het nooit duurder', () =
 test('eigen prijs per pakket, en op maat rekent de formule', () => {
   const t = tariefVan({ ...TARIEF, pakket: { team: 24900, start: null }, kostKlant: 500, kostAsset: 2 });
   assert.deepEqual(t.pakket, { team: 24900 }); assert.equal(aboPrijs({ plan: 'team', extra: {} }, t).maand, 24900); assert.equal(aboPrijs({ plan: 'team', extra: { projects: 3 } }, t).maand, 24900);
-  assert.equal(aboPrijs({ plan: 'team', extra: { devices: 500, users: 10 } }, t).maand, 26000); assert.equal(aboPrijs({ plan: 'team', extra: {} }, t).kosten, 1500);
+  assert.equal(aboPrijs({ plan: 'team', extra: { devices: 500, users: 10 } }, t).maand, 21800); assert.equal(aboPrijs({ plan: 'team', extra: {} }, t).kosten, 1500);
   assert.equal(pastIn({ assets: 201, users: 3 }), 'team'); assert.equal(pastIn({ assets: 100, users: 80 }), 'stad'); assert.equal(pastIn({ assets: 5001, users: 1 }), null);
 });
 test('een verkeerd tarief wordt geweigerd', () => {
