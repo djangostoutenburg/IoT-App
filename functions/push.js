@@ -33,7 +33,7 @@ export function berichtOchtend(bakken, beurten = []) {
   return { ernst: 'altijd', titel: !beurten.length ? vol : !bakken.length ? werk : `${bakken.length} ${bakken.length === 1 ? 'bak' : 'bakken'} vol, ${beurten.length} ${beurten.length === 1 ? 'asset' : 'assets'} aan de beurt`, tekst: l.slice(0, 4).join(', ') + (l.length > 4 ? ` en ${l.length - 4} meer` : ''), naar: beurten.length ? '#planning' : '#rondes', tag: 'ochtend' };
 }
 export const berichtRit = r => ({ ernst: 'altijd', titel: 'Nieuwe ronde voor jou', tekst: `${r.naam}, ${r.stops.length} ${r.stops.length === 1 ? 'stop' : 'stops'}. Uitgezet door ${r.by}.`, naar: '#rondes', tag: 'rit' });
-export const berichtInteresse = a => ({ ernst: 'altijd', titel: 'Nieuwe aanvraag', tekst: `${WENS[a.soort] ?? 'Vraag'}: ${a.org}`, naar: '#aanvragen', tag: 'interesse' });
+export const berichtInteresse = a => ({ ernst: 'altijd', titel: 'Nieuwe aanvraag', tekst: `${WENS[a.soort] ?? 'Vraag'}${a.plek === 'locatie' ? ' op locatie' : ''}: ${a.org}`, naar: '#aanvragen', tag: 'interesse' });
 export const berichtBewoner = (b, naam) => ({ ernst: 'altijd', titel: 'Melding van een bewoner', tekst: `${naam}: ${(PROBLEEM[b.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `b${b.device}` });
 /** Wie krijgt dit? wat: 'dringend' of 'alles', gekozen per toestel. */
 export const voor = (bericht, toestel) => bericht.ernst === 'altijd' || bericht.ernst === 'crit' || toestel.wat === 'alles';

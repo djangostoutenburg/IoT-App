@@ -39,7 +39,7 @@ const STAPPEN = [
   { h: 'Beheer', t: 'Projecten en gemeentes', p: 'Werk je voor meer wijken of gemeentes? Geef elk een eigen project met een eigen kaart en wissel hier.', hash: 'kaart', doel: ['.switch', '.switch, .kop'], een: true },
   { h: 'Beheer', t: 'Wie mag wat', p: 'Geef collega’s een eigen account. Per rol bepaal je precies wat iemand mag, bijvoorbeeld alleen kijken of alleen werk afvinken.', hash: 'gebruikers', doe: () => $('[data-act=gtab][data-v=rollen]')?.click(), doel: '#gvak' },
   { h: 'Beheer', t: 'Helemaal van jullie', p: 'De app werkt op de computer en de telefoon en krijgt jullie eigen naam, kleur en logo. Elke organisatie ziet alleen haar eigen gegevens.', hash: 'kaart', beeld: overal, midden: true },
-  { h: 'Klaar', t: 'Dit was BOR-IoT', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een persoonlijke demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true },
+  { h: 'Klaar', t: 'Dit was BOR-IoT', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een gratis online demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true },
 ];
 const wijze = (...namen) => namen.map(v => $(`[data-act=pwijze][data-v=${v}]`)).find(Boolean)?.click();
 const even = ms => new Promise(r => setTimeout(r, ms));

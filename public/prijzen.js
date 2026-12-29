@@ -27,7 +27,7 @@ export function prijzen(x, nieuwBedrijf) {
   const uitslag = () => reken(vraag, t);
   function leesForm() {
     const f = $('#tarief'), v = n => f.elements[n].value, g = n => centen(v(n)) ?? 0, h = n => v(n) === '' ? 0 : Number(v(n));
-    return tariefVan({ basis: g('basis'), minimum: g('minimum'), gebruiker: g('gebruiker'), vrij: h('vrij'), korting: h('korting'), kostKlant: g('kostKlant'), kostAsset: g('kostAsset'),
+    return tariefVan({ basis: g('basis'), minimum: g('minimum'), gebruiker: g('gebruiker'), vrij: h('vrij'), korting: h('korting'), kostKlant: g('kostKlant'), kostAsset: g('kostAsset'), demo: g('demo'), demoTerug: f.elements.demoTerug.checked,
       staffel: t.staffel.map((_, i) => ({ tot: i < t.staffel.length - 1 ? h('tot' + i) : null, prijs: g('prijs' + i) })), pakket: Object.fromEntries(Object.keys(PLANS).filter(k => k !== 'proef').map(k => [k, centen(v('p_' + k))])) });
   }
   function toon() {
@@ -50,6 +50,8 @@ export function prijzen(x, nieuwBedrijf) {
         <fieldset class="staffel"><legend>Prijs per asset per maand</legend>${t.staffel.map((s, i) => html`<div>${s.tot === null ? html`<span>Alles daarboven</span>` : html`<label><span>Tot en met</span><input name="tot${i}" type="number" min="1" max="1000000" step="1" value="${s.tot}" aria-label="Tot en met hoeveel assets, stap ${i + 1}"></label>`}<label><span>€</span><input name="prijs${i}" inputmode="decimal" value="${invoer(s.prijs)}" aria-label="Prijs per asset, stap ${i + 1}"></label></div>`)}<small>Elke prijs geldt alleen voor de assets in die stap.</small></fieldset>
         <div class="two">${eur('gebruiker', t.gebruiker, 'Per extra gebruiker')}${num('vrij', t.vrij, 'Gebruikers inbegrepen', 100000)}</div>
         ${num('korting', t.korting, 'Korting bij een jaar vooruit, in procent', 100)}
+        ${eur('demo', t.demo, 'Demo op locatie', 'Zonder reiskosten. Een online demo is altijd gratis. Vul 0 in als langskomen ook gratis is.')}
+        <label class="vink"><input type="checkbox" name="demoTerug" ${t.demoTerug && 'checked'}>Demo terug als korting als iemand klant wordt</label>
         <details class="meerabo" ${Object.keys(t.pakket).length > 0 && 'open'}><summary>Eigen prijs per pakket</summary><p class="note">Laat leeg om de formule te gebruiken.</p><div class="two">${Object.entries(PLANS).filter(([k]) => k !== 'proef').map(([k, p]) => eur('p_' + k, t.pakket[k], p.label))}</div></details>
         <details class="meerabo" ${(t.kostKlant || t.kostAsset) > 0 && 'open'}><summary>Je eigen kosten</summary><p class="note">Bijvoorbeeld hosting en hulp aan klanten. Dan zie je wat er overblijft. Klanten zien dit niet.</p><div class="two">${eur('kostKlant', t.kostKlant, 'Per klant per maand')}${eur('kostAsset', t.kostAsset, 'Per asset per maand')}</div></details>
         <p class="note">Met deze prijzen rekent ook de calculator op het inlogscherm. Je eigen kosten staan daar niet bij.</p>
@@ -62,7 +64,7 @@ export function prijzen(x, nieuwBedrijf) {
   return {
     scherm(el) {
       if (!x.S.me.hoofd) { location.hash = 'instellingen'; return null; } put(el, html`<p class="empty">Laden…</p>`);
-      x.api('GET', '/tarief').then(r => { if (!el.isConnected || location.hash !== '#prijzen') return; t = bewaard = r.tarief; eigen = r.eigen; vul(el); }).catch(e => toast(e.message)); return {};
+      x.api('GET', '/tarief').then(r => { if (!el.isConnected || location.hash !== '#prijzen') return; t = bewaard = tariefVan(r.tarief); eigen = r.eigen; vul(el); }).catch(e => toast(e.message)); return {};
     },
     act: { prijsbedrijf: () => nieuwBedrijf(vraag, uitslag(), t) },
     form: { tarief: async () => { const n = leesForm(); await x.api('PUT', '/tarief', n); t = bewaard = n; eigen = true; toast('Je tarief is opgeslagen'); toon(); } },

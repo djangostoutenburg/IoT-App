@@ -1,7 +1,7 @@
 // Offerte of demo aanvragen op het inlogscherm, en de lijst met aanvragen voor het hoofdaccount.
 import { $, html, icon, put, renew, toast } from './ui.js';
-import { STAND, WENS } from './shared/interesse.js';
-import { TARIEF, reken } from './shared/prijs.js';
+import { PLEK, STAND, WENS } from './shared/interesse.js';
+import { TARIEF, reken, uitOpenbaar } from './shared/prijs.js';
 import { alsTekst, geld } from './prijzen.js';
 
 const kop = t => html`<header><h2>${t}</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`, nl = n => n.toLocaleString('nl-NL');
@@ -9,8 +9,10 @@ const kop = t => html`<header><h2>${t}</h2><button type="button" class="iconbtn"
 /** Het formulier. v: { soort, assets, users }, ingevuld vanuit de calculator of de rondleiding. */
 export function vraagAan(api, v = {}) {
   const dlg = $('#dialog');
-  put(dlg, html`${kop('Offerte of demo aanvragen')}<form class="vraagaan"><p>Laat je gegevens achter, dan nemen we contact met je op. Je zit nergens aan vast.</p>
+  put(dlg, html`${kop('Offerte of demo aanvragen')}<form class="vraagaan"><p>Laat je gegevens achter, dan nemen we contact met je op. Aanvragen is gratis en je zit nergens aan vast.</p>
     <div class="persoort drie" role="radiogroup" aria-label="Wat wil je aanvragen?">${Object.entries(WENS).map(([k, l]) => html`<label><input type="radio" name="soort" value="${k}" ${k === (v.soort ?? 'offerte') && 'checked'}>${l}</label>`)}</div>
+    <div class="plekken" id="vplek" role="radiogroup" aria-label="Waar wil je de demo?"><label><input type="radio" name="plek" value="online" checked><span><b>Online</b><small>We laten de app zien via een videogesprek</small></span><em>Gratis</em></label>
+      <label><input type="radio" name="plek" value="locatie"><span><b>Op locatie</b><small id="vdemo">Je hoort de kosten vooraf</small></span><em id="vdemop"></em></label></div>
     <div class="two"><label>Naam<input name="naam" maxlength="120" required autocomplete="name"></label><label>Bedrijf of gemeente<input name="org" maxlength="120" required autocomplete="organization"></label></div>
     <div class="two"><label>E-mailadres<input name="email" type="email" maxlength="200" required autocomplete="email"></label><label>Telefoon (mag leeg)<input name="tel" type="tel" maxlength="30" autocomplete="tel"></label></div>
     <div class="two" id="vaantal"><label>Hoeveel assets? (mag leeg)<input name="assets" type="number" inputmode="numeric" min="1" max="100000" value="${v.assets ?? ''}"></label><label>Hoeveel gebruikers? (mag leeg)<input name="users" type="number" inputmode="numeric" min="1" max="100000" value="${v.users ?? ''}"></label></div>
@@ -18,7 +20,8 @@ export function vraagAan(api, v = {}) {
     <label class="weg" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
     <p class="note">We gebruiken je gegevens alleen om contact met je op te nemen en bewaren ze hooguit een jaar.</p><p class="err" role="alert"></p><div class="acts"><button class="btn">Verstuur aanvraag</button></div></form>`);
   if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
-  const f = $('form', dlg), toon = () => { $('#vaantal').hidden = f.elements.soort.value === 'vraag'; }; f.onchange = toon; toon();
+  const f = $('form', dlg), toon = () => { $('#vaantal').hidden = f.elements.soort.value === 'vraag'; $('#vplek').hidden = f.elements.soort.value !== 'demo'; }; f.onchange = toon; toon();
+  api('GET', '/prijzen').then(o => { const t = uitOpenbaar(o); if (!f.isConnected) return; $('#vdemop').textContent = t.demo ? geld(t.demo) : 'Gratis'; $('#vdemo').textContent = t.demo ? `Zonder btw en reiskosten.${t.demoTerug ? ' Word je klant, dan krijg je dit bedrag terug als korting.' : ''}` : 'We komen bij je langs'; }).catch(() => {}); // dan blijft staan dat je de kosten vooraf hoort
   f.onsubmit = async e => {
     e.preventDefault(); const b = $('.acts .btn', f); b.disabled = true; $('.err', f).textContent = '';
     try {
@@ -36,23 +39,24 @@ export function aanvragen(x) {
   const wanneer = ts => new Date(ts).toLocaleString('nl-NL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const mail = (a, onderwerp, tekst) => `mailto:${encodeURIComponent(a.email).replace('%40', '@')}?subject=${encodeURIComponent(onderwerp)}&body=${encodeURIComponent(tekst)}`;
   const som = a => a.assets ? reken({ assets: a.assets, users: a.users || 1 }, tarief) : null;
+  const wat = a => a.soort === 'demo' && a.plek ? `Demo ${PLEK[a.plek].toLowerCase()}` : WENS[a.soort], kost = () => tarief.demo ? `${geld(tarief.demo)}, zonder btw en reiskosten` : 'Gratis';
   const brief = a => { const u = som(a); return mail(a, 'Offerte BOR-IoT', `Beste ${a.naam},\n\nBedankt voor je aanvraag. Hieronder staat onze offerte voor ${a.org}.\n\n${alsTekst({ assets: a.assets, users: a.users || 1 }, u)}\n\nWil je ermee starten, of heb je nog een vraag? Dan hoor ik het graag.\n\nMet vriendelijke groet,\n${x.S.me.name}`); };
-  const gewoon = a => mail(a, a.soort === 'demo' ? 'Demo van BOR-IoT' : 'Je vraag over BOR-IoT', `Beste ${a.naam},\n\nBedankt voor je ${a.soort === 'demo' ? 'aanvraag voor een demo van BOR-IoT. Wanneer komt het jou uit?' : a.soort === 'vraag' ? 'vraag.' : 'aanvraag.'}\n\nMet vriendelijke groet,\n${x.S.me.name}`);
-  const inhoud = a => { const u = som(a); return html`<div class="avraag"><dl class="contract"><dt>E-mail</dt><dd><a href="${gewoon(a)}">${a.email}</a></dd>${a.tel && html`<dt>Telefoon</dt><dd><a href="tel:${a.tel.replace(/[^\d+]/g, '')}">${a.tel}</a></dd>`}${a.assets > 0 && html`<dt>Omvang</dt><dd>${nl(a.assets)} assets${a.users > 0 && `, ${nl(a.users)} ${a.users === 1 ? 'gebruiker' : 'gebruikers'}`}</dd>`}${u && html`<dt>Volgens je tarief</dt><dd>${geld(u.maand)} per maand of ${geld(u.jaar)} per jaar, zonder btw</dd>`}</dl>
+  const gewoon = a => mail(a, a.soort === 'demo' ? 'Demo van BOR-IoT' : 'Je vraag over BOR-IoT', `Beste ${a.naam},\n\nBedankt voor je ${a.soort === 'demo' ? `aanvraag voor een demo van BOR-IoT${a.plek === 'locatie' ? ' op locatie' : ''}. Wanneer komt het jou uit?${a.plek === 'locatie' && tarief.demo ? `\n\nDe demo op locatie kost ${geld(tarief.demo)}, zonder btw en reiskosten.${tarief.demoTerug ? ' Word je klant, dan krijg je dit bedrag terug als korting.' : ''} De afspraak staat vast als je per mail akkoord geeft.` : ''}` : a.soort === 'vraag' ? 'vraag.' : 'aanvraag.'}\n\nMet vriendelijke groet,\n${x.S.me.name}`);
+  const inhoud = a => { const u = som(a); return html`<div class="avraag"><dl class="contract"><dt>E-mail</dt><dd><a href="${gewoon(a)}">${a.email}</a></dd>${a.tel && html`<dt>Telefoon</dt><dd><a href="tel:${a.tel.replace(/[^\d+]/g, '')}">${a.tel}</a></dd>`}${a.plek && html`<dt>Demo</dt><dd>${PLEK[a.plek]}${a.plek === 'locatie' ? `: ${kost()}` : ', gratis'}</dd>`}${a.assets > 0 && html`<dt>Omvang</dt><dd>${nl(a.assets)} assets${a.users > 0 && `, ${nl(a.users)} ${a.users === 1 ? 'gebruiker' : 'gebruikers'}`}</dd>`}${u && html`<dt>Volgens je tarief</dt><dd>${geld(u.maand)} per maand of ${geld(u.jaar)} per jaar, zonder btw</dd>`}</dl>
       ${a.tekst && html`<blockquote>${a.tekst}</blockquote>`}
       <div class="acts">${u && a.soort === 'offerte' ? html`<a class="btn" href="${brief(a)}">${icon('mail', 18)}Mail offerte</a>` : html`<a class="btn" href="${gewoon(a)}">${icon('mail', 18)}Mail</a>`}${a.tel && html`<a class="btn quiet" href="tel:${a.tel.replace(/[^\d+]/g, '')}">${icon('bel', 18)}Bel</a>`}<button class="btn quiet" data-act="aklant" data-id="${a.id}">${icon('bedrijf', 18)}Maak bedrijf aan</button></div>
       <form data-form="aopvolg" data-id="${a.id}"><label>Hoe staat het ervoor?<select name="status">${Object.entries(STAND).map(([k, s]) => html`<option value="${k}" ${k === a.status && 'selected'}>${s}</option>`)}</select></label><label>Notitie voor jezelf<textarea name="notitie" rows="2" maxlength="1000">${a.notitie ?? ''}</textarea></label><div class="acts"><button class="btn quiet">Opslaan</button><button type="button" class="btn danger" data-act="aweg" data-sure data-id="${a.id}">Verwijder</button></div></form></div>`; };
   function toon() {
     if (!$('#alijst')) return; document.querySelectorAll('[data-act=afilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === filter));
     const z = l.filter(a => (zoek || past(a)) && [a.naam, a.org, a.email, a.tel, a.tekst, a.notitie].join(' ').toLowerCase().includes(zoek.toLowerCase()));
-    renew($('#alijst'), z.length ? z.map(a => html`<section class="panel bedrijf"><button type="button" class="bkop" data-act="aopen" data-id="${a.id}" aria-expanded="${open === a.id}"><i class="avatar">${a.org[0].toUpperCase()}</i><span><b>${a.org}</b><small>${WENS[a.soort]}, ${a.naam}, ${wanneer(a.ts)}</small></span><em class="rol ${a.status === 'nieuw' && 'vol'}">${STAND[a.status]}</em>${icon('down', 20)}</button>${open === a.id && inhoud(a)}</section>`)
+    renew($('#alijst'), z.length ? z.map(a => html`<section class="panel bedrijf"><button type="button" class="bkop" data-act="aopen" data-id="${a.id}" aria-expanded="${open === a.id}"><i class="avatar">${a.org[0].toUpperCase()}</i><span><b>${a.org}</b><small>${wat(a)}, ${a.naam}, ${wanneer(a.ts)}</small></span><em class="rol ${a.status === 'nieuw' && 'vol'}">${STAND[a.status]}</em>${icon('down', 20)}</button>${open === a.id && inhoud(a)}</section>`)
       : html`<p class="empty">${!geladen ? 'Laden…' : zoek ? 'Niets gevonden.' : filter === 'open' ? 'Geen open aanvragen. Vraagt iemand op het inlogscherm een offerte of demo aan, dan staat die hier.' : 'Hier staat nog niets.'}</p>`);
   }
   const badge = () => document.querySelectorAll('[data-aanvragen], [data-tab=meer] em').forEach(e => { e.textContent = nieuw() || ''; });
   /** Haalt de lijst op. Is er sinds de vorige keer iets nieuws, dan zie je dat meteen. */
   async function haal() {
     if (!x.S?.me.hoofd || x.PRE) return; l = await x.api('GET', '/interesse'); const vers = l.filter(a => a.status === 'nieuw' && !vorig?.has(a.id));
-    if (vers.length) toast(vers.length === 1 ? `Nieuwe aanvraag van ${vers[0].org}: ${WENS[vers[0].soort].toLowerCase()}` : `${vers.length} nieuwe aanvragen`);
+    if (vers.length) toast(vers.length === 1 ? `Nieuwe aanvraag van ${vers[0].org}: ${wat(vers[0]).toLowerCase()}` : `${vers.length} nieuwe aanvragen`);
     vorig = new Set(l.map(a => a.id)); geladen = true; badge(); if (!$('#alijst')?.contains(document.activeElement) || !/^(TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) toon();
   }
   const stil = () => haal().catch(() => {});
@@ -61,7 +65,7 @@ export function aanvragen(x) {
     scherm(el) {
       if (!x.S.me.hoofd) { location.hash = 'instellingen'; return null; } zoek = '';
       put(el, html`<div class="tools gtools"><div class="seg"><button data-act="afilter" data-v="open">Open</button><button data-act="afilter" data-v="klaar">Afgerond</button><button data-act="afilter" data-v="alles">Alles</button></div><input id="azoek" type="search" placeholder="Zoek naam, bedrijf of e-mail" aria-label="Zoek een contact"></div><div class="bedrijven" id="alijst"></div>`);
-      $('#azoek').oninput = e => { zoek = e.target.value; toon(); }; toon(); haal().catch(e => toast(e.message)); x.api('GET', '/tarief').then(r => { tarief = r.tarief; toon(); }).catch(() => {}); return {};
+      $('#azoek').oninput = e => { zoek = e.target.value; toon(); }; toon(); haal().catch(e => toast(e.message)); x.api('GET', '/tarief').then(r => { tarief = { ...TARIEF, ...r.tarief }; toon(); }).catch(() => {}); return {};
     },
     act: {
       afilter: e => { filter = e.dataset.v; toon(); }, aopen: e => { open = open === e.dataset.id ? null : e.dataset.id; toon(); },
