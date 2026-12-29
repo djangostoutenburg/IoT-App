@@ -1,4 +1,5 @@
 import { interesseVan } from '../shared/interesse.js';
+import { antwoordVan, beantwoordbaar, voorKlant } from '../shared/offerte.js';
 import { TARIEF, openbaar } from '../shared/prijs.js';
 import { all, get, run, tx } from './db.js';
 import { kaartZoom, KINDS, METRICS, TYPES, heeftCode } from '../shared/types.js';
@@ -100,10 +101,11 @@ const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.type FROM zake
 const open = code => { const b = bord(code); need(!JSON.parse(b.data).blok, GEBLOKKEERD, 403); return b; };
 
 /** Gebruikers, rollen en bedrijven (shared/team.js) in de database van deze server. */
-const abo = id => { const o = get('SELECT plan, abo FROM orgs WHERE id = ?', Number(id)), { extra = {}, zonder = [], vanaf = 0, tot = 0, contract = null, wens = null, tarief = null } = JSON.parse(o?.abo ?? '{}'); return { plan: o?.plan, extra, zonder, vanaf, tot, contract, wens, tarief }; };
+const abo = id => { const o = get('SELECT plan, abo FROM orgs WHERE id = ?', Number(id)), { extra = {}, zonder = [], vanaf = 0, tot = 0, contract = null, wens = null, tarief = null, offerte = null } = JSON.parse(o?.abo ?? '{}'); return { plan: o?.plan, extra, zonder, vanaf, tot, contract, wens, tarief, offerte }; };
 const zetAbo = (id, n) => { const { plan: _, ...oud } = abo(id); run('UPDATE orgs SET abo = ? WHERE id = ?', JSON.stringify({ ...oud, ...n }), Number(id)); changed(Number(id)); };
-const bedrijf = o => o && { ...o, ...(({ contract, wens, tarief, ...a }) => a)(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}') }, persoon = u => u && { ...u, hoofd: hoofdMail(u.email) }, U = 'SELECT id, org, name, email, role, uit FROM users';
+const bedrijf = o => o && { ...o, ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}') }, persoon = u => u && { ...u, hoofd: hoofdMail(u.email) }, U = 'SELECT id, org, name, email, role, uit FROM users';
 const ticket = r => r && { ...JSON.parse(r.data), id: r.id, status: r.status, laatst: r.laatst };
+const leesOfferte = id => { const r = get('SELECT data FROM offertes WHERE id = ?', id); return r && { ...JSON.parse(r.data), id }; }, zetInOfferte = (id, o) => { const { id: _, ...oud } = leesOfferte(id); run('UPDATE offertes SET data = ? WHERE id = ?', JSON.stringify({ ...oud, ...o }), id); };
 const delen = ({ extra, zonder, vanaf, tot }) => ({ extra, zonder, vanaf, tot }), perOrg = wat => Object.fromEntries(all('SELECT id FROM orgs').map(o => [o.id, abo(o.id)[wat]]));
 const team = me => {
   const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', o, email(u.email), u.name, hash, u.role)) }; };
@@ -120,6 +122,8 @@ const team = me => {
     zetTicket: (t, o, nieuws) => run('UPDATE tickets SET status = ?, laatst = ?, data = ? WHERE id = ?', o.status ?? t.status, nieuws ? Date.now() : t.laatst, JSON.stringify({ ...t, ...o }), t.id),
     interesse: () => all('SELECT id, ts, data FROM interesse').map(r => ({ ...JSON.parse(r.data), id: r.id, ts: r.ts })), wegInteresse: id => run('DELETE FROM interesse WHERE id = ?', id),
     zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
+    offertes: () => all('SELECT id, data FROM offertes').map(r => ({ ...JSON.parse(r.data), id: r.id })), offerte: leesOfferte, wegOfferte: id => run('DELETE FROM offertes WHERE id = ?', id),
+    zetOfferte: (id, o) => run('INSERT INTO offertes(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data', id, JSON.stringify(o)), wijzigOfferte: zetInOfferte, offertegegevens: () => abo(me.org).offerte, zetOffertegegevens: offerte => zetAbo(me.org, { offerte }),
     contract: id => abo(id).contract, wens: id => abo(id).wens, contracten: () => perOrg('contract'), wensen: () => perOrg('wens'), zetContract: (id, contract) => zetAbo(id, { contract }), zetWens: (id, wens) => zetAbo(id, { wens }),
     maakOrg: async (o, u) => { const m = await maak(null, { ...u, role: 'beheerder' }), id = tx(() => { const nr = createOrg(o.name); run('UPDATE orgs SET plan = ? WHERE id = ?', o.plan, nr); zetAbo(nr, delen(o)); m.voeg(nr); return Number(nr); }); return { id, password: m.password }; },
     zetOrg: (o, n) => { run('UPDATE orgs SET name = ?, plan = ?, dicht = ? WHERE id = ?', n.name, n.plan, n.dicht ? 1 : 0, o.id); zetAbo(o.id, delen(n)); if (n.dicht) run('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE org = ?)', o.id); changed(o.id); },
@@ -138,6 +142,9 @@ export const routes = [
     run('INSERT INTO zaken(soort,id,org,ts,status,data) VALUES(?,?,?,?,?,?)', 'bewoners', String(kast({}).id()), b.org, Date.now(), 'open', JSON.stringify({ ...v, bord: b.id, device: JSON.parse(b.data).device, ts: Date.now(), status: 'open' })); changed(b.org);
     return { ok: true };
   }],
+  // De offerte achter de link in de mail; de klant heeft geen account.
+  ['GET', /^\/offerte\/(\w+)$/, null, ({ id, ip }) => { need(!limited('offerte:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const o = leesOfferte(id); need(o, 'Deze offerte is niet gevonden. Controleer de link.', 404); return voorKlant(o); }],
+  ['POST', /^\/offerte\/(\w+)$/, null, netjes(({ id, ip, body }) => { need(!limited('akkoord:' + ip, 20, 600e3), 'Te veel verzoeken', 429); const a = antwoordVan(body); beantwoordbaar(leesOfferte(id), a.antwoord.versie); zetInOfferte(id, { ...a, antwoord: { ...a.antwoord, ts: Date.now() } }); return { ok: true }; })],
   ['GET', '/api/prijzen', null, () => { const h = all(U).map(persoon).find(u => u.hoofd); return openbaar((h && abo(h.org).tarief) ?? TARIEF); }],
   ['POST', '/api/interesse', null, netjes(({ ip, body }) => {
     const v = interesseVan(body); need(!limited('interesse:' + ip, 5, 3600e3), 'Je hebt al een paar aanvragen gedaan. Probeer het later opnieuw.', 429);
@@ -190,7 +197,7 @@ export const routes = [
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return {
       ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder },
-      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
+      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
       projects: all('SELECT id, kind, name, lat, lng, zoom, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),

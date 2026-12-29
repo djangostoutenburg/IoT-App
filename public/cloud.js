@@ -1,6 +1,7 @@
 // De app op Firebase: inloggen via Authentication, gegevens in Firestore. Biedt app.js dezelfde aanroepen als de eigen server.
 import * as F from './vendor/firebase.js';
 import { interesseVan } from './shared/interesse.js';
+import { antwoordVan, beantwoordbaar, voorKlant } from './shared/offerte.js';
 import { TARIEF, openbaar } from './shared/prijs.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
 import { kaartZoom, METRICS, TYPES, heeftCode, isAsset } from './shared/types.js';
@@ -255,6 +256,7 @@ async function nieuwBedrijf(o, u) {
   const ref = F.doc(F.collection(db, 'orgs')), batch = F.writeBatch(db); batch.set(ref, { ...o, owner: u.id }); batch.set(F.doc(db, 'users', u.id), { org: ref.id, name: u.name, email: u.email, role: 'beheerder', ...(o.tot && { tot: o.tot }) });
   await wacht(batch.commit()); return { id: ref.id };
 }
+const offerte = d => { const o = d.data(); return { ...o, id: d.id, antwoord: o.antwoord && { ...o.antwoord, ts: ms(o.antwoord.ts) ?? Date.now() } }; };
 const ticket = d => ({ ...d.data(), id: d.id, ts: ms(d.data().ts) ?? Date.now(), laatst: ms(d.data().laatst) ?? Date.now() });
 const teamkast = () => {
   const lees = async bron => Promise.all((await wacht(F.getDocs(bron))).docs.map(persoon)), persoon = async d => ({ id: d.id, ...d.data(), hoofd: await isHoofd(d.data().email) }), U = F.collection(db, 'users'), van = id => F.doc(db, 'users', String(id));
@@ -273,6 +275,8 @@ const teamkast = () => {
     ticket: async id => { const s = await wacht(F.getDoc(F.doc(db, 'tickets', id))).catch(() => null); return s?.exists() ? ticket(s) : null; }, wegTicket: id => wacht(F.deleteDoc(F.doc(db, 'tickets', id))),
     maakTicket: o => wacht(F.setDoc(F.doc(db, 'tickets', String(nieuwId())), { ...o, ts: F.serverTimestamp(), laatst: F.serverTimestamp() })), zetTicket: (t, o, nieuws) => wacht(F.updateDoc(F.doc(db, 'tickets', t.id), { ...o, ...(nieuws && { laatst: F.serverTimestamp() }) })),
     interesse: async () => (await wacht(F.getDocs(F.collection(db, 'interesse')))).docs.map(d => ({ ...d.data(), id: d.id, ts: d.data().ts?.toMillis() ?? Date.now() })), zetInteresse: (id, o) => wacht(F.updateDoc(F.doc(db, 'interesse', id), o)), wegInteresse: id => wacht(F.deleteDoc(F.doc(db, 'interesse', id))),
+    offertes: async () => (await wacht(F.getDocs(F.collection(db, 'offertes')))).docs.map(offerte), offerte: async id => { const s = await wacht(F.getDoc(F.doc(db, 'offertes', id))); return s.exists() ? offerte(s) : null; }, wegOfferte: id => wacht(F.deleteDoc(F.doc(db, 'offertes', id))),
+    zetOfferte: (id, o) => wacht(F.setDoc(F.doc(db, 'offertes', id), o)), wijzigOfferte: (id, o) => wacht(F.updateDoc(F.doc(db, 'offertes', id), o)), offertegegevens: () => los('tarief', 'offerte'), zetOffertegegevens: g => wacht(F.setDoc(F.doc(db, 'tarief', 'offerte'), g)),
     contract: id => los('contracten', id), wens: id => los('aanvragen', id), contracten: () => elk('contracten'), wensen: () => elk('aanvragen'), zetContract: (id, c) => wacht(F.setDoc(F.doc(db, 'contracten', id), c)), zetWens: (id, w) => wacht(w ? F.setDoc(F.doc(db, 'aanvragen', id), w) : F.deleteDoc(F.doc(db, 'aanvragen', id))),
   };
 };
@@ -368,6 +372,11 @@ const zonder = { // werkt ook als je niet bent ingelogd
     await open(); return ok;
   },
 };
+/** De offerte achter de link in de mail. De klant heeft geen account. */
+const briefRoute = {
+  GET: async code => { const s = await wacht(F.getDoc(F.doc(db, 'offertes', code))); need(s.exists(), 'Deze offerte is niet gevonden. Controleer de link.'); return voorKlant(offerte(s)); },
+  POST: async (code, b) => { need(navigator.onLine, 'Je hebt nu geen internet. Probeer het zo opnieuw.'); const a = antwoordVan(b); beantwoordbaar(await briefRoute.GET(code), a.antwoord.versie); await wacht(F.updateDoc(F.doc(db, 'offertes', code), { ...a, antwoord: { ...a.antwoord, ts: F.serverTimestamp() } })); return ok; },
+};
 /** De pagina achter de QR-code op een asset. Een bewoner heeft geen account. */
 const bordRoute = {
   GET: async code => {
@@ -401,6 +410,7 @@ window.borCloud = {
     try {
       const [pad] = path.split('?'), bord = /^\/bord\/(\w+)$/.exec(pad), los = zonder[`${method} ${pad}`];
       if (los) return await los(body);
+      const brief = /^\/offerte\/(\w+)$/.exec(pad); if (brief) { need(leesBord(brief[1]), 'Deze link klopt niet'); return await briefRoute[method](brief[1], body); }
       if (bord) { need(leesBord(bord[1]), 'Deze code klopt niet'); return await bordRoute[method](bord[1], body); }
       if (pad === '/state') return await stand();
       if (method === 'POST' && !navigator.onLine && WACHTBAAR.test(pad)) return await achteraan(pad, body);

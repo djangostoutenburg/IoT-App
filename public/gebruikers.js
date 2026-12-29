@@ -91,6 +91,8 @@ export function gebruikers(x) {
   const geldzaken = prijzen(x, ({ assets, users }, u, t) => { tarief = t; nieuwForm({ plan: pastIn({ assets, users }) ?? 'stad', extra: { devices: assets, users }, zonder: [], vanaf: Date.now(), tot: 0, contract: { prijs: u.maand, per: 'maand', kenmerk: '' } }); });
   /** Vanuit een aanvraag: het bedrijf, de beheerder en de prijs staan al ingevuld. */
   const klant = (a, t) => { tarief = t; const n = { assets: a.assets, users: a.users || 1 }, u = a.assets ? reken(n, t) : null; nieuwForm(u ? { plan: pastIn(n) ?? 'stad', extra: { devices: n.assets, users: n.users }, zonder: [], vanaf: Date.now(), tot: 0, contract: { prijs: u.maand, per: 'maand', kenmerk: '' } } : undefined); for (const k of ['name', 'persoon', 'email']) $(`[data-form=bedrijf] [name=${k}]`, dlg).value = a[k]; };
+  /** Na akkoord op een offerte: het bedrijf, het pakket, de limieten en de prijs in één keer. */
+  const zetKlaar = async o => { const n = { assets: o.assets, users: o.users }, r = await x.api('POST', '/bedrijven', { name: o.org, persoon: o.naam, email: o.email, plan: pastIn(n) ?? 'stad', extra: { devices: n.assets, users: n.users }, zonder: [], vanaf: Date.now(), tot: null, contract: { prijs: o.bedrag, per: o.per, kenmerk: `Offerte ${o.nr}` } }); uitgeklapt = r.id; klaar(`${o.org} staat klaar`, r, o.email); };
   const pasAan = (id, wens) => { const o = bedrijven.find(y => String(y.id) === id), b = wens ? { ...o, plan: o.wens.plan } : o; open(html`${kop(b.name)}<form data-form="bedrijf" data-id="${b.id}" data-wens="${wens ? 1 : ''}"><label>Naam<input name="name" maxlength="120" required value="${b.name}"></label>${velden(b)}${!b.eigen && html`<label class="check"><input type="checkbox" name="open" ${!b.dicht && 'checked'}><span>Gebruikers van dit bedrijf mogen inloggen</span></label><p class="note">Zet je dit uit, dan kan niemand van dit bedrijf meer in de app. De gegevens blijven bewaard.</p>`}<div class="acts"><button class="btn">Opslaan</button></div></form>`); rekenMee(); };
   function toonBedrijven() {
     if (!$('#blijst')) return; $('#btel').textContent = `${aantal(bedrijven.length, 'bedrijf', 'bedrijven')}, ${aantal(bedrijven.reduce((s, b) => s + b.users.length, 0), 'gebruiker', 'gebruikers')}`;
@@ -106,7 +108,7 @@ export function gebruikers(x) {
   }
   const bij = async () => { await x.load(); if ($('#blijst')) await haalBedrijven(); else if ($('#gvak')) await haal(); };
   return {
-    klant, scherm, abonnement, bedrijven: bedrijvenScherm, prijzen: geldzaken.scherm,
+    klant, zetKlaar, scherm, abonnement, bedrijven: bedrijvenScherm, prijzen: geldzaken.scherm,
     act: {
       ...geldzaken.act, prijsover: e => { const f = $('[data-form=bedrijf]', dlg); f.elements.prijs.value = (e.dataset.v / 100).toFixed(2).replace('.', ','); rekenMee(); },
       wens: e => { const v = e.dataset.v, nu = v === abo.plan; open(html`${kop(nu ? 'Verlengen of vraag' : `Abonnement ${PLANS[v].label} aanvragen`)}<form data-form="wens" data-v="${v}"><p>Je aanvraag gaat naar BOR-IoT. Je betaalt nog niets en er verandert nog niets.</p><label>Bericht<textarea name="tekst" maxlength="300" rows="3" placeholder="Mag leeg blijven"></textarea></label><div class="acts"><button class="btn">Verstuur aanvraag</button></div></form>`); },

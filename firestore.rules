@@ -121,6 +121,17 @@ service cloud.firestore {
     }
     // De prijsformule van BOR-IoT zelf: alleen voor het hoofdaccount.
     match /tarief/nu { allow get, create, update: if hoofd(); }
+    match /tarief/offerte { allow get, create, update: if hoofd(); } // je bedrijfsgegevens en het laatste offertenummer
+    // Een offerte. De code is te lang om te raden; wie de link heeft, leest hem en geeft één keer antwoord op de versie die er dan staat.
+    match /offertes/{code} {
+      allow get: if true;
+      allow list: if hoofd();
+      allow create: if hoofd() && code.matches('^[0-9A-HJKMNP-TV-Z]{16}$') && request.resource.data.status == 'open' && request.resource.data.versie == 1;
+      allow delete: if hoofd() && resource.data.status != 'akkoord';
+      allow update: if (hoofd() && (resource.data.status != 'akkoord' ? request.resource.data.status in ['open', 'weg'] : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['klant'])))
+        || (resource.data.status == 'open' && resource.data.tot > request.time.toMillis() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'antwoord']) && request.resource.data.status in ['akkoord', 'nee'] && antwoord(request.resource.data.antwoord));
+      function antwoord(a) { return a.keys().hasOnly(['naam', 'tekst', 'versie', 'ts']) && tekst(a.naam, 120) && a.tekst is string && a.tekst.size() <= 500 && a.versie == resource.data.versie && a.ts == request.time; }
+    }
     // Een beheerder vraagt een ander abonnement aan.
     match /aanvragen/{org} {
       allow get: if hoofd() || beheert(org);

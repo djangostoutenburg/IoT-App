@@ -523,7 +523,7 @@ const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, 
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load });
 const telOp = (k, n) => { tellers[k] = n; tellen(); };
 const hulp = tickets({ get S() { return S; }, PRE, api, tel: telOp });
-const post = aanvragen({ get S() { return S; }, PRE, api, tel: telOp, klant: (...a) => team.klant(...a) });
+const post = aanvragen({ get S() { return S; }, PRE, api, tel: telOp, klant: (...a) => team.klant(...a), zetKlaar: o => team.zetKlaar(o) });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
 Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, straat.act, plan.act, baas.act, team.act, post.act, hulp.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
@@ -601,7 +601,9 @@ function login(mode = 'login') {
 const POORT = /\/inloggen\/?$/.test(location.pathname), DICHT = !PRE && !POORT && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
 const gescand = zet => { try { if (zet === undefined) return !!sessionStorage.getItem('gescand'); if (zet) sessionStorage.setItem('gescand', '1'); else sessionStorage.removeItem('gescand'); } catch { /* opslag staat uit */ } };
 const bord = leesBord(new URLSearchParams(location.search).get('b'));
+const brief = leesBord(new URLSearchParams(location.search).get('o')); // de link naar een offerte
 async function start(vooraf) {
+  if (brief && !PRE) return (await import('./offertebrief.js')).offertePagina(brief, api);
   // De sticker met de gewone camera gescand: alleen anoniem melden over deze ene asset, ook voor wie is ingelogd. Meer kan door in de app te scannen.
   if (bord && CLOUD?.meld) { gescand(true); return location.replace(`${CLOUD.meld}/?b=${bord}`); } // een oude sticker, van voor de losse meldsite
   const buiten = await import('./bewoner.js');

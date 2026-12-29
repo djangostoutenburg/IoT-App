@@ -12,15 +12,12 @@ export function centen(s) {
   const n = Number(p.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(p) ? p.replaceAll('.', '').replace(',', '.') : p); if (!(n >= 0)) throw new Error('Vul bedragen in als 49,50'); return Math.round(n * 100);
 }
 const invoer = c => c == null ? '' : (c / 100).toFixed(2).replace('.', ',');
-const naam = r => r.soort === 'basis' ? 'Vast bedrag' : r.soort === 'users' ? `${nl(r.n)} extra ${r.n === 1 ? 'gebruiker' : 'gebruikers'} × ${geld(r.prijs)}` : `${nl(r.n)} ${r.n === 1 ? 'asset' : 'assets'} × ${geld(r.prijs)}`;
+export const regelNaam = r => r.soort === 'basis' ? 'Vast bedrag' : r.soort === 'users' ? `${nl(r.n)} extra ${r.n === 1 ? 'gebruiker' : 'gebruikers'} × ${geld(r.prijs)}` : `${nl(r.n)} ${r.n === 1 ? 'asset' : 'assets'} × ${geld(r.prijs)}`;
 /** De optelling als lijst. */
-export const optelling = (u, t, jaar) => u.regels && html`<dl class="som">${u.regels.map(r => html`<div><dt>${naam(r)}</dt><dd>${geld(r.bedrag)}</dd></div>`)}${u.opMinimum && html`<div><dt>Aangevuld tot het minimum van ${geld(t.minimum)}</dt><dd></dd></div>`}<div class="tot"><dt>Per maand, afgerond</dt><dd>${geld(u.maand)}</dd></div>${jaar && html`<div class="tot"><dt>12 maanden${t.korting > 0 && `, min ${t.korting}% korting`}</dt><dd>${geld(u.jaar)}</dd></div>`}</dl>`;
+export const optelling = (u, t, jaar) => u.regels && html`<dl class="som">${u.regels.map(r => html`<div><dt>${regelNaam(r)}</dt><dd>${geld(r.bedrag)}</dd></div>`)}${u.opMinimum && html`<div><dt>Aangevuld tot het minimum van ${geld(t.minimum)}</dt><dd></dd></div>`}<div class="tot"><dt>Per maand, afgerond</dt><dd>${geld(u.maand)}</dd></div>${jaar && html`<div class="tot"><dt>12 maanden${t.korting > 0 && `, min ${t.korting}% korting`}</dt><dd>${geld(u.jaar)}</dd></div>`}</dl>`;
 
 // De schuif loopt van 10 tot 20.000 assets, met kleine stappen onderaan en grote bovenaan.
 export const LAAG = 10, HOOG = 20000, naarAantal = v => { const n = LAAG * (HOOG / LAAG) ** (v / 100), s = n < 100 ? 5 : n < 1000 ? 25 : n < 5000 ? 100 : 500; return Math.round(n / s) * s; }, naarSchuif = n => Math.max(0, Math.min(100, Math.log(n / LAAG) / Math.log(HOOG / LAAG) * 100));
-
-/** De berekening als tekst, voor in de mail van Vraag aan. */
-export const alsTekst = (vraag, u) => `BOR-IoT, ${nl(vraag.assets)} assets en ${nl(vraag.users)} ${vraag.users === 1 ? 'gebruiker' : 'gebruikers'}\n${u.regels.map(r => `${naam(r)} = ${geld(r.bedrag)}`).join('\n')}\nPer maand: ${geld(u.maand)}, zonder btw\nPer jaar vooruit: ${geld(u.jaar)}, zonder btw`;
 
 export function prijzen(x, nieuwBedrijf) {
   let t = null, bewaard = null, eigen = false; const vraag = { assets: 500, users: 10 };

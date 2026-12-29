@@ -5,7 +5,7 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtRit, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { isHoofd } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 
@@ -52,6 +52,8 @@ export const klus = onDocumentCreated('orgs/{org}/klussen/{id}', async e => { co
 export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name)); });
 /** Iemand vraagt op het inlogscherm een offerte of demo aan: een bericht naar het hoofdaccount. */
 export const interesse = onDocumentCreated('interesse/{id}', e => naarHoofd(berichtInteresse(e.data.data())));
+/** De klant geeft antwoord op een offerte. */
+export const offerte = onDocumentUpdated('offertes/{id}', async e => { const na = e.data.after.data(); if (na.status !== e.data.before.data().status && ['akkoord', 'nee'].includes(na.status)) await naarHoofd(berichtOfferte(na)); });
 /** Een nieuw ticket of een reactie van een klant gaat naar het hoofdaccount, een antwoord naar de klant. */
 export const ticket = onDocumentCreated('tickets/{id}', e => naarHoofd(berichtTicket(e.data.data(), `Ticket van ${e.data.data().orgnaam}`)));
 export const ticketnieuws = onDocumentUpdated('tickets/{id}', async e => {
