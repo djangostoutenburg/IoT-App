@@ -4,7 +4,7 @@ import { gedaan, primair } from './shared/beurt.js';
 import { html, put, renew, raw, $, icon, bak, stand, cijfer, bron, herkomst } from './ui.js';
 import { makeMap, markers, fit, randkleur } from './map.js';
 import { zoeker } from './zoek.js';
-import { bgt } from './bgt.js';
+import { bgt, vormenErbij } from './bgt.js';
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function thuis(x) {
@@ -73,6 +73,7 @@ export function thuis(x) {
     if (x.P.zoom) map.setView([x.P.lat, x.P.lng], begin, { animate: false }); else if (n) fit(map, x.S.devices, ruimte(), begin);
     update();
     const d = gekozen && x.S.devices.find(y => y.id === gekozen); if (d) { haal(d); if (tel) toonBij(d, 16); }
+    if (!x.PRE && x.S.tiles === 'pdok' && x.can('medewerker')) vormenErbij(x);
     if (wilBgt) { wilBgt = false; basis.open(true); } else basis.verder();
     return { update, kies, bgt: basis };
   }

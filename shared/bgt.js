@@ -1,4 +1,6 @@
 // De BGT (Basisregistratie Grootschalige Topografie): de open basiskaart van alle gemeentes, via PDOK. Vertaalt objecten daaruit naar de soorten in deze app.
+import { vormVan } from './vorm.js';
+
 const BRON = 'https://api.pdok.nl/lv/bgt/ogc/v1/collections/', STEEN = ['afsluitpaal', 'poller', 'haltepaal'];
 const plus = (laag, ...namen) => namen.map(n => [laag, { plus_type: n }]);
 const groen = f => [['begroeidterreindeel', { fysiek_voorkomen: 'groenvoorziening' }, p => f(p.plus_fysiek_voorkomen)]];
@@ -11,15 +13,19 @@ export const BGT = {
   verkeerslicht: plus('paal', 'verkeersregelinstallatiepaal'), paal: plus('paal', ...STEEN), hek: [['scheiding_lijn', { type: 'hek' }]], fiets: plus('straatmeubilair', 'fietsenrek'), abri: plus('straatmeubilair', 'abri'), strooi: plus('bak', 'zand- / zoutbak'),
   put: plus('put', 'kolk'), brug: [['overbruggingsdeel', { type_overbruggingsdeel: 'dek' }, p => p.hoort_bij_typeoverbrugging === 'brug']], vijver: [['waterdeel', {}, p => p.type !== 'zee']], brandkraan: plus('put', 'brandkraan / -put'),
 };
+/** Soorten die in de BGT een vlak of lijn zijn en geen punt. */
+export const VLAK = ['haag', 'gras', 'plantvak', 'hek', 'brug', 'vijver'];
 export const isBgtId = v => typeof v === 'string' && /^[A-Z]\d{4}\.[0-9a-zA-Z-]{8,60}$/.test(v);
 
 export const VAK = 16; // zoomstap van de vakken waarin we ophalen, ongeveer 370 meter breed
 const N = 2 ** VAK, lng = x => x / N * 360 - 180, lat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))) * 180 / Math.PI;
+const uur = nu => new Date(Math.floor(nu / 36e5) * 36e5).toISOString().replace('.000', '');
 /** De adressen voor één vak. Alleen wat er nu staat: zonder datetime geeft de BGT ook alles wat ooit is weggehaald. */
 export function adressen(soort, x, y, nu = Date.now()) {
-  const datetime = new Date(Math.floor(nu / 36e5) * 36e5).toISOString().replace('.000', '');
-  return BGT[soort].map(([laag, zoek]) => `${BRON}${laag}/items?${new URLSearchParams({ f: 'json', limit: 1000, bbox: [lng(x), lat(y + 1), lng(x + 1), lat(y)].map(v => v.toFixed(6)).join(','), datetime, ...zoek })}`);
+  return BGT[soort].map(([laag, zoek]) => `${BRON}${laag}/items?${new URLSearchParams({ f: 'json', limit: 1000, bbox: [lng(x), lat(y + 1), lng(x + 1), lat(y)].map(v => v.toFixed(6)).join(','), datetime: uur(nu), ...zoek })}`);
 }
+/** De adressen om één bekend object op te zoeken. */
+export const adresVan = (soort, id, nu = Date.now()) => BGT[soort].map(([laag]) => `${BRON}${laag}/items?${new URLSearchParams({ f: 'json', lokaal_id: id, datetime: uur(nu) })}`);
 /** Een punt dat zeker in het vlak ligt: het midden van het breedste stuk op halve hoogte. */
 function inVlak(ringen) {
   const ys = ringen[0].map(p => p[1]), hoog = Math.max(...ys), laag = Math.min(...ys); let best = null;
@@ -37,12 +43,12 @@ function opLijn(l) {
   return l[0];
 }
 const punt = g => g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? opLijn(g.coordinates) : g.type === 'Polygon' ? inVlak(g.coordinates) : g.type === 'MultiPoint' ? g.coordinates[0] : g.type === 'MultiLineString' ? opLijn(g.coordinates[0]) : g.type === 'MultiPolygon' ? inVlak(g.coordinates[0]) : null;
-/** Maakt van het antwoord van PDOK een lijst { id, lat, lng }. deel is het volgnummer van het adres. */
+/** Maakt van het antwoord van PDOK een lijst { id, lat, lng, vorm }. deel is het volgnummer van het adres. */
 export function objecten(soort, deel, antwoord) {
   const zeef = BGT[soort][deel][2], uit = [];
   for (const f of antwoord.features ?? []) {
     const p = f.properties; if (!isBgtId(p.lokaal_id) || p.eind_registratie || !f.geometry || zeef && !zeef(p)) continue;
-    const c = punt(f.geometry); if (c) uit.push({ id: p.lokaal_id, lat: +c[1].toFixed(6), lng: +c[0].toFixed(6) });
+    const c = punt(f.geometry), vorm = c && vormVan(f.geometry); if (c) uit.push({ id: p.lokaal_id, lat: +c[1].toFixed(6), lng: +c[0].toFixed(6), ...(vorm && { vorm }) });
   }
   return uit;
 }

@@ -1,5 +1,6 @@
 import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, ROLES, fmt, isAsset, rulesFor } from './shared/types.js';
 import { STAAT, dagenVan, gedaan, primair, taakVan } from './shared/beurt.js';
+import { bijVorm } from './shared/vorm.js';
 import { VOL } from './shared/schatting.js';
 import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, stand, cijfer, herkomst, statusNaam, taak, termijn, elke, nogDagen, ALGEMEEN } from './ui.js';
 import { meter, widget } from './widgets.js';
@@ -13,7 +14,7 @@ import { werk } from './werk.js';
 import { beheer } from './beheer.js';
 import { kleed } from './kleur.js';
 import { leesBord } from './shared/extra.js';
-import { makeMap, markers, fit, pickPoint, projectPins } from './map.js';
+import { toonVorm, makeMap, markers, fit, pickPoint, projectPins } from './map.js';
 
 async function http(method, path, body) {
   const r = await fetch('api' + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) });
@@ -438,6 +439,7 @@ function assetForm(d, type = d?.type) {
   if (!el.open) el.showModal(); el.scrollTop = 0;
   const f = $('[name=taak]', el), zet = () => { const uit = f.value === 'geen'; $('#fdagen').hidden = uit; if ($('#flaatst')) $('#flaatst').hidden = uit; }; if (f) { f.onchange = zet; zet(); }
   W.map = makeMap($('#wmap'), S); if (d) W.map.setView([d.lat, d.lng], 18); else if (plaats?.project === P.id) { Object.assign(W, { lat: plaats.lat, lng: plaats.lng }); W.map.setView([W.lat, W.lng], 18); }
+  const vlak = toonVorm(W.map, d); if (vlak) W.map.fitBounds(vlak.getBounds(), { padding: [20, 20], maxZoom: 19, animate: false });
   W.set = pickPoint(W.map, W, p => { Object.assign(W, p); });
   if (!TEL.matches && !d) $('[name=name]', el).select();
 }
@@ -531,7 +533,8 @@ const form = {
   asset: async f => {
     const { id, type } = W, g = k => f[k] ? +f[k] : null, body = { name: f.name, lat: W.lat, lng: W.lng, config: { nummer: f.nummer, merk: f.merk, notitie: f.notitie, staat: f.staat, jaar: g('jaar'),
       ...('vol_dagen' in f && { vol_dagen: g('vol_dagen') }), ...('taak' in f && { taak: f.taak, dagen: g('dagen'), ...(!id && { sinds: Date.now() }), ...(f.laatst && { laatst: Math.min(Date.now(), +new Date(f.laatst + 'T12:00')) }) }) } };
-    if (id) { await api('PATCH', '/devices/' + id, body); $('#dialog').close(); toast('Opgeslagen'); await load(); return go(); }
+    if (id) { const v = byId(id)?.config.vorm; if (v && !bijVorm(v, W)) body.config.vorm = null; // verplaatst: dan klopt het vlak niet meer
+      await api('PATCH', '/devices/' + id, body); $('#dialog').close(); toast('Opgeslagen'); await load(); return go(); }
     const got = await api('POST', '/devices', { type, project: P.id, ...body }); plaats = { project: P.id, lat: body.lat, lng: body.lng }; await load(); if (got.bord && S.borden) S.borden[got.id] ??= got.bord;
     if (!byId(got.id)) await new Promise(r => setTimeout(r, 600)).then(load); go(); await baas.geplaatst(got.id);
   },

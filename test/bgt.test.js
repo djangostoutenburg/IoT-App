@@ -18,3 +18,14 @@ test('BGT: punt van een object, ook bij een vlak met een hap eruit en een lijn',
   assert.equal(objecten('plantvak', 0, { features: [f({ type: 'Polygon', coordinates: [u] }, g)] }).length, 0);
   assert.equal(objecten('hek', 0, { features: [f({ type: 'LineString', coordinates: [[5, 52], [5, 52.2]] })] })[0].lat, 52.1);
 });
+test('BGT: een vlak of lijn houdt zijn vorm, en ook een heel grote past', async () => {
+  const { bijVorm, isVorm, leesVorm, vormVan } = await import('../shared/vorm.js');
+  const ring = [[5.2, 52.3], [5.201, 52.3], [5.201, 52.301], [5.2, 52.301], [5.2, 52.3]], gat = [[5.2004, 52.3004], [5.2006, 52.3004], [5.2006, 52.3006], [5.2004, 52.3004]];
+  const v = vormVan({ type: 'Polygon', coordinates: [ring, gat] }), g = leesVorm(v);
+  assert.ok(isVorm(v)); assert.equal(g.vlak, true); assert.deepEqual(g.ringen[0], ring.slice(0, -1).map(([a, b]) => [b, a])); assert.equal(g.ringen[1].length, 3);
+  assert.deepEqual(leesVorm(vormVan({ type: 'LineString', coordinates: [[-5.1, 52], [5.2, -52.1]] })).ringen, [[[52, -5.1], [-52.1, 5.2]]]);
+  assert.equal(vormVan({ type: 'Point', coordinates: [5, 52] }), null); assert.equal(leesVorm('<b>'), null); assert.ok(!isVorm('V' + 'a'.repeat(5000)));
+  const groot = Array.from({ length: 5000 }, (_, i) => { const h = i / 4999 * 2 * Math.PI, r = .005 + .0005 * Math.sin(i); return [5.2 + r * Math.cos(h), 52.3 + r * Math.sin(h)]; }); groot[4999] = groot[0];
+  assert.ok(isVorm(vormVan({ type: 'Polygon', coordinates: [groot] })));
+  assert.ok(bijVorm(v, { lat: 52.3005, lng: 5.2002 })); assert.ok(!bijVorm(v, { lat: 52.31, lng: 5.2002 }));
+});

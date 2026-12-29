@@ -1,5 +1,6 @@
 import { icon, html, put, share } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
+import { leesVorm } from './shared/vorm.js';
 import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 
@@ -38,12 +39,26 @@ export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt } = {
   return map;
 }
 
+/** Tekent een vlak of lijn. Geeft null als de vorm niet te lezen is. */
+export function vormLaag(v, stijl) { const g = leesVorm(v); return g && (g.vlak ? L.polygon(g.ringen, { bubblingMouseEvents: false, ...stijl }) : L.polyline(g.ringen[0], { bubblingMouseEvents: false, ...stijl })); }
+const kleurVan = d => d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
+const vormStijl = d => ({ color: kleurVan(d), weight: d.config.vorm[0] === 'V' ? 2.5 : 6, fillOpacity: .3, opacity: .95 });
+
 const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 };
 export function markers(map, onClick) {
-  const have = new Map();
+  const have = new Map(); let doek;
+  /** Is het vlak zelf goed te zien, dan is het icoon niet nodig. Het komt terug als je uitzoomt of de asset kiest. */
+  const icoon = m => { let groot = false; if (m.vorm) { const b = m.vorm.getBounds(), z = map.getZoom(), a = map.project(b.getNorthWest(), z), c = map.project(b.getSouthEast(), z); groot = Math.hypot(c.x - a.x, c.y - a.y) > 26; } m.getElement()?.classList.toggle('metvorm', groot); };
+  map.on('zoomend', () => have.forEach(icoon));
+  /** De vorm ligt in een eigen laag onder de icoontjes. */
+  const vorm = (m, d) => {
+    const v = d.config?.vorm, k = v && v + kleurVan(d); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = null; if (!v) return;
+    if (!doek) { map.createPane('vorm').style.zIndex = 390; doek = L.canvas({ pane: 'vorm', tolerance: 5, padding: .3 }); }
+    m.vorm = vormLaag(v, { ...vormStijl(d), renderer: doek })?.addTo(map).on('click', () => onClick(d.id));
+  };
   return (list, showValue) => {
     const ids = new Set(list.map(d => d.id));
-    for (const [id, m] of have) if (!ids.has(id)) { m.remove(); have.delete(id); }
+    for (const [id, m] of have) if (!ids.has(id)) { m.remove(); m.vorm?.remove(); have.delete(id); }
     for (const d of list) {
       const pct = !d.beurt && d.value !== undefined && METRICS[TYPES[d.type].primary].unit === '%', rond = pct && d.status !== 'offline' && showValue;
       const content = String(html`<span class="ring ${d.status}" data-pin="${d.id}" style="--v:${share(d) * 100}%"><span>${rond ? html`${icon(d.type, 14)}${Math.round(d.value)}` : icon(d.type, 18)}</span>${showValue && !rond && !d.beurt && d.value !== undefined && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
@@ -57,11 +72,13 @@ export function markers(map, onClick) {
         m.setIcon(L.divIcon({ className: 'pinwrap', html: content, iconSize: [0, 0] })).setZIndexOffset(Z[d.status]);
         const e = m.getElement(); if (e) { e.setAttribute('aria-label', d.name); e.title = d.name; }
       }
-      m.setLatLng([d.lat, d.lng]);
+      m.setLatLng([d.lat, d.lng]); vorm(m, d); icoon(m);
     }
   };
 }
 
+/** De vorm van één asset, alleen om te laten zien. */
+export const toonVorm = (map, d) => d?.config.vorm && vormLaag(d.config.vorm, { ...vormStijl({ ...d, status: 'ok' }), interactive: false })?.addTo(map);
 export function fit(map, pts, pad = 26, maxZoom = 15) {
   map.invalidateSize({ pan: false });
   if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { ...(pad.paddingTopLeft ? pad : { padding: [pad, pad] }), maxZoom, animate: false });
