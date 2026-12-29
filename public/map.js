@@ -117,7 +117,7 @@ export function randkleur(map) {
   const klein = Object.assign(document.createElement('canvas'), { width: 48, height: 1 }), ctx = klein.getContext('2d', { willReadFrequently: true }); let wekker, nat = false, nu;
   const zet = k => { if (k !== nu) document.documentElement.style.setProperty('--rand', nu = k); };
   const kijk = () => {
-    wekker = null;
+    wekker = null; if (map.rijdt) return zet(LICHT); // onderweg telt elke milliseconde
     const vak = map.getContainer().getBoundingClientRect(), pane = map.getPane('tilePane');
     if (pane.querySelector('img')) return zet('#3c463f'); // luchtfoto
     ctx.clearRect(0, 0, 48, 1); ctx.imageSmoothingEnabled = false;

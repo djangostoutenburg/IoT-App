@@ -105,6 +105,12 @@ function paint(ctx, tiles, z, ox, oy, dpr) {
   each('spoorbaandeellijn', (p, u) => { for (const k in p) { const w = u * Math.max(z < 11 ? 1 : 2, px(k === 'tram' ? 1.5 : 2.6)); if (k.includes('tunnel')) line(p[k], '#aaa5a5', w, [u * 5, u * 5]); else { line(p[k], '#7d7878', w); if (z >= 12 && k !== 'tram') line(p[k], '#ffffff', w * .55, [u * 9, u * 9]); } } });
 }
 
+// Tijdens het rijden tekenen we de vakken om de beurt, een paar milliseconden per beeld. Zo hapert de kaart niet als er een hele rij bij komt.
+const wachtrij = []; let bezig = false;
+function werk() { const t = performance.now(); do wachtrij.shift()(); while (wachtrij.length && performance.now() - t < 5); if (bezig = wachtrij.length > 0) straks(); }
+const straks = () => document.hidden ? setTimeout(werk, 30) : requestAnimationFrame(werk);
+const opBeurt = f => { wachtrij.push(f); if (!bezig) { bezig = true; straks(); } };
+
 export const Ground = L.GridLayer.extend({
   // Ook tijdens het vegen bijladen, en alvast een rand (vooruit, in pixels) buiten beeld.
   options: { tileSize: 512, maxZoom: 21, updateWhenZooming: false, updateWhenIdle: false, updateInterval: 100, keepBuffer: 2, vooruit: 200 },
@@ -114,7 +120,7 @@ export const Ground = L.GridLayer.extend({
     const el = document.createElement('canvas'), dpr = this.options.scherp ?? Math.min(3, Math.max(1, window.devicePixelRatio || 1)), s = this.options.tileSize, z = c.z;
     el.width = el.height = s * dpr;
     area(this.get, z, level(z - (this.options.grover ?? 0)), c.x * s, c.y * s, (c.x + 1) * s, (c.y + 1) * s)
-      .then(t => { paint(el.getContext('2d'), t, z, c.x * s, c.y * s, dpr); done(null, el); }).catch(e => done(e, el));
+      .then(t => { const teken = () => { paint(el.getContext('2d'), t, z, c.x * s, c.y * s, dpr); done(null, el); }; this._map?.rijdt ? opBeurt(teken) : teken(); }).catch(e => done(e, el));
     return el;
   },
 });
@@ -128,7 +134,7 @@ export const Names = L.Renderer.extend({
   _destroyContainer() { this.run = 0; this._container.remove(); delete this._container; },
   _update() {
     if (this._map._animatingZoom && this._bounds) return;
-    this.options.padding = this._map.draai === undefined ? .25 : .05; // een gedraaide kaart is al groter dan het scherm
+    this.options.padding = this._map.draai === undefined ? .25 : .1; // een gedraaide kaart is al groter dan het scherm
     L.Renderer.prototype._update.call(this); // bepaalt het gebied
     const map = this._map, z = map.getZoom(), run = this.run = (this.run || 0) + 1, b = this._bounds, size = b.getSize(), o = map.getPixelOrigin().add(b.min), x1 = o.x + size.x, y1 = o.y + size.y;
     if (this.z !== z) { this.z = z; this._container.width = 0; } // namen van het vorige niveau staan verkeerd
@@ -136,19 +142,19 @@ export const Names = L.Renderer.extend({
     const pick = (l, layers, fb) => area(this.get, z, l, o.x, o.y, x1, y1, fb).then(ts => ts.flatMap(q => q.t.labels.filter(a => layers.includes(a.layer)).map(a => ({ ...a, q }))));
     Promise.all([pick(lv, ['annotaties'], true), z >= 14 ? pick(nl, ['straatnamen', 'straten'], false) : [], z >= 8 ? pick(water, ['waterlabellijn'], false) : []]).then(all => {
       if (run !== this.run || !this._container) return;
-      const el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1), Math.sqrt(14e6 / (size.x * size.y))); // iPhones weigeren een groter doek
+      const groot = map.schaal ?? 1, el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1) * groot, Math.sqrt((map.rijdt ? 9e6 : 14e6) / (size.x * size.y))); // iPhones weigeren een groter doek
       el.width = size.x * dpr; el.height = size.y * dpr; el.style.width = size.x + 'px'; el.style.height = size.y + 'px';
       L.DomUtil.setPosition(el, b.min);
-      const ctx = el.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      names(ctx, all.flat(), z, o, size, map.draai ?? 0);
+      const ctx = el.getContext('2d'); ctx.setTransform(dpr / groot, 0, 0, dpr / groot, 0, 0);
+      names(ctx, all.flat(), z, o, size.multiplyBy(groot), map.draai ?? 0, groot);
     }).catch(() => {});
   },
   _updatePaths() {},
 });
 
 const FONT = "'Public Sans', system-ui, sans-serif";
-/** draai: hoek waarmee de hele kaart gedraaid op het scherm staat; namen blijven rechtop. */
-function names(ctx, list, z, o, size, draai) {
+/** draai: hoek waarmee de hele kaart gedraaid op het scherm staat; namen blijven rechtop. groot: hoeveel de kaart is vergroot; namen blijven even groot. */
+function names(ctx, list, z, o, size, draai, groot) {
   const cells = new Map(), used = new Map();
   const free = (boxes, claim) => { // botst een van deze vierkantjes met iets wat er al staat?
     for (const [x, y, r] of boxes) for (let i = Math.floor((x - r) / 40); i <= Math.floor((x + r) / 40); i++) for (let j = Math.floor((y - r) / 40); j <= Math.floor((y + r) / 40); j++) {
@@ -165,8 +171,8 @@ function names(ctx, list, z, o, size, draai) {
   };
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const write = (text, color, halo = 'rgba(255,255,255,.92)', wide = 3.5) => { ctx.strokeStyle = halo; ctx.lineWidth = wide; ctx.strokeText(text, 0, 0); ctx.fillStyle = color; ctx.fillText(text, 0, 0); };
-  const X = (a, v) => a.q.x + v * a.q.w - o.x, Y = (a, v) => a.q.y + v * a.q.w - o.y;
-  const inside = a => (a.q.w === a.q.cw) || (X(a, a.lines[0][0]) + o.x >= a.q.cx && X(a, a.lines[0][0]) + o.x < a.q.cx + a.q.cw && Y(a, a.lines[0][1]) + o.y >= a.q.cy && Y(a, a.lines[0][1]) + o.y < a.q.cy + a.q.cw);
+  const X = (a, v) => (a.q.x + v * a.q.w - o.x) * groot, Y = (a, v) => (a.q.y + v * a.q.w - o.y) * groot;
+  const inside = a => (a.q.w === a.q.cw) || [[a.q.x + a.lines[0][0] * a.q.w, a.q.cx], [a.q.y + a.lines[0][1] * a.q.w, a.q.cy]].every(([v, c]) => v >= c && v < c + a.q.cw);
   const points = list.filter(a => a.layer === 'annotaties' && a.lines.length && inside(a)), road = /^[AN]-wegnummers/;
   for (const a of points.filter(a => a.kind === 'plaatsnamen').sort((a, b) => (b.size || 0) - (a.size || 0))) for (const [x, y] of a.lines) {
     const px = Math.min(22, (a.size || 9) * 1.35 + Math.max(0, z - 11) * .8); ctx.font = `600 ${px}px ${FONT}`;

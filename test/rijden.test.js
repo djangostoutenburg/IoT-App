@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { baan, kijkhoogte, rijder } from '../shared/rijden.js';
+import { meter } from '../shared/weg.js';
+
+// Eerst 700 meter naar het noorden, dan rechtsaf.
+const weg = baan([[5.2, 52.3], [5.2, 52.303], [5.2, 52.3063], [5.21, 52.3063]]);
+/** Rijdt met een meting per seconde en zestig beelden per seconde. meting(i) mag de meting aanpassen. */
+function rit(r, sec, v, meting = f => f, begin = 0) {
+  const uit = [];
+  for (let b = 0; b < sec * 60; b++) { const t = begin * 1000 + b * 1000 / 60; if (b % 60 === 0) { const s = v * t / 1000; r.fix(meting({ s, plek: weg.plek(s), v, koers: weg.koers(s), t }, b / 60)); } uit.push({ t, ...r.stap(t) }); }
+  return uit;
+}
+const passen = l => l.slice(1).map((x, i) => meter(l[i].plek, x.plek));
+
+test('rijden: gelijkmatig tussen de metingen, ook als die ruis hebben', () => {
+  const r = rijder(); r.route(weg); const l = rit(r, 30, 14, (f, i) => ({ ...f, s: f.s + [0, 4, -3, 2, -4][i % 5], v: 14 + [0, .6, -.5][i % 3] })).slice(180), p = passen(l);
+  assert.ok(Math.min(...p) > 14 / 60 * .5 && Math.max(...p) < 14 / 60 * 1.6, `stapjes ${Math.min(...p)} tot ${Math.max(...p)}`);
+  assert.ok(l.every(x => Math.abs(x.s - 14 * x.t / 1000) < 7)); // nooit ver achter of voor
+  assert.ok(l.every((x, i) => !i || x.s >= l[i - 1].s));
+});
+test('rijden: draait rustig door de bocht', () => {
+  const r = rijder(); r.route(weg); const l = rit(r, 60, 14), d = l.slice(1).map((x, i) => Math.abs(x.koers - l[i].koers));
+  assert.ok(Math.abs(l[60].koers) < 1); assert.ok(Math.abs(l.at(-1).koers - 90) < 1); assert.ok(Math.max(...d) < 3, `${Math.max(...d)}`);
+});
+test('rijden: van de route af en terug zonder sprong, stil is stil, en zonder snelheid van het toestel', () => {
+  const r = rijder(); r.route(weg); rit(r, 5, 14);
+  const los = rit(r, 6, 14, f => ({ ...f, s: null, plek: [f.plek[0] + .0004, f.plek[1]], koers: 0 }), 5), terug = rit(r, 5, 14, undefined, 11);
+  assert.ok(los.every(x => x.s === null)); assert.ok(Math.max(...passen([...los, ...terug])) < 2.2, `${Math.max(...passen([...los, ...terug]))}`);
+  const s = rijder(); s.route(weg); const stil = passen(rit(s, 10, 0, (f, i) => ({ ...f, s: 100 + i % 2 * 1.5, v: 0 }))); assert.ok(Math.max(...stil) < .01);
+  const z = rijder(); z.route(weg); const l = rit(z, 20, 10, f => ({ ...f, v: null })); assert.ok(Math.abs(l.at(-1).v - 10) < .5); assert.ok(Math.abs(l.at(-1).s - 200) < 5);
+});
+test('rijden: zoomt in bij een bocht en uit op de snelweg', () => {
+  assert.ok(kijkhoogte('auto', 28) < 16.5); assert.ok(kijkhoogte('auto', 8) > 17.2); assert.ok(kijkhoogte('auto', 13, 50) > kijkhoogte('auto', 13));
+});
