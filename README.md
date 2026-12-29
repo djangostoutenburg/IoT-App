@@ -105,7 +105,7 @@ Navigeren gebeurt in de app zelf (`shared/weg.js`, `public/navi.js`): de route k
 
 Een organisatie verdeelt haar assets over projecten: een gemeente, project, wijk, park of bedrijventerrein. Elk project heeft een eigen kaart, dashboard en meldingen. Per project stel je in hoe ver de kaart is ingezoomd bij het openen.
 
-Assets die al in de BGT staan (de open basiskaart van alle gemeentes) hoef je niet zelf te plaatsen: kies op de kaart het lagen-knopje, kies een soort en tik de puntjes aan (`public/bgt.js`, `shared/bgt.js`). Wat al in de app staat, wordt niet nog eens getoond. Grasvelden, hagen, plantvakken, water, bruggen en hekken houden hun vorm (`shared/vorm.js`). Niet elke gemeente levert elke soort aan. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
+Assets die al in de BGT staan (de open basiskaart van alle gemeentes) hoef je niet zelf te plaatsen: kies op de kaart het lagen-knopje, kies een soort en tik de puntjes aan (`public/bgt.js`, `shared/bgt.js`). Wat al in de app staat, wordt niet nog eens getoond. Grasvelden, hagen, plantvakken, water, bruggen en hekken houden hun vorm (`shared/vorm.js`). Meerdere objecten kun je samenvoegen tot één asset, of bij een bestaande asset zetten. Niet elke gemeente levert elke soort aan. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten.
 
 ## Openbare sensoren
 

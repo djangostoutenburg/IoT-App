@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BGT, adressen, isBgtId, objecten } from '../shared/bgt.js';
+import { BGT, adressen, isBgtId, isBgtLijst, objecten } from '../shared/bgt.js';
 import { TYPES } from '../shared/types.js';
 
 const id = 'G0034.005e515a4b414a70b9525c021247ff1f', f = (geometry, p = {}) => ({ properties: { lokaal_id: id, eind_registratie: null, ...p }, geometry });
@@ -9,7 +9,7 @@ test('BGT: alleen bekende soorten, alleen wat er nu staat, in het goede vak', ()
   const u = new URL(adressen('bin', 33717, 21541, Date.UTC(2026, 0, 2, 3, 4))[0]), [w, z, o, n] = u.searchParams.get('bbox').split(',').map(Number);
   assert.equal(u.searchParams.get('datetime'), '2026-01-02T03:00:00Z'); assert.equal(u.searchParams.get('plus_type'), 'afvalbak');
   assert.ok(w < o && z < n && w > 5.2 && o < 5.23 && z > 52.3 && n < 52.5, u.search);
-  assert.ok(isBgtId(id)); assert.ok(!isBgtId('<b>')); assert.ok(!isBgtId(5));
+  assert.ok(isBgtId(id)); assert.ok(!isBgtId('<b>')); assert.ok(!isBgtId(5)); assert.ok(isBgtLijst(id + ' ' + id)); assert.ok(!isBgtLijst(id + '  x'));
 });
 test('BGT: punt van een object, ook bij een vlak met een hap eruit en een lijn', () => {
   assert.deepEqual(objecten('bin', 0, { features: [f({ type: 'Point', coordinates: [5.2, 52.3] }), f({ type: 'Point', coordinates: [5, 52] }, { eind_registratie: '2020-01-01' }), f(null)] }), [{ id, lat: 52.3, lng: 5.2 }]);
@@ -19,13 +19,18 @@ test('BGT: punt van een object, ook bij een vlak met een hap eruit en een lijn',
   assert.equal(objecten('hek', 0, { features: [f({ type: 'LineString', coordinates: [[5, 52], [5, 52.2]] })] })[0].lat, 52.1);
 });
 test('BGT: een vlak of lijn houdt zijn vorm, en ook een heel grote past', async () => {
-  const { bijVorm, isVorm, leesVorm, vormVan } = await import('../shared/vorm.js');
+  const { bijVorm, isVorm, leesVorm, samen, vormVan } = await import('../shared/vorm.js');
   const ring = [[5.2, 52.3], [5.201, 52.3], [5.201, 52.301], [5.2, 52.301], [5.2, 52.3]], gat = [[5.2004, 52.3004], [5.2006, 52.3004], [5.2006, 52.3006], [5.2004, 52.3004]];
-  const v = vormVan({ type: 'Polygon', coordinates: [ring, gat] }), g = leesVorm(v);
-  assert.ok(isVorm(v)); assert.equal(g.vlak, true); assert.deepEqual(g.ringen[0], ring.slice(0, -1).map(([a, b]) => [b, a])); assert.equal(g.ringen[1].length, 3);
-  assert.deepEqual(leesVorm(vormVan({ type: 'LineString', coordinates: [[-5.1, 52], [5.2, -52.1]] })).ringen, [[[52, -5.1], [-52.1, 5.2]]]);
-  assert.equal(vormVan({ type: 'Point', coordinates: [5, 52] }), null); assert.equal(leesVorm('<b>'), null); assert.ok(!isVorm('V' + 'a'.repeat(5000)));
+  const v = vormVan({ type: 'Polygon', coordinates: [ring, gat] }), [g] = leesVorm(v);
+  assert.ok(isVorm(v)); assert.equal(g.soort, 'V'); assert.deepEqual(g.ringen[0], ring.slice(0, -1).map(([a, b]) => [b, a])); assert.equal(g.ringen[1].length, 3);
+  assert.deepEqual(leesVorm(vormVan({ type: 'LineString', coordinates: [[-5.1, 52], [5.2, -52.1]] }))[0].ringen, [[[52, -5.1], [-52.1, 5.2]]]);
+  assert.equal(vormVan({ type: 'Point', coordinates: [5, 52] }), null); assert.equal(leesVorm('<b>'), null); assert.ok(!isVorm('V' + 'a'.repeat(20000)));
   const groot = Array.from({ length: 5000 }, (_, i) => { const h = i / 4999 * 2 * Math.PI, r = .005 + .0005 * Math.sin(i); return [5.2 + r * Math.cos(h), 52.3 + r * Math.sin(h)]; }); groot[4999] = groot[0];
   assert.ok(isVorm(vormVan({ type: 'Polygon', coordinates: [groot] })));
   assert.ok(bijVorm(v, { lat: 52.3005, lng: 5.2002 })); assert.ok(!bijVorm(v, { lat: 52.31, lng: 5.2002 }));
+  // samen: vlak, lijn en punt worden één vorm, en daar kan nog iets bij
+  const drie = samen([{ vorm: v }, { vorm: vormVan({ type: 'LineString', coordinates: [[5.3, 52.4], [5.31, 52.4]] }) }, { lat: 52.5, lng: 5.4 }]);
+  assert.deepEqual(leesVorm(drie).map(d => d.soort), ['V', 'L', 'P']); assert.deepEqual(leesVorm(drie)[0], g); assert.deepEqual(leesVorm(drie)[2].ringen, [[[52.5, 5.4]]]);
+  assert.equal(leesVorm(samen([{ vorm: drie }, { lat: 52, lng: 5 }])).length, 4); assert.ok(bijVorm(drie, { lat: 52.45, lng: 5.35 }));
+  const veel = samen(Array(100).fill({ vorm: vormVan({ type: 'Polygon', coordinates: [groot] }) })); assert.ok(veel.length <= 16000 && isVorm(veel) && leesVorm(veel).length === 100);
 });

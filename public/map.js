@@ -40,9 +40,13 @@ export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt } = {
 }
 
 /** Tekent een vlak of lijn. Geeft null als de vorm niet te lezen is. */
-export function vormLaag(v, stijl) { const g = leesVorm(v); return g && (g.vlak ? L.polygon(g.ringen, { bubblingMouseEvents: false, ...stijl }) : L.polyline(g.ringen[0], { bubblingMouseEvents: false, ...stijl })); }
+export function vormLaag(v, stijl, meer) {
+  const g = leesVorm(v); if (!g) return null; const van = s => g.filter(d => d.soort === s), o = s => ({ bubblingMouseEvents: false, ...stijl(s), ...meer }), V = van('V'), l = van('L');
+  const lagen = [V.length && L.polygon(V.map(d => d.ringen), o('V')), l.length && L.polyline(l.map(d => d.ringen[0]), o('L')), ...van('P').map(d => L.circleMarker(d.ringen[0][0], o('P')))].filter(Boolean);
+  return lagen.length > 1 ? L.featureGroup(lagen) : lagen[0];
+}
 const kleurVan = d => d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
-const vormStijl = d => ({ color: kleurVan(d), weight: d.config.vorm[0] === 'V' ? 2.5 : 6, fillOpacity: .3, opacity: .95 });
+const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: kleurVan(d), fillOpacity: 1 } : { color: kleurVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: .3, opacity: .95 };
 
 const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 };
 export function markers(map, onClick) {
@@ -54,7 +58,7 @@ export function markers(map, onClick) {
   const vorm = (m, d) => {
     const v = d.config?.vorm, k = v && v + kleurVan(d); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = null; if (!v) return;
     if (!doek) { map.createPane('vorm').style.zIndex = 390; doek = L.canvas({ pane: 'vorm', tolerance: 5, padding: .3 }); }
-    m.vorm = vormLaag(v, { ...vormStijl(d), renderer: doek })?.addTo(map).on('click', () => onClick(d.id));
+    m.vorm = vormLaag(v, vormStijl(d), { renderer: doek })?.addTo(map).on('click', () => onClick(d.id));
   };
   return (list, showValue) => {
     const ids = new Set(list.map(d => d.id));
@@ -78,7 +82,7 @@ export function markers(map, onClick) {
 }
 
 /** De vorm van één asset, alleen om te laten zien. */
-export const toonVorm = (map, d) => d?.config.vorm && vormLaag(d.config.vorm, { ...vormStijl({ ...d, status: 'ok' }), interactive: false })?.addTo(map);
+export const toonVorm = (map, d) => d?.config.vorm && vormLaag(d.config.vorm, vormStijl({ ...d, status: 'ok' }), { interactive: false })?.addTo(map);
 export function fit(map, pts, pad = 26, maxZoom = 15) {
   map.invalidateSize({ pan: false });
   if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { ...(pad.paddingTopLeft ? pad : { padding: [pad, pad] }), maxZoom, animate: false });

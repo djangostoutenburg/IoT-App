@@ -533,7 +533,7 @@ const form = {
   asset: async f => {
     const { id, type } = W, g = k => f[k] ? +f[k] : null, body = { name: f.name, lat: W.lat, lng: W.lng, config: { nummer: f.nummer, merk: f.merk, notitie: f.notitie, staat: f.staat, jaar: g('jaar'),
       ...('vol_dagen' in f && { vol_dagen: g('vol_dagen') }), ...('taak' in f && { taak: f.taak, dagen: g('dagen'), ...(!id && { sinds: Date.now() }), ...(f.laatst && { laatst: Math.min(Date.now(), +new Date(f.laatst + 'T12:00')) }) }) } };
-    if (id) { const v = byId(id)?.config.vorm; if (v && !bijVorm(v, W)) body.config.vorm = null; // verplaatst: dan klopt het vlak niet meer
+    if (id) { const o = byId(id), v = o?.config.vorm; if (v && (o.lat !== W.lat || o.lng !== W.lng) && !bijVorm(v, W)) body.config.vorm = body.config.bgt = null; // verplaatst: dan klopt het vlak niet meer
       await api('PATCH', '/devices/' + id, body); $('#dialog').close(); toast('Opgeslagen'); await load(); return go(); }
     const got = await api('POST', '/devices', { type, project: P.id, ...body }); plaats = { project: P.id, lat: body.lat, lng: body.lng }; await load(); if (got.bord && S.borden) S.borden[got.id] ??= got.bord;
     if (!byId(got.id)) await new Promise(r => setTimeout(r, 600)).then(load); go(); await baas.geplaatst(got.id);

@@ -1,6 +1,7 @@
-// De vorm van een asset die geen punt is, zoals een grasveld of haag. Bewaard als korte tekst: V (vlak) of L (lijn), daarna per ring de punten, ring na ring met een spatie ertussen.
-const MAX = 4000, GOED = /^[VL][?-~ ]{4,4000}$/;
-export const isVorm = v => typeof v === 'string' && GOED.test(v);
+// De vorm van een asset die geen gewoon punt is, zoals een grasveld, een haag of een paar vlakken samen. Bewaard als korte tekst: delen met een ! ertussen.
+// Elk deel begint met V (vlak), L (lijn) of P (punt), daarna per ring de punten, ring na ring met een spatie ertussen.
+const MAX = 4000, SAMEN = 16000, GOED = /^[VLP][?-~ ]{2,}(![VLP][?-~ ]{2,})*$/;
+export const isVorm = v => typeof v === 'string' && v.length <= SAMEN && GOED.test(v);
 
 const getal = v => { let n = v < 0 ? -2 * v - 1 : 2 * v, s = ''; while (n >= 32) { s += String.fromCharCode(n % 32 + 95); n = Math.floor(n / 32); } return s + String.fromCharCode(n + 63); };
 const pak = ring => { let a = 0, b = 0; return ring.map(([lng, lat]) => { const y = Math.round(lat * 1e6), x = Math.round(lng * 1e6), s = getal(y - a) + getal(x - b); a = y; b = x; return s; }).join(''); };
@@ -20,16 +21,25 @@ function rechter(l, grens) {
   }
   return l.filter((_, i) => blijft.has(i));
 }
-/** Van GeoJSON naar de korte tekst, of null als het een punt is. Grote vormen worden iets grover tot ze passen. */
-export function vormVan(g) {
-  const vlak = g.type.endsWith('Polygon'), c = g.type.startsWith('Multi') ? g.coordinates[0] : g.coordinates; if (!vlak && !g.type.endsWith('LineString')) return null;
-  for (let grens = .15; grens < 60; grens *= 1.6) {
-    const ringen = (vlak ? c.map(r => rechter(r, grens).slice(0, -1)).filter((r, i) => !i || r.length > 2) : [rechter(c, grens)]), s = (vlak ? 'V' : 'L') + ringen.map(pak).join(' ');
-    if (s.length <= MAX) return ringen[0].length > (vlak ? 2 : 1) ? s : null;
+/** Maakt de tekst van een lijst delen { soort, ringen: [[[lng, lat], …], …] }. Grote vormen worden iets grover tot ze passen. */
+function schrijf(delen, max) {
+  for (let grens = .15; grens < 400; grens *= 1.6) {
+    const s = delen.map(({ soort, ringen }) => {
+      const uit = soort === 'V' ? ringen.map(r => rechter([...r, r[0]], grens).slice(0, -1)).filter(r => r.length > 2) : ringen.map(r => rechter(r, grens));
+      return uit.length ? soort + uit.map(pak).join(' ') : null;
+    }).filter(Boolean).join('!');
+    if (s.length <= max) return s || null;
   }
   return null;
 }
-/** Terug naar { vlak, ringen: [[[lat, lng], …], …] }, of null. */
-export const leesVorm = v => isVorm(v) ? { vlak: v[0] === 'V', ringen: v.slice(1).split(' ').filter(Boolean).map(open) } : null;
+/** Van GeoJSON naar de korte tekst, of null als het een punt is. */
+export function vormVan(g) {
+  const vlak = g.type.endsWith('Polygon'), c = g.type.startsWith('Multi') ? g.coordinates[0] : g.coordinates; if (!vlak && !g.type.endsWith('LineString')) return null;
+  return schrijf([vlak ? { soort: 'V', ringen: c.map(r => r.slice(0, -1)) } : { soort: 'L', ringen: [c] }], MAX);
+}
+/** Terug naar een lijst delen { soort, ringen: [[[lat, lng], …], …] }, of null. */
+export const leesVorm = v => isVorm(v) ? v.split('!').map(d => ({ soort: d[0], ringen: d.slice(1).split(' ').filter(Boolean).map(open) })) : null;
+/** Voegt dingen { lat, lng, vorm } samen tot één vorm. */
+export const samen = l => schrijf(l.flatMap(o => (leesVorm(o.vorm) ?? [{ soort: 'P', ringen: [[[o.lat, o.lng]]] }]).map(d => ({ soort: d.soort, ringen: d.ringen.map(r => r.map(([a, b]) => [b, a])) }))), SAMEN);
 /** Ligt dit punt bij de vorm? Ruim genomen: binnen het kader. */
-export function bijVorm(v, p) { const l = leesVorm(v)?.ringen[0]; if (!l) return false; const s = i => l.map(q => q[i]), in_ = (w, a) => w >= Math.min(...a) - 2e-5 && w <= Math.max(...a) + 2e-5; return in_(p.lat, s(0)) && in_(p.lng, s(1)); }
+export function bijVorm(v, p) { const l = leesVorm(v)?.flatMap(d => d.ringen[0]); if (!l?.length) return false; const s = i => l.map(q => q[i]), in_ = (w, a) => w >= Math.min(...a) - 2e-5 && w <= Math.max(...a) + 2e-5; return in_(p.lat, s(0)) && in_(p.lng, s(1)); }

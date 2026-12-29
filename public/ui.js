@@ -66,6 +66,7 @@ const P = {
   menu: '<path d="M4 6h16M4 12h10M4 18h16M20 9l-3 3 3 3"/>',
   down: '<path d="m7 10 5 5 5-5"/>', pin: '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.700-4.700"/>',
+  koppel: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/>',
   left: '<path d="M19 12H5M11 6l-6 6 6 6"/>', right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   eye: '<path d="M2 12s3.500-6 10-6 10 6 10 6-3.500 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.500"/>',
@@ -114,7 +115,7 @@ export const aanBeurt = (d, dagen) => d.beurt ? !!d.beurt.dagen && (!d.eta || no
 export function feiten(d) {
   const c = d.config, t = TYPES[d.type], b = d.beurt;
   return [['Soort', t.label], ...(b ? [['Taak', b.dagen ? `${taak(d)}, ${elke(b.dagen)}` : taak(d)], ['Laatste keer', b.vorige ? ago(b.vorige) : 'nog niet'], ['Volgende keer', d.eta && new Date(d.eta).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })]] : []),
-    ['Staat', STAAT[c.staat]], ['Nummer', c.nummer], [t.merk ?? 'Merk of type', c.merk], [t.groep === 'groen' ? 'Geplant in' : 'Geplaatst in', c.jaar], ['Notitie', c.notitie], ['NFC-tag', d.nfc && 'Gekoppeld'], ['QR-code', d.blok && 'Geblokkeerd']].filter(x => x[1]);
+    ['Staat', STAAT[c.staat]], ['Nummer', c.nummer], [t.merk ?? 'Merk of type', c.merk], [t.groep === 'groen' ? 'Geplant in' : 'Geplaatst in', c.jaar], ['Notitie', c.notitie], ['NFC-tag', d.nfc && 'Gekoppeld'], ['Samengevoegd', c.bgt?.includes(' ') && `${c.bgt.split(' ').length} delen uit de BGT`], ['QR-code', d.blok && 'Geblokkeerd']].filter(x => x[1]);
 }
 const beurtStand = d => { if (!d.eta) return ''; const n = nogDagen(d); return n < 0 ? `${termijn(-n)} te laat` : n === 0 ? 'Vandaag' : n === 1 ? 'Morgen' : termijn(n); };
 const beurtHerkomst = d => d.beurt.taak === 'geen' ? (d.beurt.vorige ? `Laatst bezocht ${ago(d.beurt.vorige)}` : 'Alleen bijhouden') : `${taak(d)}, ${d.beurt.vorige ? `laatst ${ago(d.beurt.vorige)}` : 'nog niet gedaan'}`;

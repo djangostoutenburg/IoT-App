@@ -16,6 +16,10 @@ export const BGT = {
 /** Soorten die in de BGT een vlak of lijn zijn en geen punt. */
 export const VLAK = ['haag', 'gras', 'plantvak', 'hek', 'brug', 'vijver'];
 export const isBgtId = v => typeof v === 'string' && /^[A-Z]\d{4}\.[0-9a-zA-Z-]{8,60}$/.test(v);
+/** De nummers uit de BGT die bij een asset horen; bij een samengevoegde asset zijn dat er meer, met een spatie ertussen. */
+export const bgtIds = d => d.config?.bgt?.split(' ') ?? [];
+export const DELEN = 300;
+export const isBgtLijst = v => typeof v === 'string' && v.length < 2e4 && v.split(' ').length <= DELEN && v.split(' ').every(isBgtId);
 
 export const VAK = 16; // zoomstap van de vakken waarin we ophalen, ongeveer 370 meter breed
 const N = 2 ** VAK, lng = x => x / N * 360 - 180, lat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))) * 180 / Math.PI;
