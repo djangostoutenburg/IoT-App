@@ -35,6 +35,7 @@ const table = [
   ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); const d = dev(id), vak = b?.vak ?? null; if (vak !== null && !vakkenVan(d.config.vorm).some(v => v.k === vak)) throw new Error('Dit vak hoort niet meer bij het veld'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) d.config.laatst = Date.now(); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
   ['PATCH', /^\/devices\/(\d+)$/, (id, b) => { const d = dev(id); Object.assign(d, b, { config: conf(d.type, { ...d.config, ...b.config }) }); return ok; }],
   ['DELETE', /^\/devices\/(\d+)$/, id => { S.devices = S.devices.filter(d => d.id !== +id); delete visits[id]; zaken.borden = lijst('borden').filter(x => x.device !== +id); return ok; }],
+  ...(DEMO ? [['POST', /^\/projects$/], ['PUT', /^\/projects\/\d+$/], ['DELETE', /^\/projects\/\d+$/]].map(([m, re]) => [m, re, () => { throw new Error('In de demo is er één vast voorbeeldproject'); }]) : []),
   ['POST', /^\/projects$/, b => { const id = next++; S.projects.push({ id, ...b }); return { id }; }],
   ['PUT', /^\/projects\/(\d+)$/, (id, b) => { Object.assign(S.projects.find(p => p.id === +id), b); return ok; }],
   ['DELETE', /^\/projects\/(\d+)$/, id => { S.projects = S.projects.filter(p => p.id !== +id); return ok; }],
