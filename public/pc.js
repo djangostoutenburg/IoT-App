@@ -59,7 +59,7 @@ export function pc(x) {
   /* ---------- analyse ---------- */
   const A = { range: '30d', op: 'vol', rij: [] }, DUUR = { '7d': 7, '30d': 30, '90d': 90 };
   function analyse(el) {
-    put(el, html`<div class="tools"><div class="seg small">${[['7d', 'Laatste week'], ['30d', 'Laatste maand'], ['90d', '3 maanden']].map(([k, l]) => html`<button data-act="aduur" data-v="${k}" aria-pressed="${k === A.range}">${l}</button>`)}</div><p></p><button class="btn quiet small" data-act="acsv">CSV</button>${!x.S.org.zonder?.includes('rapport') && html`<button class="btn small" data-act="maandrapport">Maandrapport</button>`}<button class="btn quiet small" data-act="aprint">Afdrukken</button></div><div id="arap"></div>`);
+    put(el, html`<div class="tools"><div class="seg small">${[['7d', 'Laatste week'], ['30d', 'Laatste maand'], ['90d', '3 maanden']].map(([k, l]) => html`<button data-act="aduur" data-v="${k}" aria-pressed="${k === A.range}">${l}</button>`)}</div><p></p>${x.can('export') && html`<button class="btn quiet small" data-act="acsv">CSV</button>`}${x.can('export') && !x.S.org.zonder?.includes('rapport') && html`<button class="btn small" data-act="maandrapport">Maandrapport</button>`}<button class="btn quiet small" data-act="aprint">Afdrukken</button></div><div id="arap"></div>`);
     const update = async () => {
       const pid = x.P.id, range = A.range, got = await x.api('GET', `/report?project=${pid}&range=${range}`).catch(e => (toast(e.message), []));
       if (!$('#arap') || pid !== x.P.id || range !== A.range) return;

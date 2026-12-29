@@ -19,7 +19,7 @@ import { gebruikers } from './gebruikers.js';
 import { aanvragen, vraagAan } from './interesse.js';
 import { tickets } from './tickets.js';
 import { AAN, demobalk } from './demogeven.js';
-import { heeft } from './shared/rechten.js';
+import { heeft, kijkt, zicht } from './shared/rechten.js';
 import { dagenOver, verlopen } from './shared/abonnement.js';
 import { kleed } from './kleur.js';
 import { leesBord } from './shared/extra.js';
@@ -34,7 +34,10 @@ async function http(method, path, body) {
 }
 const PRE = window.borPreview;                       // alleen gezet in de losse voorbeeldversie
 const CLOUD = window.borCloud;                      // alleen gezet op Firebase
-const api = (PRE ?? CLOUD)?.api ?? http;
+const echt = (PRE ?? CLOUD)?.api ?? http;
+/** De beheerder kan de app bekijken zoals een andere rol hem ziet: { id, naam, rechten }. Dan wordt er niets opgeslagen. */
+let als = null;
+const api = async (m, pad, b) => { if (als && m !== 'GET') throw new Error(`Je kijkt mee als ${als.naam}. Stop eerst met meekijken om iets te wijzigen.`); return echt(m, pad, b); };
 let S = null, P = null, view = null, map = null, openId = null, source = null, stateSeq = 0;
 
 // Kleine voorkeuren, bewaard in deze browser.
@@ -45,8 +48,9 @@ const ORDER = { crit: 0, warn: 1, offline: 2, new: 3, ok: 4 };
 
 const wat = me => [me.role, me.rechten, me.zonder, verlopen(me.tot)].join(); // een andere rol: andere knoppen
 async function load() {
-  const seq = ++stateSeq, s = await api('GET', '/state');
+  const seq = ++stateSeq; let s = await api('GET', '/state');
   if (seq !== stateSeq) return;
+  if (als) s = zicht({ ...s, me: { ...s.me, role: als.id, rechten: als.rechten, hoofd: false } });
   const gepland = verplaatst(s.devices, s.klussen ?? []);
   const per = Map.groupBy ? Map.groupBy(s.alerts, a => a.device) : s.alerts.reduce((m, a) => m.set(a.device, [...m.get(a.device) ?? [], a]), new Map());
   for (const d of s.devices) {
@@ -88,16 +92,19 @@ const etaText = d => d.beurt ? d.eta && `${taak(d).toLowerCase()} ${(n => n < 0 
 
 /* ---------- schil ---------- */
 const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
-const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['prijzen', 'Prijzen', 'chart'], ['aanvragen', 'Aanvragen', 'mail'], ['tickets', 'Tickets', 'ticket'], ['instellingen', 'Instellingen', 'gear']], NIET_DEMO = ['projecten', 'instellingen', 'tickets'], magMeer = ([id]) => PRE?.rondleiding && NIET_DEMO.includes(id) || id === 'tickets' && PRE && !PRE.vrij ? false : ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : ['bedrijven', 'prijzen', 'aanvragen'].includes(id) ? S.me.hoofd : true;
+const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['prijzen', 'Prijzen', 'chart'], ['aanvragen', 'Aanvragen', 'mail'], ['tickets', 'Tickets', 'ticket'], ['instellingen', 'Instellingen', 'gear']], NIET_DEMO = ['projecten', 'instellingen', 'tickets'], magMeer = ([id]) => PRE?.rondleiding && NIET_DEMO.includes(id) || id === 'tickets' && PRE && !PRE.vrij ? false : ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : ['bedrijven', 'prijzen', 'aanvragen'].includes(id) ? S.me.hoofd : id === 'tickets' ? S.me.hoofd || can('ticket') : ziet(id);
 const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), bedrijven: el => team.bedrijven(el), prijzen: el => team.prijzen(el), aanvragen: el => post.scherm(el), tickets: el => hulp.scherm(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 if (PRE?.rondleiding) for (const v of NIET_DEMO) VIEWS[v] = () => { location.hash = 'kaart'; return null; }; // hoort niet in de demo: er is één vast voorbeeldproject
+/** Welk recht hoort bij een scherm. Een scherm dat hier niet staat, mag iedereen openen. */
+const ZIEN = { overzicht: () => TEL.matches ? 'zlijst' : 'zdash', analyse: 'zanalyse', meldingen: 'zmeld', rondes: 'zronde', planning: 'zplan', problemen: 'zprob', apparaten: 'zlijst', regels: 'zregels', projecten: 'zproject' };
+const ziet = id => { const r = ZIEN[id]; return !r || can(typeof r === 'function' ? r() : r); };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
   if (TEL.matches) return tel.shell();
   put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="BOR-IoT, naar de kaart">${S.org.logo ? html`<img class="klantlogo" src="${S.org.logo}" alt="${S.org.name}">` : LOGO}</a>
       <label class="switch"><span id="pname"></span>${icon('down', 18)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></div>
-    <nav class="pil" aria-label="Hoofdmenu">${NAV.map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}<span>${l}</span><em></em></a>`)}
+    <nav class="pil" aria-label="Hoofdmenu">${NAV.filter(([id]) => ziet(id)).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}<span>${l}</span><em></em></a>`)}
       <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span><em class="tel1" data-teller="samen"></em></summary><div class="menu2">${MEER.filter(magMeer).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}${['aanvragen', 'tickets'].includes(id) && html`<em class="tel1" data-teller="${id}"></em>`}</a>`)}${S.me.hoofd && html`<a href="demo" data-act="demogeven">${icon('eye', 19)}Demo geven</a>`}<p>${S.me.name}<small>${S.org.name}</small></p>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
       ${can('plaats') && html`<button class="plus2" data-act="add">${icon('plus', 19)}<span>Asset</span></button>`}</nav></header>
     <div class="regel"><button class="iconbtn" data-act="terug" aria-label="Terug">${icon('back', 24)}</button><h1 id="title"></h1></div>
@@ -124,7 +131,7 @@ function updateNav() {
 const present = () => Object.keys(TYPES).filter(t => S.devices.some(d => d.type === t));
 function go() {
   if (!S) return;
-  const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (!['apparaat', 'navigeer'].includes(name) || byId(id)) ? name : 'kaart';
+  const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (!['apparaat', 'navigeer'].includes(name) || byId(id)) && ziet(name) ? name : 'kaart';
   if ((v === 'apparaat' || v === 'navigeer') && byId(id).project !== P.id) choose(byId(id).project);
   map?.stop().remove(); map = null; rijen.n = 200; openId = v === 'apparaat' ? Number(id) : null; document.body.classList.remove('maxed');
   $('#view').className = 'v-' + v; $('#view').onchange = null; editing = false;
@@ -136,6 +143,13 @@ function go() {
 }
 let stappen = 0;
 addEventListener('hashchange', () => { stappen++; go(); });
+
+/** Begint of stopt met meekijken als een rol. */
+async function kijkAls(rol) {
+  als = rol; await load(); shell(); if (rol) location.hash = 'kaart'; else location.hash = 'gebruikers'; go();
+  $('#alsbalk')?.remove(); if (!rol) return;
+  const b = document.createElement('div'); b.id = 'alsbalk'; b.setAttribute('role', 'status'); put(b, html`${icon('eye', 20)}<span>Je kijkt mee als <b>${rol.naam}</b></span><button data-act="alsstop">Stop</button>`); document.body.append(b);
+}
 
 /* ---------- dashboard ---------- */
 const RANGES = [['24h', 'Laatste dag', 1], ['7d', 'Laatste week', 7], ['30d', 'Laatste maand', 30]];
@@ -247,7 +261,7 @@ const q = { text: '', status: '', soort: '', sort: 'status', om: false };
 const SORT = { status: (a, b) => ORDER[a.status] - ORDER[b.status], naam: (a, b) => a.name.localeCompare(b.name, 'nl'), stand: (a, b) => (b.value ?? -1e9) - (a.value ?? -1e9), eta: (a, b) => (a.eta ?? 9e15) - (b.eta ?? 9e15), soort: (a, b) => TYPES[a.type].label.localeCompare(TYPES[b.type].label, 'nl'), gemeten: (a, b) => (b.geleegd ?? 0) - (a.geleegd ?? 0) };
 function apparaten(el) {
   put(el, html`<div class="tools"><p class="note" id="count"></p><input id="q" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${q.text}">
-      <select id="qt" aria-label="Soort"><option value="">Alle soorten</option>${present().map(t => html`<option value="${t}" ${q.soort === t && 'selected'}>${TYPES[t].plural}</option>`)}</select><select id="qs" aria-label="Status"><option value="">Elke status</option>${Object.entries(ALGEMEEN).map(([k, t]) => html`<option value="${k}" ${q.status === k && 'selected'}>${t}</option>`)}</select>${can('code') && html`<button class="btn quiet" data-act="stickers">${icon('qr', 18)}QR-stickers</button>`}<button class="btn quiet" data-act="exportlijst">Lijst als CSV</button><button class="btn quiet" data-act="export">Logboek als CSV</button></div>
+      <select id="qt" aria-label="Soort"><option value="">Alle soorten</option>${present().map(t => html`<option value="${t}" ${q.soort === t && 'selected'}>${TYPES[t].plural}</option>`)}</select><select id="qs" aria-label="Status"><option value="">Elke status</option>${Object.entries(ALGEMEEN).map(([k, t]) => html`<option value="${k}" ${q.status === k && 'selected'}>${t}</option>`)}</select>${can('code') && html`<button class="btn quiet" data-act="stickers">${icon('qr', 18)}QR-stickers</button>`}${can('export') && html`<button class="btn quiet" data-act="exportlijst">Lijst als CSV</button>`}<button class="btn quiet" data-act="export">Logboek als CSV</button></div>
     <div class="panel"><table class="devices"><thead><tr>${[['naam', 'Naam', ''], ['soort', 'Soort', 'wide'], ['stand', 'Stand', ''], ['status', 'Status', ''], ['eta', 'Verwachting', 'wide'], ['gemeten', 'Laatst gedaan', 'wide']].map(([k, l, c]) => html`<th class="${c}" data-sort="${k}"><button data-act="sorteer" data-v="${k}">${l}${icon('caret', 13)}</button></th>`)}</tr></thead><tbody id="tb"></tbody></table><div id="tmeer"></div></div>`);
   const update = () => {
     $('#count').textContent = `${S.devices.length} ${S.devices.length === 1 ? 'asset' : 'assets'}`;
@@ -289,7 +303,7 @@ function meldingen(el) {
 function instellingen(el) {
   const admin = can('beheerder'), stijl = can('stijl'), plan = { ...PLANS[S.org.plan], ...S.org.limiet }, used = S.all.filter(d => !d.config.public).length;
   put(el, html`<div class="settings">
-    <section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} assets en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div>${admin && html`<div class="acts"><a class="btn quiet" href="#abonnement">${icon('kaartje', 19)}Bekijk abonnement</a></div>`}</section>
+    ${admin && html`<section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} assets en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div><div class="acts"><a class="btn quiet" href="#abonnement">${icon('kaartje', 19)}Bekijk abonnement</a></div></section>`}
     ${admin && html`<section class="panel"><h2>Gebruikers en rollen</h2><p>Voeg collega’s toe, geef ze een rol en bepaal per rol wat wel en niet mag.</p><div class="acts"><a class="btn quiet" href="#gebruikers">${icon('mensen', 19)}Gebruikers beheren</a>${S.me.hoofd && html`<a class="btn quiet" href="#bedrijven">${icon('bedrijf', 19)}Bedrijven</a><a class="btn quiet" href="#prijzen">${icon('chart', 19)}Prijzen</a><a class="btn quiet" href="#aanvragen">${icon('mail', 19)}Aanvragen</a><a class="btn quiet" href="demo" data-act="demogeven">${icon('eye', 19)}Demo geven</a>`}</div></section>`}
     ${magMeer(['tickets']) && html`<section class="panel"><h2>${S.me.hoofd ? 'Tickets' : 'Hulp nodig?'}</h2><p>${S.me.hoofd ? 'Vragen en problemen van al je klanten.' : 'Werkt er iets niet of heb je een vraag? Maak een ticket, dan kijkt BOR-IoT ernaar.'}</p><div class="acts"><a class="btn quiet" href="#tickets">${icon('ticket', 19)}${S.me.hoofd ? 'Bekijk tickets' : 'Hulp en tickets'}</a></div></section>`}
     ${stijl && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
@@ -307,23 +321,23 @@ const secret = (v, note) => html`<div class="secret"><code>${v}</code><button ty
 const D = { tab: 'dashboard', metric: null, range: '7d' };
 function openDevice(id) { D.tab = 'dashboard'; location.hash = 'apparaat-' + id; }
 function apparaat(el) {
-  const id = openId, d = byId(id), t = TYPES[d.type], op = can('werk'), pub = d.config.public, bin = d.type === 'bin', kaal = !!d.beurt, eigen = !pub && heeftCode(d.type);
+  const id = openId, d = byId(id), t = TYPES[d.type], op = can('werk'), pub = d.config.public, bin = d.type === 'bin', kaal = !!d.beurt, eigen = !pub && heeftCode(d.type), gesch = can('zgesch');
   if (!t.metrics.includes(D.metric) || D.last !== id) D.metric = primair(d);
   D.last = id;
   const rules = m => rulesFor(S.rules, d.type, byId(id).config, m);
-  const tabs = [['dashboard', 'Overzicht', 'grid'], !bin && !kaal && ['gegevens', 'Meetwaarden', 'list'], ['logboek', 'Logboek', 'bell']].filter(Boolean);
+  const tabs = [['dashboard', 'Overzicht', 'grid'], !bin && !kaal && ['gegevens', 'Meetwaarden', 'list'], ['logboek', 'Logboek', 'bell']].filter(Boolean).filter(([k]) => k === 'dashboard' || gesch);
   if (!tabs.some(x => x[0] === D.tab)) D.tab = 'dashboard';
-  const tabbladen = html`<nav class="tabs" aria-label="Onderdeel">${tabs.map(([k, l, ic]) => html`<button data-act="dtab" data-v="${k}" aria-pressed="${k === D.tab}">${icon(ic, 18)}${TEL.matches && k === 'gegevens' ? 'Metingen' : l}</button>`)}</nav>`;
+  const tabbladen = tabs.length > 1 && html`<nav class="tabs" aria-label="Onderdeel">${tabs.map(([k, l, ic]) => html`<button data-act="dtab" data-v="${k}" aria-pressed="${k === D.tab}">${icon(ic, 18)}${TEL.matches && k === 'gegevens' ? 'Metingen' : l}</button>`)}</nav>`;
   if (TEL.matches && D.tab === 'dashboard') return tel.apparaat(el, id, tabbladen);
   const metrics = kaal ? [] : bin ? ['fill'] : t.metrics.filter(m => m === t.primary || d.last[m] !== undefined);
   const meters = metrics.filter(m => m !== 'battery').slice(0, 2);
   const pick = html`<select id="dm" aria-label="Meetwaarde">${metrics.map(m => html`<option value="${m}" ${m === D.metric && 'selected'}>${METRICS[m].label}</option>`)}</select>`;
   put(el, html`${tabbladen}
-    ${D.tab === 'dashboard' && !kaal ? toolbar(D.range) : html`<div class="tools">${D.tab === 'gegevens' && period(D.range)}${liveBadge()}<p id="lead"></p></div>`}
+    ${D.tab === 'dashboard' && !kaal && gesch ? toolbar(D.range) : html`<div class="tools">${D.tab === 'gegevens' && period(D.range)}${liveBadge()}<p id="lead"></p></div>`}
     ${D.tab === 'dashboard' ? html`<div class="board">${meters.map((m, i) => widget('m-' + i, bin ? 'Hoe vol' : METRICS[m].label, '', 'c3 gaugew'))}
-      ${!kaal && widget('chart', bin ? 'Verloop' : meters.map(m => METRICS[m].label).join(' / '), html`<div class="plot"></div>`, meters.length === 1 ? 'c9' : 'c6')}
-      ${widget('now', 'Status', '', 'c5')}${widget('map', 'Kaart', html`<div id="map"></div>`, 'c7 flush')}
-      ${eigen && widget('info', bin ? 'Over deze bak' : 'Gegevens', '', 'c5')}${bin && !pub && widget('leeg', 'Legingen', '', 'c7')}${kaal && widget('log2', 'Logboek', html`<ul class="log" id="dlog"></ul>`, 'c7')}</div>`
+      ${!kaal && gesch && widget('chart', bin ? 'Verloop' : meters.map(m => METRICS[m].label).join(' / '), html`<div class="plot"></div>`, meters.length === 1 ? 'c9' : 'c6')}
+      ${widget('now', 'Status', '', !kaal && !gesch ? meters.length === 1 ? 'c9' : 'c6' : 'c5')}${widget('map', 'Kaart', html`<div id="map"></div>`, 'c7 flush')}
+      ${eigen && widget('info', bin ? 'Over deze bak' : 'Gegevens', '', 'c5')}${bin && !pub && gesch && widget('leeg', 'Legingen', '', 'c7')}${kaal && gesch && widget('log2', 'Logboek', html`<ul class="log" id="dlog"></ul>`, 'c7')}</div>`
     : D.tab === 'gegevens' ? widget('table', 'Meetwaarden', '', '', pick)
     : widget('log', 'Logboek', html`<ul class="log" id="dlog"></ul>`)}`);
   let draw; const keep = {};
@@ -334,6 +348,7 @@ function apparaat(el) {
       : pub && can('weg') && html`<p>Deze sensor is van ${pub.source}. Naam, plek en metingen komen daar vandaan.</p><div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder uit BOR-IoT</button></div>`}`);
   }
   async function log() {
+    if (!gesch) return;
     const x = await api('GET', '/devices/' + id).catch(() => null), el2 = $('#dlog');
     if (!x || !el2 || openId !== id) return;
     const rows = [...x.visits.map(v => [v.ts, v.kijk ? `${v.by}: vulgraad ingevuld, ${VOL[v.vol].toLowerCase()}` : `${v.by}: ${v.vak ? 'vak ' + (vakkenVan(d.config.vorm).findIndex(q => q.k === v.vak) + 1 || '') + ' ' : ''}${gedaan(d)?.toLowerCase() ?? 'bezocht'}${v.vol == null ? '' : ', was ' + VOL[v.vol].toLowerCase()}`]),
@@ -471,6 +486,7 @@ $('#dialog').addEventListener('close', e => { if (e.target.open) return; W?.map?
 /* ---------- acties ---------- */
 const LATER = 'Bewaard. Wordt verstuurd zodra er internet is.';
 const act = {
+  alsstop: () => kijkAls(null),
   open: e => openDevice(e.dataset.id), bekijk: e => { $('#dialog').close(); openDevice(e.dataset.id); }, add: e => e?.dataset.v ? assetForm(null, e.dataset.v) : kiesSoort(), aanpassen: e => assetForm(byId(e.dataset.id)),
   newproject: () => projectForm(), editproject: e => projectForm(S.projects.find(p => p.id === Number(e.dataset.id))), openproject: e => openProject(Number(e.dataset.id)),
   delproject: async e => { await api('DELETE', '/projects/' + e.dataset.id); $('#dialog').close(); await load(); toast('Project verwijderd'); location.hash.slice(1) === 'projecten' ? go() : location.hash = 'projecten'; },
@@ -514,14 +530,14 @@ const act = {
   kosten: () => kosten(), vraagaan: () => aanvraag(),
   mode: e => login(e.dataset.v),
 };
-const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, ritten: mijn => straat.ritten(mijn), problemen: () => straat.aantal(), openProject, projectForm, etaText, alertText });
-const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: v => tel.act.ronde({ dataset: { v } }), problemen: () => straat.aantal() });
+const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, ziet, byId, go, ritten: mijn => straat.ritten(mijn), problemen: () => straat.aantal(), openProject, projectForm, etaText, alertText });
+const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, can, byId, ronde: v => tel.act.ronde({ dataset: { v } }), problemen: () => straat.aantal() });
 const straat = werk({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, R, api, can, byId, refresh, rijd: ids => navi.ronde(ids), stops: () => ronde.stops(), opKaart: id => home.act.opkaart({ dataset: { id } }), visit: e => act.visit(e) });
 const plan = planner({ get S() { return S; }, get P() { return P; }, get view() { return view; }, tel: () => TEL.matches, R, api, can, byId, load, go, visit: e => act.visit(e), open: openDevice, opKaart: id => home.act.opkaart({ dataset: { id } }) });
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, auto: PRE?.auto, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
 const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
-const team = gebruikers({ get S() { return S; }, PRE, api, can, load });
+const team = gebruikers({ get S() { return S; }, PRE, api, can, load, kijkAls });
 const telOp = (k, n) => { tellers[k] = n; tellen(); };
 const hulp = tickets({ get S() { return S; }, PRE, api, tel: telOp });
 const post = aanvragen({ get S() { return S; }, PRE, api, tel: telOp, klant: (...a) => team.klant(...a), zetKlaar: o => team.zetKlaar(o) });

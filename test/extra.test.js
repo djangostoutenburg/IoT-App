@@ -100,7 +100,7 @@ test('problemen en rondes: controles en rechten', async () => {
   await doe('/problemen', { soort: 'kapot', device: 1, tekst: ' deksel los ' }); assert.deepEqual([z.problemen[0].tekst, z.problemen[0].project, z.problemen[0].by], ['deksel los', 1, 'Mo']);
   await assert.rejects(doe('/ritten', { naam: 'x', stops: [1], voor: 'u2', voor_naam: 'Bo' }), /Je mag geen ronde/); await assert.rejects(doe('/ritten', { naam: 'x', stops: [9], voor: 'u1' }), /project/);
   await doe('/ritten', { naam: 'x', stops: [1, 1], voor: 'u2', voor_naam: 'Bo' }, 'beheerder'); assert.deepEqual(z.ritten[0].stops, [1]);
-  await doe('/borden', { devices: [1] }); assert.match(z.borden[0].id, /^[0-9A-Z]{16}$/); assert.equal((await doe('/borden', { devices: [1] })).uit.nieuw, 0);
+  await doe('/borden', { devices: [1] }, 'beheerder'); assert.match(z.borden[0].id, /^[0-9A-Z]{16}$/); assert.equal((await doe('/borden', { devices: [1] }, 'beheerder')).uit.nieuw, 0); await assert.rejects(doe('/borden', { devices: [1] }), /rechten/); await assert.rejects(doe('/problemen/5/klaar', {}), /rechten/);
 });
 test('pdf heeft een kloppende inhoudsopgave', () => {
   const s = Buffer.from(pdf('Test (é)').tekst(10, 20, 'Haakje ) en € – é').nieuw().maak()).toString('latin1'), x = Number(/startxref\n(\d+)/.exec(s)[1]);

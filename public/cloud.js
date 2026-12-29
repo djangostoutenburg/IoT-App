@@ -8,7 +8,7 @@ import { kaartZoom, METRICS, TYPES, heeftCode, isAsset } from './shared/types.js
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { vakkenVan } from './shared/vorm.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
-import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
+import { heeft, isHoofd, rechtenVan, zicht, zonderNamen } from './shared/rechten.js';
 import { abonnementVan, limiet, vol } from './shared/abonnement.js';
 import { teamRoute } from './shared/team.js';
 import { LEER, VERS, bekijkBak, isVol } from './shared/schatting.js';
@@ -17,7 +17,7 @@ import { duid, meldingen, opgepakt, vakken, verwacht } from './shared/toets.js';
 const app = F.initializeApp(FIREBASE), auth = F.getAuth(app), db = F.getFirestore(app);
 if (location.hostname === '127.0.0.1') { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 const DAG = 864e5, BEWAAR = 30 * DAG, ok = { ok: true };
-const need = (goed, msg) => { if (!goed) throw new Error(msg); };
+const need = (goed, msg) => { if (!goed) throw new Error(msg); return true; };
 const FOUT = { 'auth/invalid-credential': 'E-mailadres of wachtwoord klopt niet', 'auth/wrong-password': 'E-mailadres of wachtwoord klopt niet', 'auth/user-not-found': 'E-mailadres of wachtwoord klopt niet', 'auth/user-disabled': 'Dit account is uitgezet',
   'auth/email-already-in-use': 'Er is al een account met dit e-mailadres', 'auth/invalid-email': 'Dit e-mailadres klopt niet', 'auth/weak-password': 'Kies een sterker wachtwoord',
   'auth/too-many-requests': 'Te veel pogingen, wacht even', 'auth/network-request-failed': 'Geen verbinding, probeer het opnieuw', 'auth/operation-not-allowed': 'Inloggen met e-mail staat nog uit in Firebase',
@@ -75,7 +75,7 @@ async function verbind() {
       const nu = [...acties.values()].filter(a => a.ts > Date.now() - LEER); if (!s.metadata.hasPendingWrites) winkel('readwrite', k => k.put({ org: l.org, l: nu }, 'acties')); return nu;
     }),
     volg('sensoren', F.query(F.collection(db, 'sensoren'), F.where('org', '==', l.org)), s => new Map(s.docs.map(d => [d.id, { ...d.data(), gezien: ms(d.data().gezien) }]))),
-  ]).then(() => bijwerken(l))).then(() => { l.alles = true; if (l.me.role === 'beheerder') ruimOp(); });
+  ]).then(() => bijwerken(l))).then(() => { l.alles = true; if (l.me.role === 'beheerder') { ruimOp(); rolBij(l).catch(e => console.warn('Rollen:', e.message)); } });
   l.klaar.catch(() => { if (L === l) sluit(); });
   return l.klaar;
 }
@@ -160,7 +160,7 @@ const { compare } = new Intl.Collator('nl'), alles = () => { const r = regels();
 
 /* ---------- controles ---------- */
 /** Ik, met wat er in ons abonnement zit. */
-const ik = () => ({ ...L.me, zonder: L.info.zonder ?? [] });
+const ik = () => ({ ...L.me, rechten: rechtenVan(L.me.role, L.info.rollen), zonder: L.info.zonder ?? [] });
 const mag = recht => need(heeft(ik(), recht), 'Hiervoor heb je geen rechten');
 const naam = (v, wat = 'een naam') => { v = String(v ?? '').trim(); need(v, `Vul ${wat} in`); need(v.length <= 120, 'Deze naam is te lang'); return v; };
 const plek = b => { need(Number.isFinite(b.lat) && Math.abs(b.lat) <= 90 && Number.isFinite(b.lng) && Math.abs(b.lng) <= 180, 'Deze plek klopt niet'); return { lat: b.lat, lng: b.lng }; };
@@ -204,6 +204,11 @@ const kistje = () => ({
   },
 });
 
+/** De rechten staan ook bij elke gebruiker, zodat de database ze zelf controleert. Kwamen er in een nieuwe versie rechten bij, dan zet de app van de beheerder ze hier goed. */
+async function rolBij(l) {
+  const scheef = (await F.getDocs(F.query(F.collection(db, 'users'), F.where('org', '==', l.org)))).docs.map(d => [d.ref, d.data(), rechtenVan(d.data().role, l.info.rollen)]).filter(([r, u, goed]) => r.id !== l.uid && u.role !== 'beheerder' && (u.rechten ?? []).join() !== goed.join());
+  if (!scheef.length) return; const batch = F.writeBatch(db); for (const [r, , rechten] of scheef.slice(0, 450)) batch.update(r, { rechten }); await batch.commit();
+}
 /** Haalt oude, opgeloste meldingen weg, hooguit één keer per dag. */
 async function ruimOp() {
   if (await winkel('readonly', k => k.get('opgeruimd')) > Date.now() - DAG) return;
@@ -290,16 +295,17 @@ const pushAf = async () => { const s = await abonnement().catch(() => null); if 
 const table = [
   ['GET', /^\/state$/, () => {
     const x = alles();
-    return { now: Date.now(), me: ik(), tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, ...abonnementVan({}, L.info), limiet: limiet(L.info), rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
-      projects: L.projects.map(p => ({ ...p })), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)).sort((a, b) => b.opened - a.opened), rules: regels() };
+    return zicht({ now: Date.now(), me: ik(), tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, ...abonnementVan({}, L.info), limiet: limiet(L.info), rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
+      projects: L.projects.map(p => ({ ...p })), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)).sort((a, b) => b.opened - a.opened), rules: regels() });
   }],
-  ['GET', /^\/alerts$/, () => alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
+  ['GET', /^\/alerts$/, () => mag('zmeld') && alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
   ['GET', /^\/trend$/, (_, b, q) => {
+    mag('zdash|zanalyse');
     const [span, s] = bereik(q), stap = Math.max(s, 3600e3), p = L.devices.filter(d => String(d.project) === q.get('project') && d.type === q.get('type')).flatMap(reeks);
     return vakken(p, q.get('metric'), Date.now() - span, stap, Math.floor(Date.now() / stap) * stap);
   }],
-  ['GET', /^\/devices\/(\d+)\/series$/, (id, b, q) => { const [span, stap] = bereik(q); return vakken(reeks(vind(L.devices, id)), q.get('metric'), Date.now() - span, stap); }],
-  ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(vind(L.devices, id), regels()).alerts.slice(0, 20), commands: [], visits: [...bezoekVan(Number(id))].reverse().slice(0, 20) })],
+  ['GET', /^\/devices\/(\d+)\/series$/, (id, b, q) => { mag('zgesch'); const [span, stap] = bereik(q); return vakken(reeks(vind(L.devices, id)), q.get('metric'), Date.now() - span, stap); }],
+  ['GET', /^\/devices\/(\d+)$/, id => mag('zgesch') && ({ alerts: bekijk(vind(L.devices, id), regels()).alerts.slice(0, 20), commands: [], visits: zonderNamen(ik(), [...bezoekVan(Number(id))].reverse().slice(0, 20)) })],
   ['POST', /^\/devices$/, async (_, b) => {
     mag('plaats'); need(isAsset(b.type), 'Kies wat je wilt plaatsen');
     need(L.devices.length < limiet(L.info).devices, vol(L.info, 'devices'));

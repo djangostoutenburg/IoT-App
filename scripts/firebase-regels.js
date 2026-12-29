@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { ALLES, HOOFD } from '../shared/rechten.js';
+import { ALLES, HOOFD, kijkt } from '../shared/rechten.js';
 import { BEGIN, bericht, maakCode, ritmeRegel } from '../shared/bord.js';
 const P = 'bor-iot', ROOT = `projects/${P}/databases/(default)/documents`, FS = `http://127.0.0.1:8080/v1/${ROOT}`;
 const enc = v => v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'string' ? { stringValue: v }
@@ -30,7 +30,7 @@ assert.equal(await commit(h.t, set('orgs/' + A, org(a)), set('users/' + a.id, li
 assert.equal(await commit(x.t, set('users/' + x.id, lid(A, 'beheerder'))), NEE, 'binnendringen bij een ander');
 assert.equal(await commit(x.t, set('users/' + x.id, lid(A, 'kijker'))), NEE);
 assert.equal(await commit(b.t, set('users/' + b.id, lid(A, 'beheerder'))), NEE, 'overstappen');
-assert.equal(await commit(a.t, set('users/' + m.id, lid(A, 'medewerker', 'Mo'))), OK); assert.equal(await commit(a.t, set('users/' + k.id, lid(A, 'kijker'))), OK);
+assert.equal(await commit(a.t, set('users/' + m.id, { ...lid(A, 'medewerker', 'Mo'), rechten: ['werk', 'meld', 'oplos', 'plaats', 'pas', 'code'] })), OK); assert.equal(await commit(a.t, set('users/' + k.id, lid(A, 'kijker'))), OK);
 assert.equal(await commit(m.t, set('users/' + m.id, { role: 'beheerder' }, mask('role'))), NEE, 'jezelf promoveren');
 assert.equal(await commit(a.t, set('orgs/' + A, { plan: 'stad' }, mask('plan'))), NEE);
 assert.equal(await commit(m.t, set('orgs/' + A, { sensor: { a: 1 } }, mask('sensor'))), OK); assert.equal(await commit(m.t, set('orgs/' + A, { rules: { a: 1 } }, mask('rules'))), NEE);
@@ -103,7 +103,9 @@ assert.equal(await commit(a.t, set('orgs/' + A, { rollen: { rhovenier: { naam: '
 const q5 = code(); assert.equal(await commit(a.t, set('borden/' + q5, bord)), OK);
 const probeer = { werk: () => set(`orgs/${A}/acties/${id()}`, { visit: 1, by: door }, now('ts')), meld: () => set(`orgs/${A}/problemen/${id()}`, { ...prob, by: door }, now('ts')), ronde: () => set(`orgs/${A}/ritten/${id()}`, { ...rit2, voor: a.id, by: door }, now('ts')), plaats: () => set(`orgs/${A}/devices/${id()}`, { name: 'x' }), pas: () => set(`orgs/${A}/devices/1`, { name: 'y' }, mask('name')),
   weg: () => del(`orgs/${A}/devices/bestaatniet`), code: () => set('borden/' + q5, { nfc: true }, mask('nfc')), blok: () => set('borden/' + q5, { blok: true }, mask('blok')), project: () => set(`orgs/${A}/projects/9`, { name: 'x' }), regels: () => set('orgs/' + A, { rules: { a: Date.now() } }, mask('rules')), stijl: () => set('stijl/' + A, stijl) };
-assert.deepEqual(Object.keys(probeer).sort(), [...ALLES].sort());
+{ for (const n of ['81', '82', '83']) assert.equal(await commit(a.t, set(`orgs/${A}/problemen/${n}`, { ...prob, by: door, soort: n === '83' ? 'vol' : 'kapot' }, now('ts'))), OK); assert.equal(await rol(r1, 'rhovenier', ['werk', 'meld']), OK);
+  assert.equal(await commit(r1.t, klaar(`orgs/${A}/problemen/81`, door)), NEE, 'oplossen is een eigen recht'); assert.equal(await commit(r1.t, klaar(`orgs/${A}/problemen/83`, door)), OK, 'legen lost een volle bak op'); assert.equal(await rol(r1, 'rhovenier', ['oplos']), OK); assert.equal(await commit(r1.t, klaar(`orgs/${A}/problemen/81`, door)), OK); }
+assert.deepEqual(Object.keys(probeer).sort(), ALLES.filter(r => !kijkt(r) && !['oplos', 'export', 'ticket'].includes(r)).sort());
 for (const [recht, doe] of Object.entries(probeer)) { assert.equal(await rol(r1, 'rhovenier', ALLES.filter(y => y !== recht)), OK); assert.equal(await commit(r1.t, doe()), NEE, 'zonder ' + recht); assert.equal(await rol(r1, 'rhovenier', [recht]), OK); assert.equal(await commit(r1.t, doe()), OK, 'met ' + recht); }
 assert.equal(await commit(a.t, set(`orgs/${A}/devices/7`, { name: 'Gras', config: { taak: 'maaien', laatst: 1 } })), OK); assert.equal(await rol(r1, 'rhovenier', ['werk']), OK);
 assert.equal(await commit(r1.t, set(`orgs/${A}/devices/7`, { config: { laatst: 5 } }, mask('config.laatst'))), OK, 'laatste keer bij werk'); assert.equal(await commit(r1.t, set(`orgs/${A}/devices/7`, { config: { taak: 'geen' } }, mask('config.taak'))), NEE);

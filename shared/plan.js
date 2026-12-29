@@ -2,6 +2,7 @@
 // losse klussen. Een dag is altijd een Nederlandse datum als tekst: 2026-12-31.
 import { TAKEN, TYPES } from './types.js';
 import { heelKlaar, taakVan } from './beurt.js';
+import { heeft, zonderNamen } from './rechten.js';
 import { nlTijd } from './toets.js';
 
 export const dagVan = t => nlTijd(t).datum;
@@ -97,5 +98,5 @@ export const planRoutes = [
   ['PUT', /^\/klussen\/(\d+)$/, 'ronde', async (k, id, b) => { await k.wijzig('klussen', id, klusVan(k, b)); return { ok: true }; }],
   ['POST', /^\/klussen\/(\d+)\/klaar$/, 'werk|ronde', async (k, id) => { await k.wijzig('klussen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
   ['DELETE', /^\/klussen\/(\d+)$/, 'ronde', async (k, id) => { await k.weg('klussen', id); return { ok: true }; }],
-  ['GET', /^\/klussen\/klaar$/, 'kijker', async k => (await k.klaar('klussen')).filter(y => y.titel)],
+  ['GET', /^\/klussen\/klaar$/, 'zplan', async k => zonderNamen(k.me, (await k.klaar('klussen')).filter(y => y.titel && (heeft(k.me, 'zteam') || y.klaar_by === k.me.name)))],
 ];

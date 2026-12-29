@@ -3,7 +3,7 @@ import { $, html, icon, put, renew, toast } from './ui.js';
 import { DELEN, PLANS, SOORTEN, dagenOver, limiet, verlopen } from './shared/abonnement.js';
 import { aboPrijs, pastIn, reken } from './shared/prijs.js';
 import { centen, geld, optelling, prijzen } from './prijzen.js';
-import { RECHTEN, ROLLEN_MAX, alleRollen } from './shared/rechten.js';
+import { HOORTBIJ, RECHTEN, ROLLEN_MAX, alleRollen, kijkt } from './shared/rechten.js';
 
 const kop = t => html`<header><h2>${t}</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
 const groepen = [...new Set(Object.values(RECHTEN).map(r => r[0]))].map(g => [g, Object.entries(RECHTEN).filter(([, r]) => r[0] === g)]);
@@ -21,9 +21,10 @@ export function gebruikers(x) {
   const keuze = (lijst, nu) => html`<label>Rol<select name="role">${lijst.map(r => html`<option value="${r.id}" ${r.id === nu && 'selected'}>${r.naam}</option>`)}</select></label>`;
 
   /* ---------- gebruikers en rollen ---------- */
-  const kaart = r => { const n = l.filter(u => u.role === r.id).length; return html`<section class="panel rolkaart"><header><h2>${r.naam}</h2><small>${n ? aantal(n, 'gebruiker', 'gebruikers') : 'Niemand'}</small></header>
-    <ul>${Object.entries(RECHTEN).map(([k, [, naam]]) => { const mag = r.rechten.includes(k); return html`<li class="${mag ? 'ja' : 'nee'}">${icon(mag ? 'check' : 'x', 17)}<span>${naam}<span class="sr">${mag ? ': mag wel' : ': mag niet'}</span></span></li>`; })}</ul>
-    ${r.id === 'beheerder' ? html`<p class="note">Mag altijd alles, ook gebruikers en rollen beheren. Deze rol staat vast.</p>` : !x.PRE?.rondleiding && !x.S.org.zonder?.includes('rollen') && html`<div class="acts"><button class="btn quiet" data-act="grol" data-id="${r.id}">${icon('gear', 18)}Aanpassen</button></div>`}</section>`; };
+  const zien = Object.keys(RECHTEN).filter(kijkt), doen = Object.keys(RECHTEN).filter(k => !kijkt(k)), magRol = () => !x.PRE?.rondleiding && !x.S.org.zonder?.includes('rollen');
+  const deel = (r, titel, ks) => { const ja = ks.filter(k => r.rechten.includes(k)); return html`<div class="roldeel"><h3>${titel}<span>${ja.length} van ${ks.length}</span></h3><div class="meter"><i style="width:${ja.length / ks.length * 100}%"></i></div><p>${ja.length === ks.length ? 'Alles' : ja.length ? ja.map(k => RECHTEN[k][1]).join(', ') : 'Niets extra. De kaart is er altijd'}</p></div>`; };
+  const kaart = r => { const n = l.filter(u => u.role === r.id).length; return html`<section class="panel rolkaart"><header><h2>${r.naam}</h2><small>${n ? aantal(n, 'gebruiker', 'gebruikers') : 'Niemand'}</small></header>${deel(r, 'Zien', zien)}${deel(r, 'Doen', doen)}
+    ${r.id === 'beheerder' ? html`<p class="note">Mag altijd alles, ook gebruikers, rollen en het abonnement beheren. Deze rol staat vast.</p>` : html`<div class="acts">${magRol() && html`<button class="btn" data-act="grol" data-id="${r.id}">${icon('gear', 18)}Instellen</button>`}${!x.PRE?.rondleiding && html`<button class="btn quiet" data-act="grolals" data-id="${r.id}">${icon('eye', 18)}Bekijk als</button>`}</div>`}</section>`; };
   function toon() {
     if (!$('#gvak')) return; const f = u => `${u.name} ${u.email} ${rolNaam(u)}`.toLowerCase().includes(zoek.toLowerCase()), z = l.filter(f);
     document.querySelectorAll('[data-act=gtab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === tab)); $('#gzoek').hidden = tab !== 'mensen' || l.length < 8;
@@ -45,10 +46,20 @@ export function gebruikers(x) {
       ${!zelf && html`<p class="note">Werkt iemand even niet? Zet dan <b>Mag inloggen</b> uit. Een verwijderd e-mailadres kun je niet altijd opnieuw toevoegen.</p>`}`);
   }
   function rol(id) {
-    const r = id ? rollen().find(y => y.id === id) : { naam: '', rechten: ['werk', 'meld'], eigen: true };
-    open(html`${kop(id ? `Rol ${r.naam}` : 'Nieuwe rol')}<form data-form="grol" data-id="${id ?? ''}">${r.eigen && html`<label>Naam<input name="naam" maxlength="40" required value="${r.naam}" placeholder="Bijvoorbeeld Hovenier"></label>`}
-      <p class="note">Bekijken mag iedereen die kan inloggen. Kies wat deze rol verder mag.</p>${groepen.map(([g, rs]) => html`<fieldset class="rechten"><legend>${g}</legend>${rs.map(([k, [, naam, uitleg]]) => html`<label><input type="checkbox" name="r_${k}" ${r.rechten.includes(k) && 'checked'}><span><b>${naam}</b><small>${uitleg}</small></span></label>`)}</fieldset>`)}
-      <div class="acts"><button class="btn">Opslaan</button>${id && r.eigen && html`<button type="button" class="btn danger" data-act="grolweg" data-sure data-id="${id}">Verwijder rol</button>`}</div></form>`);
+    const r = id ? rollen().find(y => y.id === id) : { ...rollen().find(y => y.id === 'medewerker'), naam: '', eigen: true };
+    const vak = ([g, rs]) => html`<fieldset class="rechten"><legend>${g}<button type="button" class="link" data-act="grolvak"></button></legend>${rs.map(([k, [, naam, uitleg]]) => html`<label><span><b>${naam}</b><small>${uitleg}</small></span><input type="checkbox" role="switch" class="schuif" name="r_${k}" ${r.rechten.includes(k) && 'checked'}></label>`)}</fieldset>`;
+    open(html`${kop(id ? `Rol ${r.naam}` : 'Nieuwe rol')}<form data-form="grol" data-id="${id ?? ''}" class="rolform">${r.eigen && html`<label>Naam<input name="naam" maxlength="40" required value="${r.naam}" placeholder="Bijvoorbeeld Hovenier"></label>`}
+      ${!id && html`<label>Begin met<select id="rolvan">${rollen().filter(y => y.id !== 'beheerder').map(y => html`<option value="${y.id}" ${y.id === 'medewerker' && 'selected'}>De rechten van ${y.naam}</option>`)}<option value="">Alles uit</option></select></label>`}
+      <h3 class="rolkop">${icon('eye', 20)}Wat ziet deze rol?</h3><p class="note">De kaart met assets ziet iedereen. De rest zet je hier aan of uit.</p>${groepen.filter(([, rs]) => kijkt(rs[0][0])).map(vak)}
+      <h3 class="rolkop">${icon('check', 20)}Wat mag deze rol doen?</h3>${groepen.filter(([, rs]) => !kijkt(rs[0][0])).map(vak)}
+      <div class="acts rolvoet"><button class="btn">Opslaan</button>${id && r.eigen && html`<button type="button" class="btn danger" data-act="grolweg" data-sure data-id="${id}">Verwijder rol</button>`}</div></form>`);
+    const f = $('form', dlg), vk = k => f.elements['r_' + k];
+    const bijwerken = () => f.querySelectorAll('fieldset').forEach(v => { $('legend .link', v).textContent = [...v.querySelectorAll('input')].every(i => i.checked) ? 'Alles uit' : 'Alles aan'; });
+    /** Wie iets mag doen, moet het ook kunnen zien. Andersom gaat het doen uit als het zien uitgaat. */
+    const volg = i => { const k = i.name.slice(2); if (i.checked) for (const y of HOORTBIJ[k] ?? []) vk(y).checked = true; else for (const [d, l] of Object.entries(HOORTBIJ)) if (l.includes(k)) vk(d).checked = false; };
+    f.onchange = e => { if (e.target.id === 'rolvan') { const nu = rollen().find(y => y.id === e.target.value)?.rechten ?? []; for (const k of Object.keys(RECHTEN)) vk(k).checked = nu.includes(k); } else if (e.target.name?.startsWith('r_')) volg(e.target); bijwerken(); };
+    dlg.rolvak = b => { const l = [...b.closest('fieldset').querySelectorAll('input')], aan = !l.every(i => i.checked); for (const i of l) i.checked = aan; l.forEach(volg); bijwerken(); };
+    bijwerken();
   }
 
   /* ---------- abonnement, voor de beheerder ---------- */
@@ -113,7 +124,7 @@ export function gebruikers(x) {
       ...geldzaken.act, prijsover: e => { const f = $('[data-form=bedrijf]', dlg); f.elements.prijs.value = (e.dataset.v / 100).toFixed(2).replace('.', ','); rekenMee(); },
       wens: e => { const v = e.dataset.v, nu = v === abo.plan; open(html`${kop(nu ? 'Verlengen of vraag' : `Abonnement ${PLANS[v].label} aanvragen`)}<form data-form="wens" data-v="${v}"><p>Je aanvraag gaat naar BOR-IoT. Je betaalt nog niets en er verandert nog niets.</p><label>Bericht<textarea name="tekst" maxlength="300" rows="3" placeholder="Mag leeg blijven"></textarea></label><div class="acts"><button class="btn">Verstuur aanvraag</button></div></form>`); },
       wensweg: async () => { await x.api('DELETE', '/abonnement/wens'); toast('Aanvraag ingetrokken'); await haalAbo(); }, wensja: e => pasAan(e.dataset.id, true), wensnee: async e => { await x.api('DELETE', `/bedrijven/${e.dataset.id}/wens`); toast('Aanvraag weggehaald'); await haalBedrijven(); },
-      gtab: e => { tab = e.dataset.v; toon(); }, gnieuw: () => tab === 'mensen' ? nieuweUser() : rol(), guser: e => user(e.dataset.id), grol: e => rol(e.dataset.id),
+      gtab: e => { tab = e.dataset.v; toon(); }, gnieuw: () => tab === 'mensen' ? nieuweUser() : rol(), guser: e => user(e.dataset.id), grol: e => rol(e.dataset.id), grolvak: e => dlg.rolvak(e), grolals: e => x.kijkAls(rollen().find(r => r.id === e.dataset.id)),
       greset: async e => { const u = wie(e.dataset.id), r = await x.api('POST', `/users/${u.id}/reset`); if (r.mail) { dlg.close(); toast(`Er is een mail gestuurd naar ${u.email}`); } else klaar('Nieuw wachtwoord', r, u.email); },
       gweg: async e => { await x.api('DELETE', '/users/' + e.dataset.id); dlg.close(); toast('Gebruiker verwijderd'); await bij(); },
       grolweg: async e => { await x.api('DELETE', '/rollen/' + e.dataset.id); dlg.close(); toast('Rol verwijderd'); await bij(); },

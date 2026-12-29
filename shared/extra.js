@@ -2,7 +2,7 @@
 // proefversie. Elk daarvan levert een 'kast' met: me, devices(), projects(), id(), NU, open(soort), klaar(soort), tussen(soort, van, tot),
 // zet(soort, id, o), wijzig(soort, id, o), weg(soort, id), foto(id), bezoeken(van, tot) en stijl(o).
 import { TYPES, heeftCode } from './types.js';
-import { heeft } from './rechten.js';
+import { heeft, zonderNamen } from './rechten.js';
 import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
@@ -67,12 +67,12 @@ export const extraRoutes = [
     await k.zet('problemen', id, { soort, tekst: t, project: p, device: d?.id ?? null, lat, lng, foto: !!b.foto, by: k.me.name, ts: k.NU, status: 'open' });
     return { id };
   }],
-  ['GET', /^\/problemen\/klaar$/, 'kijker', async k => {
+  ['GET', /^\/problemen\/klaar$/, 'zprob', async k => {
     const l = await Promise.all([k.klaar('problemen'), k.klaar('bewoners')]);
-    return [...l[0], ...l[1].flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project }] : []; })].sort((a, b) => b.klaar_ts - a.klaar_ts).slice(0, 60);
+    return zonderNamen(k.me, [...l[0], ...l[1].flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project }] : []; })].sort((a, b) => b.klaar_ts - a.klaar_ts).slice(0, 60));
   }],
-  ['GET', /^\/problemen\/(\d+)\/foto$/, 'kijker', async (k, id) => ({ data: await k.foto(id) })],
-  ['POST', /^\/problemen\/(\d+)\/klaar$/, 'meld', async (k, id, b) => { await k.wijzig(b.bewoner ? 'bewoners' : 'problemen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
+  ['GET', /^\/problemen\/(\d+)\/foto$/, 'zprob', async (k, id) => ({ data: await k.foto(id) })],
+  ['POST', /^\/problemen\/(\d+)\/klaar$/, 'oplos', async (k, id, b) => { await k.wijzig(b.bewoner ? 'bewoners' : 'problemen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
   ['DELETE', /^\/problemen\/(\d+)$/, 'weg', async (k, id, _, q) => { const b = q.get('bewoner'); if (!b && await k.foto(id).catch(() => null)) await k.weg('fotos', id); await k.weg(b ? 'bewoners' : 'problemen', id); return { ok: true }; }],
 
   ['POST', /^\/ritten$/, 'werk|ronde', async (k, _, b) => {
@@ -104,13 +104,13 @@ export const extraRoutes = [
   ['PUT', /^\/stijl$/, 'stijl', async (k, _, b) => { await k.stijl(stijlVan(b)); return { ok: true }; }],
 
   // Hoe vaak elke bak is geleegd en hoe vol hij dan was.
-  ['GET', /^\/report$/, 'kijker', async (k, _, b, q) => {
+  ['GET', /^\/report$/, 'zgesch|zanalyse|zdash', async (k, _, b, q) => {
     const nu = Date.now(), van = nu - ({ '30d': 30, '90d': 90 }[q.get('range')] ?? 7) * DAG, alle = (await k.bezoeken(van, nu)).filter(v => v.kijk || heelKlaar(v));
     return k.devices().filter(d => d.type === 'bin' && !d.config.public && String(d.project) === q.get('project') && (!q.get('device') || String(d.id) === q.get('device')))
       .map(d => ({ id: d.id, ...legingRapport(alle.filter(v => v.device === d.id), van, nu + 1, d.config.vol_dagen) }));
   }],
   ['GET', /^\/maand$/, 'kijker', async (k, _, b, q) => {
-    need(!k.me.zonder?.includes('rapport'), 'Het maandrapport zit niet in jullie abonnement');
+    need(!k.me.zonder?.includes('rapport'), 'Het maandrapport zit niet in jullie abonnement'); need(heeft(k.me, 'export'), 'Hiervoor heb je geen rechten');
     const m = /^(\d{4})-(\d{2})$/.exec(q.get('maand') ?? ''); need(m && m[2] >= 1 && m[2] <= 12, 'Kies een maand');
     const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), alle = (await k.bezoeken(van, tot)).filter(v => v.kijk || heelKlaar(v)), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
     const bakken = k.devices().filter(d => String(d.project) === p && d.type === 'bin' && !d.config.public).map(d => ({ id: d.id, name: d.name, ...legingRapport(alle.filter(v => v.device === d.id), van, tot, d.config.vol_dagen) }));

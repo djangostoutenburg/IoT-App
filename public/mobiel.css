@@ -116,3 +116,6 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}html{touch-action
 body.demo #dialog[open]{inset:0 0 auto;margin:calc(var(--boven) + 10px) auto 0;max-height:calc(100dvh - var(--boven) - var(--uhoog,300px) - 22px);width:calc(100% - 16px);border-radius:22px;padding-bottom:18px;animation:none}body.demo:not([data-scherm=kaart]):not([data-scherm=navigeer]) #view{padding-bottom:70dvh!important}body.demo .nonder{bottom:var(--uhoog,300px);max-height:calc(100dvh - var(--uhoog,300px) - var(--boven) - 14px);overflow:hidden}
 
 #demobalk{left:12px;bottom:calc(var(--onder) + 74px)}#demobalk.rit{left:auto;right:12px;bottom:calc(var(--onder) + 26px)}body:has(#nonder:not([hidden])) #demobalk.rit{bottom:auto;top:calc(var(--boven) + 12px);right:auto;left:12px}
+#alsbalk{bottom:calc(76px + var(--onder))}
+.rolvoet{bottom:calc(-22px - var(--onder));margin-bottom:calc(-22px - var(--onder));padding-bottom:calc(22px + var(--onder))}
+.plaatsknop+.doen{margin-top:8px}

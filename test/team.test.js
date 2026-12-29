@@ -75,3 +75,21 @@ test('een ticket: de klant vraagt, het hoofdaccount antwoordt, een ander ziet ni
   assert.equal((await a('PATCH', '/api/tickets/' + t.id, { status: 'antwoord' })).status, 400); assert.equal((await a('PATCH', '/api/tickets/' + t.id, { status: 'klaar' })).status, 200); assert.equal((await a('PATCH', '/api/tickets/' + t.id, { tekst: 'Toch niet' })).status, 200);
   const [n] = (await a('GET', '/api/tickets')).data; assert.equal(n.status, 'open', 'een reactie opent het ticket weer'); assert.equal(n.berichten.length, 2);
 });
+
+test('rechten om te zien: rollen van vroeger, de toestand en de routes', async () => {
+  const { ALLES, alleRollen, heeft, kijkt, rechtenVan, schoon, zicht } = await import('../shared/rechten.js');
+  assert.ok(!rechtenVan('medewerker').some(r => ['zdash', 'zanalyse', 'zlijst', 'zteam', 'plaats', 'pas'].includes(r))); assert.deepEqual(schoon(['ronde', 'x', 'constructor']), ['zplan', 'zteam', 'znamen', 'ronde'], 'plannen kan niet zonder de planning te zien');
+  const oud = { r1: { naam: 'Hovenier', rechten: ['werk', 'meld'] }, medewerker: { rechten: ['werk', 'code'] } }, r1 = rechtenVan('r1', oud); assert.ok(r1.includes('oplos') && ALLES.filter(kijkt).every(r => r1.includes(r)), 'een eigen rol van vroeger houdt alles');
+  assert.ok(rechtenVan('medewerker', oud).includes('code') && !rechtenVan('medewerker', oud).includes('zdash')); assert.deepEqual(alleRollen({ r1: { naam: 'A', rechten: ['werk'], v: 2 } }).at(-1).rechten, ['werk']);
+  const af = { role: 'medewerker', rechten: ['zplan', 'werk', 'ticket'], tot: 5 }; assert.deepEqual(['zplan', 'werk', 'ticket'].map(r => heeft(af, r)), [true, false, true], 'abonnement afgelopen');
+  const s = { devices: [{ id: 1, beurt: { vakken: [{ k: 'a', by: 'Bo' }] } }], visits: [{ by: 'Bo' }, { by: 'Mo' }], alerts: [{ ack_by: 'Bo' }], problemen: [{ by: 'Bo' }], ritten: [{ id: 1, voor: 'u2', voor_naam: 'Bo' }, { id: 2, voor: 'u1', voor_naam: 'Mo' }],
+    klussen: [{ id: 1, titel: 'Van Bo', voor: 'u2', voor_naam: 'Bo' }, { id: 2, titel: 'Van niemand', voor: '', voor_naam: '', by: 'Bo' }, { id: 3, titel: '', device: 1, voor: 'u2', voor_naam: 'Bo' }, { id: 4, titel: '', vast: { legen: { voor: 'u2', voor_naam: 'Bo' }, maaien: { voor: 'u1', voor_naam: 'Mo' } } }] };
+  const z = zicht({ ...s, me: { id: 'u1', name: 'Mo', role: 'r', rechten: ['zplan', 'werk'] } }); assert.ok(!/"Bo"|u2|Van Bo/.test(JSON.stringify({ ...z, me: 0 })), 'nergens een spoor van de collega'); assert.deepEqual([z.problemen.length, z.ritten.length, z.klussen.length, z.visits[1].by], [0, 1, 3, 'Mo']); assert.equal(z.klussen[1].voor, 'x', 'wel bezet');
+  const alles = zicht({ ...s, me: { id: 'u1', name: 'Mo', role: 'beheerder' } }); for (const k of Object.keys(s)) assert.deepEqual(alles[k], s[k]); assert.equal(s.visits[0].by, 'Bo', 'het origineel blijft');
+
+  const a = await signup('zien@test.nl', 'Zien'), p = (await a('POST', '/api/projects', { kind: 'project', name: 'P', ...place })).data.id, bak = (await a('POST', '/api/devices', { type: 'bin', name: 'Bak', project: p, ...place })).data.id;
+  const r = await a('POST', '/api/users', { name: 'Mo', email: 'mo-zien@test.nl', role: 'medewerker' }), m = client(); await eerste(m, 'mo-zien@test.nl', r.data.password); assert.equal((await a('POST', '/api/problemen', { soort: 'kapot', device: bak })).status, 200);
+  const dicht = [`/api/devices/${bak}`, `/api/report?project=${p}&range=7d`, `/api/trend?project=${p}&type=bin`, '/api/problemen/klaar', `/api/maand?project=${p}&maand=2026-01`, `/api/export.csv?project=${p}&type=bin`]; for (const u of dicht) { assert.equal((await m('GET', u)).status, /maand/.test(u) ? 400 : 403, u); assert.equal((await a('GET', u)).status, 200, u); }
+  assert.equal((await m('GET', '/api/state')).data.problemen.length, 0); assert.equal((await m('POST', '/api/problemen', { soort: 'vies', device: bak })).status, 200, 'melden mag wel'); assert.equal((await m('PATCH', '/api/devices/' + bak, { name: 'x' })).status, 403);
+  assert.equal((await a('PUT', '/api/rollen/medewerker', { rechten: ['zgesch', 'oplos'] })).status, 200); const s2 = (await m('GET', '/api/state')).data; assert.deepEqual(s2.me.rechten, ['zprob', 'zgesch', 'oplos']); assert.equal(s2.problemen.length, 2); assert.equal((await m('GET', dicht[0])).status, 200);
+});

@@ -13,9 +13,9 @@ export function thuis(x) {
   let gekozen, project = null, uit = false, lijnen = {}, wilBgt = false;
   const f = kaartfilter(x), maait = d => maaibaar(d) && x.can('werk');
 
-  const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Meetpunten worden opgehaald' : 'Plaats je eerste asset';
+  const leegkop = () => x.P.none ? 'Welkom bij BOR-IoT' : x.P.public && !x.PRE ? 'Meetpunten worden opgehaald' : x.can('plaats') ? 'Plaats je eerste asset' : 'Nog geen assets';
   const leeg = () => { const { P } = x, none = P.none; return html`<div class="tleeg"><h2>${leegkop()}</h2>
-    <p>${none ? 'Maak eerst een project of gemeente aan. Daarna plaats je alles wat er buiten staat.' : P.public && !x.PRE ? 'Ze verschijnen hier vanzelf, meestal binnen een minuut.' : `Een prullenbak, boom, speeltoestel, bank of iets anders. Kies wat het is en prik op de kaart waar het staat in ${P.name}. Je krijgt meteen een QR-sticker.`}</p>
+    <p>${!x.can(none ? 'project' : 'plaats') ? 'Zodra je beheerder hier iets heeft geplaatst, zie je het op de kaart.' : none ? 'Maak eerst een project of gemeente aan. Daarna plaats je alles wat er buiten staat.' : P.public && !x.PRE ? 'Ze verschijnen hier vanzelf, meestal binnen een minuut.' : `Een prullenbak, boom, speeltoestel, bank of iets anders. Kies wat het is en prik op de kaart waar het staat in ${P.name}. Je krijgt meteen een QR-sticker.`}</p>
     ${none ? x.can('project') && html`<button class="btn" data-act="newproject">${icon('plus')}Project aanmaken</button>` : x.can('plaats') && html`<button class="btn" data-act="add">${icon('plus')}Asset plaatsen</button>`}
     ${!none && x.can('project') && html`<button class="btn quiet" data-act="editproject" data-id="${P.id}">Project aanpassen</button>`}</div>`; };
 
@@ -58,7 +58,7 @@ export function thuis(x) {
       haal(d);
     }
     async function haal(d) {
-      if (d.beurt) return;
+      if (d.beurt || !x.can('zgesch')) return;
       const pts = await x.api('GET', `/devices/${d.id}/series?metric=${primair(d)}&range=7d`).catch(() => []);
       lijnen[d.id] = pts; if (gekozen === d.id && $('#tkaart')) toon();
     }

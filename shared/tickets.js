@@ -13,7 +13,7 @@ export const ticketRoutes = [
   // Het hoofdaccount ziet alles wat nog loopt, een gebruiker alleen de eigen tickets.
   ['GET', /^\/tickets$/, 'kijker', async k => vers(await k.tickets(k.me.hoofd ? { klaar: false } : { uid: String(k.me.id) }))],
   ['GET', /^\/tickets\/klaar$/, 'hoofd', async k => { const alle = await k.tickets({ klaar: true }), oud = alle.filter(t => t.laatst < Date.now() - BEWAAR); await Promise.all(oud.map(t => k.wegTicket(t.id))); return vers(alle.filter(t => !oud.includes(t))); }],
-  ['POST', /^\/tickets$/, 'kijker', async (k, _, b) => {
+  ['POST', /^\/tickets$/, 'ticket', async (k, _, b) => {
     need(Object.hasOwn(SOORT, b.soort ?? ''), 'Kies waar het over gaat'); const tel = kort(b.tel, 30, 'je telefoonnummer', false); need(!tel || /^\+?[\d\s()-]{6,30}$/.test(tel), 'Dit telefoonnummer klopt niet');
     const o = { soort: b.soort, titel: kort(b.titel, 120, 'een onderwerp'), tel, toestel: kort(b.toestel, 200, 'je toestel', false), berichten: [bericht(k, b.tekst)] };
     need((await k.tickets({ uid: String(k.me.id) })).filter(t => t.status !== 'klaar').length < OPEN, `Je hebt al ${OPEN} open tickets. Reageer in een bestaand ticket.`);

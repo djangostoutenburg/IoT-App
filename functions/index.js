@@ -6,7 +6,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
 import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
-import { isHoofd } from './shared/rechten.js';
+import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
@@ -18,14 +18,16 @@ async function sleutels() {
   await db.runTransaction(async t => { if ((await t.get(geheim)).exists) return; t.set(geheim, k); t.set(db.doc('openbaar/push'), { sleutel: k.publicKey }); });
   return (await geheim.get()).data();
 }
-async function stuur(org, bericht, filter = () => true) {
+/** recht: alleen naar wie dit mag zien. */
+async function stuur(org, bericht, filter = () => true, recht = 'kijker') {
   const l = (await db.collection(`orgs/${org}/push`).get()).docs.filter(d => voor(bericht, d.data()) && filter(d.data())); if (!l.length) return;
-  const k = await sleutels(), vapid = { subject: `https://${process.env.GCLOUD_PROJECT}.web.app`, publicKey: k.publicKey, privateKey: k.privateKey };
+  const k = await sleutels(), rollen = recht === 'kijker' ? {} : (await db.doc('orgs/' + org).get()).data()?.rollen, vapid = { subject: `https://${process.env.GCLOUD_PROJECT}.web.app`, publicKey: k.publicKey, privateKey: k.privateKey };
   const { ernst, ...inhoud } = bericht;
   await Promise.all(l.map(async d => {
     const s = d.data(), u = await db.doc('users/' + s.uid).get();
     if (u.data()?.org !== org || !goedAdres(s.endpoint)) return d.ref.delete(); // collega verwijderd
     if (u.data().uit || u.data().dicht) return; // account staat uit
+    if (!heeft({ role: u.data().role, rechten: rechtenVan(u.data().role, rollen) }, recht)) return;
     if (process.env.FUNCTIONS_EMULATOR) return console.log('PUSH', JSON.stringify(inhoud));
     try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(inhoud), { vapidDetails: vapid, TTL: 6 * 3600, urgency: 'high' }); }
     catch (e) { if ([404, 410].includes(e.statusCode)) await d.ref.delete(); else console.warn('Push mislukt', e.statusCode ?? e.message); }
@@ -45,11 +47,11 @@ export const meting = onDocumentUpdated('sensoren/{code}', async e => {
     const oud = (await t.get(ref)).data(); if (oud?.laatste === na.laatste) return null; // Firebase kan hetzelfde bericht twee keer aanbieden
     const r = bijMeting(p.device, na, oud?.stand ?? {}, p.rules); t.set(ref, { laatste: na.laatste, stand: r.stand }); return r.bericht;
   });
-  if (bericht) await stuur(na.org, bericht);
+  if (bericht) await stuur(na.org, bericht, undefined, 'zmeld');
 });
 export const ronde = onDocumentCreated('orgs/{org}/ritten/{id}', async e => { const r = e.data.data(), van = (await db.collection('users').where('org', '==', e.params.org).where('name', '==', r.by).get()).docs.map(d => d.id); if (!van.includes(r.voor)) await stuur(e.params.org, berichtRit(r), s => s.uid === r.voor); });
 export const klus = onDocumentCreated('orgs/{org}/klussen/{id}', async e => { const k = e.data.data(); if (!k.titel || !k.voor || (await db.doc('users/' + k.voor).get()).data()?.name === k.by) return; await stuur(e.params.org, berichtKlus(k), s => s.uid === k.voor); });
-export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name)); });
+export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name), undefined, 'zprob'); });
 /** Iemand vraagt op het inlogscherm een offerte of demo aan: een bericht naar het hoofdaccount. */
 export const interesse = onDocumentCreated('interesse/{id}', e => naarHoofd(berichtInteresse(e.data.data())));
 /** De klant geeft antwoord op een offerte. */

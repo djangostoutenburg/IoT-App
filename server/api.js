@@ -10,7 +10,7 @@ import { LEER, VERS, bekijkBak, isVol } from '../shared/schatting.js';
 import { BEGIN, afstanden, leesCode, meetwijze, offlineAfter, ritme, vast } from '../shared/bord.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoutes, extraStand, geleegd, leesBord, nieuwBord, volGemeld } from '../shared/extra.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited, hoofdMail } from './auth.js';
-import { alleRollen, heeft } from '../shared/rechten.js';
+import { zicht, zonderNamen, alleRollen, heeft } from '../shared/rechten.js';
 import { limiet, vol } from '../shared/abonnement.js';
 import { teamRoutes } from '../shared/team.js';
 import { ingest, changed, reevaluate } from './ingest.js';
@@ -197,7 +197,7 @@ export const routes = [
 
   ['GET', '/api/state', 'kijker', ({ user }) => {
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
-    return {
+    return zicht({
       ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw },
       org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
@@ -206,9 +206,9 @@ export const routes = [
       devices: l.map(d => ({ ...view(d), ...g.get(d.id)?.d })),
       alerts: [...all('SELECT * FROM alerts WHERE org = ? AND closed IS NULL', user.org).filter(a => !g.has(a.device)), ...[...g.values()].flatMap(x => x.alerts.filter(a => !a.closed))].sort((a, b) => b.opened - a.opened),
       rules: all('SELECT id,type,metric,op,value,severity,enabled FROM rules WHERE org = ? ORDER BY id', user.org),
-    };
+    });
   }],
-  ['GET', '/api/trend', 'kijker', ({ user, query }) => {
+  ['GET', '/api/trend', 'zdash|zanalyse', ({ user, query }) => {
     // Hele uren, en het lopende tijdvak telt nog niet mee: dan heeft pas een deel van de apparaten gemeten.
     const p = project(user.org, query.get('project')), type = typeOf(query.get('type')), [span, s] = range(query), step = Math.max(s, 3600e3), metric = query.get('metric') ?? TYPES[type].primary;
     need(TYPES[type].metrics.includes(metric), 'Onbekende meetwaarde');
@@ -259,15 +259,15 @@ export const routes = [
     changed(user.org);
     return { id: Number(id), bord, ...(!code && { key }) };
   }],
-  ['GET', '/api/devices/:id', 'kijker', ({ user, id }) => {
+  ['GET', '/api/devices/:id', 'zgesch', ({ user, id }) => {
     const d = device(user.org, id), g = schat(user.org, kast(user), [d]).get(d.id);
     return {
       alerts: g?.alerts.slice(0, 20) ?? all('SELECT * FROM alerts WHERE device = ? ORDER BY opened DESC LIMIT 20', d.id),
       commands: all('SELECT * FROM commands WHERE device = ? ORDER BY created DESC LIMIT 20', d.id),
-      visits: all('SELECT * FROM visits WHERE device = ? ORDER BY ts DESC LIMIT 20', d.id),
+      visits: zonderNamen(user, all('SELECT * FROM visits WHERE device = ? ORDER BY ts DESC LIMIT 20', d.id)),
     };
   }],
-  ['GET', '/api/devices/:id/series', 'kijker', ({ user, id, query }) => {
+  ['GET', '/api/devices/:id/series', 'zgesch', ({ user, id, query }) => {
     const d = device(user.org, id), [span, step] = range(query), g = schat(user.org, kast(user), [d]).get(d.id);
     if (g) return vakken(g.punten, metricOf(query.get('metric')), Date.now() - span, step);
     return all('SELECT ts / CAST(? AS INTEGER) * CAST(? AS INTEGER) ts, AVG(value) value FROM readings WHERE device = ? AND metric = ? AND ts > ? GROUP BY 1 ORDER BY 1',
@@ -314,7 +314,7 @@ export const routes = [
     return { ok: true };
   }],
 
-  ['GET', '/api/alerts', 'kijker', ({ user }) => {
+  ['GET', '/api/alerts', 'zmeld', ({ user }) => {
     const g = schat(user.org, kast(user), all('SELECT * FROM devices WHERE org = ?', user.org));
     return [...all('SELECT a.* FROM alerts a WHERE a.org = ? AND closed IS NOT NULL ORDER BY closed DESC LIMIT 100', user.org).filter(a => !g.has(a.device)), ...[...g.values()].flatMap(x => x.alerts.filter(a => a.closed))].sort((a, b) => b.closed - a.closed).slice(0, 100);
   }],
@@ -361,7 +361,7 @@ export const routes = [
     changed(user.org);
     return { token };
   }],
-  ['GET', '/api/export.csv', 'kijker', ({ user, query, res }) => {
+  ['GET', '/api/export.csv', 'export', ({ user, query, res }) => {
     const p = project(user.org, query.get('project')), type = typeOf(query.get('type')), [span] = range(query);
     const rows = all(`SELECT d.name, r.metric, r.ts, r.value FROM devices d JOIN readings r ON r.device = d.id
       WHERE d.project = ? AND d.type = ? AND r.ts > ? ORDER BY d.name, r.metric, r.ts LIMIT 500000`, p.id, type, Date.now() - span);
