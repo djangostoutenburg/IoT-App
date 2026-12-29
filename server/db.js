@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS project_skip(project INTEGER NOT NULL REFERENCES proj
 const add = (table, col, def) => db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(col) || db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
 add('orgs', 'sensor', 'TEXT');
-add('orgs', 'stijl', 'TEXT'); add('orgs', 'rollen', 'TEXT'); add('orgs', 'dicht', 'INTEGER NOT NULL DEFAULT 0'); add('users', 'uit', 'INTEGER NOT NULL DEFAULT 0');
+add('orgs', 'stijl', 'TEXT'); add('orgs', 'rollen', 'TEXT'); add('orgs', 'abo', 'TEXT'); add('orgs', 'dicht', 'INTEGER NOT NULL DEFAULT 0'); add('users', 'uit', 'INTEGER NOT NULL DEFAULT 0');
 add('devices', 'gezet', 'INTEGER');
 add('visits', 'vol', 'INTEGER'); add('visits', 'kijk', 'INTEGER'); add('visits', 'vak', 'TEXT'); add('visits', 'heel', 'INTEGER');
 add('devices', 'source', 'TEXT');

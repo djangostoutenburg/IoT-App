@@ -1,5 +1,5 @@
 import { all, get, run, tx } from './db.js';
-import { kaartZoom, KINDS, METRICS, TYPES, PLANS, heeftCode } from '../shared/types.js';
+import { kaartZoom, KINDS, METRICS, TYPES, heeftCode } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { vakkenVan } from '../shared/vorm.js';
 import { opgepakt, vakken } from '../shared/toets.js';
@@ -8,6 +8,7 @@ import { BEGIN, afstanden, leesCode, meetwijze, offlineAfter, ritme, vast } from
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoutes, extraStand, geleegd, leesBord, nieuwBord, volGemeld } from '../shared/extra.js';
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited, hoofdMail } from './auth.js';
 import { alleRollen, heeft } from '../shared/rechten.js';
+import { limiet, vol } from '../shared/abonnement.js';
 import { teamRoutes } from '../shared/team.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
@@ -97,7 +98,10 @@ const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.type FROM zake
 const open = code => { const b = bord(code); need(!JSON.parse(b.data).blok, GEBLOKKEERD, 403); return b; };
 
 /** Gebruikers, rollen en bedrijven (shared/team.js) in de database van deze server. */
-const bedrijf = o => o && { ...o, rollen: JSON.parse(o.rollen ?? '{}') }, persoon = u => u && { ...u, hoofd: hoofdMail(u.email) }, U = 'SELECT id, org, name, email, role, uit FROM users';
+const abo = id => { const o = get('SELECT plan, abo FROM orgs WHERE id = ?', Number(id)), { extra = {}, zonder = [], vanaf = 0, tot = 0, contract = null, wens = null } = JSON.parse(o?.abo ?? '{}'); return { plan: o?.plan, extra, zonder, vanaf, tot, contract, wens }; };
+const zetAbo = (id, n) => { const { plan: _, ...oud } = abo(id); run('UPDATE orgs SET abo = ? WHERE id = ?', JSON.stringify({ ...oud, ...n }), Number(id)); changed(Number(id)); };
+const bedrijf = o => o && { ...o, ...(({ contract, wens, ...a }) => a)(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}') }, persoon = u => u && { ...u, hoofd: hoofdMail(u.email) }, U = 'SELECT id, org, name, email, role, uit FROM users';
+const delen = ({ extra, zonder, vanaf, tot }) => ({ extra, zonder, vanaf, tot }), perOrg = wat => Object.fromEntries(all('SELECT id FROM orgs').map(o => [o.id, abo(o.id)[wat]]));
 const team = me => {
   const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', o, email(u.email), u.name, hash, u.role)) }; };
   return {
@@ -107,8 +111,9 @@ const team = me => {
     zetUser: (u, o) => { run('UPDATE users SET name = ?, role = ?, uit = ? WHERE id = ?', o.name, o.role ?? u.role, (o.uit ?? u.uit) ? 1 : 0, u.id); if (o.uit) run('DELETE FROM sessions WHERE user = ?', u.id); changed(u.org); },
     reset: async u => { const password = newToken('').slice(0, 14); run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(password), u.id); run('DELETE FROM sessions WHERE user = ?', u.id); return { password }; },
     wegUser: u => run('DELETE FROM users WHERE id = ?', u.id), zetRollen: (org, rollen) => { run('UPDATE orgs SET rollen = ? WHERE id = ?', JSON.stringify(rollen), org.id); changed(org.id); },
-    maakOrg: async (o, u) => { const m = await maak(null, { ...u, role: 'beheerder' }), id = tx(() => { const nr = createOrg(o.name); run('UPDATE orgs SET plan = ? WHERE id = ?', o.plan, nr); m.voeg(nr); return Number(nr); }); return { id, password: m.password }; },
-    zetOrg: (o, n) => { run('UPDATE orgs SET name = ?, plan = ?, dicht = ? WHERE id = ?', n.name, n.plan, n.dicht ? 1 : 0, o.id); if (n.dicht) run('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE org = ?)', o.id); changed(o.id); },
+    contract: id => abo(id).contract, wens: id => abo(id).wens, contracten: () => perOrg('contract'), wensen: () => perOrg('wens'), zetContract: (id, contract) => zetAbo(id, { contract }), zetWens: (id, wens) => zetAbo(id, { wens }),
+    maakOrg: async (o, u) => { const m = await maak(null, { ...u, role: 'beheerder' }), id = tx(() => { const nr = createOrg(o.name); run('UPDATE orgs SET plan = ? WHERE id = ?', o.plan, nr); zetAbo(nr, delen(o)); m.voeg(nr); return Number(nr); }); return { id, password: m.password }; },
+    zetOrg: (o, n) => { run('UPDATE orgs SET name = ?, plan = ?, dicht = ? WHERE id = ?', n.name, n.plan, n.dicht ? 1 : 0, o.id); zetAbo(o.id, delen(n)); if (n.dicht) run('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE org = ?)', o.id); changed(o.id); },
   };
 };
 const netjes = fn => async a => { try { return await fn(a); } catch (e) { throw e instanceof Fail || e.constructor !== Error ? e : new Fail(400, e.message); } };
@@ -170,8 +175,8 @@ export const routes = [
   ['GET', '/api/state', 'kijker', ({ user }) => {
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return {
-      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd },
-      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, plan: o.plan, rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
+      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder },
+      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
       projects: all('SELECT id, kind, name, lat, lng, zoom, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
@@ -191,9 +196,9 @@ export const routes = [
   }],
 
   ['POST', '/api/projects', 'project', ({ user, body }) => {
-    const p = projectOf(body), max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].projects;
+    const p = projectOf(body), a = abo(user.org), max = limiet(a).projects;
     need(!body.public || !limited('pub:' + user.org, 12, 600e3), 'Wacht even voor je weer openbare sensoren ophaalt', 429);
-    need(get('SELECT COUNT(*) n FROM projects WHERE org = ?', user.org).n < max, `Je abonnement gaat tot ${max} projecten`, 402);
+    need(get('SELECT COUNT(*) n FROM projects WHERE org = ?', user.org).n < max, vol(a, 'projects'), 402);
     const id = createProject(user.org, { ...p, public: body.public });
     changed(user.org); if (body.public) refill(id);
     return { id };
@@ -222,8 +227,8 @@ export const routes = [
     const lat = num(body.lat, -90, 90, 'Breedtegraad'), lng = num(body.lng, -180, 180, 'Lengtegraad');
     const conf = config(type, body.config), dev = eui(body.dev_eui), code = codeOf(body.code), key = code ?? newToken('pp_');
     const id = tx(() => {
-      const max = PLANS[get('SELECT plan FROM orgs WHERE id = ?', user.org).plan].devices;
-      need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n < max, `Je abonnement gaat tot ${max} assets`, 402);
+      const a = abo(user.org), max = limiet(a).devices;
+      need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n < max, vol(a, 'devices'), 402);
       return unique(() => run('INSERT INTO devices(org,project,type,name,lat,lng,key_hash,dev_eui,config,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
         user.org, p.id, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
     });

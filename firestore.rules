@@ -4,8 +4,11 @@ service cloud.firestore {
     function ik() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
     function lid(org) { return request.auth != null && ik().org == org && ik().get('uit', false) == false && ik().get('dicht', false) == false; }
     function beheert(org) { return lid(org) && ik().role == 'beheerder'; }
+    // Na de einddatum van het abonnement kan iedereen alleen nog kijken.
+    function loopt() { return ik().get('tot', 0) == 0 || ik().get('tot', 0) > request.time.toMillis(); }
+    function heeftdeel(org, d) { return !(d in get(/databases/$(db)/documents/orgs/$(org)).data.get('zonder', [])); }
     // Wat een rol mag staat bij de gebruiker zelf; de beheerder past dat aan. Zie shared/rechten.js.
-    function recht(org, r) { return lid(org) && (ik().role == 'beheerder' || r in ik().get('rechten', ik().role == 'medewerker' ? ['werk', 'meld', 'plaats', 'pas', 'code'] : [])); }
+    function recht(org, r) { return lid(org) && loopt() && (ik().role == 'beheerder' || r in ik().get('rechten', ik().role == 'medewerker' ? ['werk', 'meld', 'plaats', 'pas', 'code'] : [])); }
     // Het hoofdaccount van BOR-IoT, herkend aan de sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan.
     function hoofdmail(m) { return hashing.sha256(m.lower()).toHexString().lower() == '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'; }
     function hoofd() { return request.auth != null && hoofdmail(request.auth.token.email); }
@@ -13,28 +16,28 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if request.auth != null && (request.auth.uid == uid || beheert(resource.data.org) || hoofd());
-      allow list: if recht(resource.data.org, 'ronde') || hoofd();
+      allow list: if beheert(resource.data.org) || recht(resource.data.org, 'ronde') || hoofd();
       // Niemand maakt zelf een account: een beheerder voegt een collega toe, en het hoofdaccount iedereen.
-      allow create: if goed() && request.resource.data.keys().hasOnly(['org', 'name', 'email', 'role', 'rechten', 'dicht']) && tekst(request.resource.data.email, 200)
-        && (hoofd() || (request.auth.uid != uid && beheert(request.resource.data.org) && !('dicht' in request.resource.data)));
+      allow create: if goed() && request.resource.data.keys().hasOnly(['org', 'name', 'email', 'role', 'rechten', 'dicht', 'tot']) && tekst(request.resource.data.email, 200)
+        && (hoofd() || (request.auth.uid != uid && beheert(request.resource.data.org) && !('dicht' in request.resource.data) && request.resource.data.get('tot', 0) == ik().get('tot', 0)));
       allow update: if goed() && (
         (request.auth.uid == uid && beheert(resource.data.org) && wijzigt(['name'])) // je eigen rol pas je niet zelf aan
-        || (request.auth.uid != uid && !hoofdmail(resource.data.email) && ((beheert(resource.data.org) && wijzigt(['name', 'role', 'rechten', 'uit'])) || (hoofd() && wijzigt(['name', 'role', 'rechten', 'uit', 'dicht'])))));
+        || (request.auth.uid != uid && !hoofdmail(resource.data.email) && ((beheert(resource.data.org) && wijzigt(['name', 'role', 'rechten', 'uit'])) || (hoofd() && wijzigt(['name', 'role', 'rechten', 'uit', 'dicht', 'tot'])))));
       allow delete: if request.auth.uid != uid && !hoofdmail(resource.data.email) && (beheert(resource.data.org) || hoofd());
       function wijzigt(l) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(l); }
       function goed() {
         return request.auth != null && tekst(request.resource.data.name, 120) && request.resource.data.role.matches('^[a-z0-9]{2,20}$')
           && request.resource.data.get('rechten', []).hasOnly(['werk', 'meld', 'ronde', 'plaats', 'pas', 'weg', 'code', 'blok', 'project', 'regels', 'stijl'])
-          && request.resource.data.get('uit', false) is bool && request.resource.data.get('dicht', false) is bool;
+          && request.resource.data.get('uit', false) is bool && request.resource.data.get('dicht', false) is bool && request.resource.data.get('tot', 0) is int;
       }
     }
 
     match /orgs/{org} {
       allow get: if lid(org) || hoofd();
       allow list: if hoofd();
-      allow create: if hoofd() && request.resource.data.keys().hasOnly(['name', 'owner', 'plan']) && tekst(request.resource.data.name, 120) && tekst(request.resource.data.plan, 20);
-      allow update: if tekst(request.resource.data.name, 120) && ((beheert(org) && wijzigt(['name', 'sensor', 'rules', 'rollen'])) || (recht(org, 'pas') && wijzigt(['sensor'])) || (recht(org, 'stijl') && wijzigt(['name'])) || (recht(org, 'regels') && wijzigt(['rules']))
-        || (hoofd() && wijzigt(['name', 'plan', 'dicht']) && tekst(request.resource.data.plan, 20)));
+      allow create: if hoofd() && request.resource.data.keys().hasOnly(['name', 'owner', 'plan', 'extra', 'zonder', 'vanaf', 'tot']) && tekst(request.resource.data.name, 120) && tekst(request.resource.data.plan, 20);
+      allow update: if tekst(request.resource.data.name, 120) && ((beheert(org) && wijzigt(['rollen']) && !('rollen' in resource.data.get('zonder', []))) || (recht(org, 'pas') && wijzigt(['sensor'])) || (recht(org, 'stijl') && wijzigt(['name']) && !('stijl' in resource.data.get('zonder', []))) || (recht(org, 'regels') && wijzigt(['rules']))
+        || (hoofd() && wijzigt(['name', 'plan', 'dicht', 'extra', 'zonder', 'vanaf', 'tot']) && tekst(request.resource.data.plan, 20)));
       function wijzigt(l) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(l); }
 
       match /projects/{id} {
@@ -94,10 +97,22 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'klaar_by', 'klaar_ts']) && resource.data.status == 'open' && request.resource.data.status == 'klaar'
         && request.resource.data.klaar_by == ik().name && request.resource.data.klaar_ts == request.time;
     }
+    // Prijs en kenmerk: alleen voor de beheerder van het bedrijf zelf.
+    match /contracten/{org} {
+      allow get: if hoofd() || beheert(org);
+      allow list, write: if hoofd();
+    }
+    // Een beheerder vraagt een ander abonnement aan.
+    match /aanvragen/{org} {
+      allow get: if hoofd() || beheert(org);
+      allow list: if hoofd();
+      allow create, update: if beheert(org) && request.resource.data.keys().hasOnly(['plan', 'tekst', 'by', 'ts']) && tekst(request.resource.data.plan, 20) && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && request.resource.data.by == ik().name && request.resource.data.ts is int;
+      allow delete: if hoofd() || beheert(org);
+    }
     // Naam, kleur en logo van een organisatie: openbaar, want bewoners zien ze na het scannen.
     match /stijl/{org} {
       allow get: if true;
-      allow create, update: if recht(org, 'stijl') && request.resource.data.keys().hasOnly(['naam', 'kleur', 'logo']) && tekst(request.resource.data.naam, 120)
+      allow create, update: if recht(org, 'stijl') && heeftdeel(org, 'stijl') && request.resource.data.keys().hasOnly(['naam', 'kleur', 'logo']) && tekst(request.resource.data.naam, 120)
         && request.resource.data.kleur.matches('^#[0-9a-f]{6}$') && request.resource.data.logo is string && request.resource.data.logo.size() <= 45000 && (request.resource.data.logo == '' || request.resource.data.logo.matches('^data:image/(png|jpeg);base64,.*$'));
     }
     // De publieke sleutel voor pushberichten; alleen de server schrijft hem.

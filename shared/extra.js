@@ -108,6 +108,7 @@ export const extraRoutes = [
       .map(d => ({ id: d.id, ...legingRapport(alle.filter(v => v.device === d.id), van, nu + 1, d.config.vol_dagen) }));
   }],
   ['GET', /^\/maand$/, 'kijker', async (k, _, b, q) => {
+    need(!k.me.zonder?.includes('rapport'), 'Het maandrapport zit niet in jullie abonnement');
     const m = /^(\d{4})-(\d{2})$/.exec(q.get('maand') ?? ''); need(m && m[2] >= 1 && m[2] <= 12, 'Kies een maand');
     const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), alle = (await k.bezoeken(van, tot)).filter(v => v.kijk || heelKlaar(v)), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
     const bakken = k.devices().filter(d => String(d.project) === p && d.type === 'bin' && !d.config.public).map(d => ({ id: d.id, name: d.name, ...legingRapport(alle.filter(v => v.device === d.id), van, tot, d.config.vol_dagen) }));

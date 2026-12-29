@@ -40,7 +40,7 @@ export function thuis(x) {
     uit = false; el.classList.remove('uitgeklapt', 'gekozen');
     put(el, html`<div id="map"></div>${!n && html`<button class="tklap eerst" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel"><span>${leegkop()}</span>${icon('down', 18)}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${leeg()}</section>`}<div id="tkaart"></div>`);
-    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(); }), zoek: () => zoekt(), bgt: x.can('plaats') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
+    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(); }), zoek: () => zoekt(), bgt: x.can('plaats') && !x.S.org.zonder?.includes('bgt') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
     const basis = bgt(map, el, x, f.laatZien), lagen = filtervak(el, x, f, () => update());
     // Bij het openen de hele stad in beeld, of de zoom die bij het project is ingesteld.
     const begin = x.P.zoom ?? (tel ? 12 : 13);

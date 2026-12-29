@@ -1,11 +1,12 @@
 // De app op Firebase: inloggen via Authentication, gegevens in Firestore. Biedt app.js dezelfde aanroepen als de eigen server.
 import * as F from './vendor/firebase.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
-import { kaartZoom, METRICS, PLANS, TYPES, heeftCode, isAsset } from './shared/types.js';
+import { kaartZoom, METRICS, TYPES, heeftCode, isAsset } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { vakkenVan } from './shared/vorm.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
 import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
+import { abonnementVan, limiet, vol } from './shared/abonnement.js';
 import { teamRoute } from './shared/team.js';
 import { LEER, VERS, bekijkBak, isVol } from './shared/schatting.js';
 import { duid, meldingen, opgepakt, vakken, verwacht } from './shared/toets.js';
@@ -121,7 +122,9 @@ function bekijk(d, rules) {
 const alles = () => { const r = regels(); return [...L.devices].sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(d => bekijk(d, r)); };
 
 /* ---------- controles ---------- */
-const mag = recht => need(heeft(L.me, recht), 'Hiervoor heb je geen rechten');
+/** Ik, met wat er in ons abonnement zit. */
+const ik = () => ({ ...L.me, zonder: L.info.zonder ?? [] });
+const mag = recht => need(heeft(ik(), recht), 'Hiervoor heb je geen rechten');
 const naam = (v, wat = 'een naam') => { v = String(v ?? '').trim(); need(v, `Vul ${wat} in`); need(v.length <= 120, 'Deze naam is te lang'); return v; };
 const plek = b => { need(Number.isFinite(b.lat) && Math.abs(b.lat) <= 90 && Number.isFinite(b.lng) && Math.abs(b.lng) <= 180, 'Deze plek klopt niet'); return { lat: b.lat, lng: b.lng }; };
 const GEGEVENS = ['nummer', 'merk', 'jaar', 'staat', 'notitie', 'taak', 'dagen', 'laatst', 'sinds', 'bgt', 'vorm'];
@@ -140,7 +143,7 @@ const vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === 
 const bezoek = a => ({ device: a.visit, by: a.by, ts: a.op ?? a.ts, vol: a.vol ?? null, ...(a.kijk && { kijk: true }), ...(a.vak && { vak: a.vak, heel: !!a.heel }) });
 const bezoeken = () => [...L.acties.filter(a => a.visit).map(bezoek), ...wachtrij.filter(w => w.uid === L.uid && w.pad.endsWith('/visit')).map(w => ({ device: Number(w.pad.split('/')[2]), by: L.me.name, ts: w.op, vol: w.body.vol ?? null, ...(w.body.kijk && { kijk: true }), ...(w.body.vak && { vak: w.body.vak, heel: !!w.body.heel }) }))].sort((a, b) => a.ts - b.ts);
 const kistje = () => ({
-  NU, me: L.me, id: nieuwId, devices: () => L.devices, projects: () => L.projects, 
+  NU, me: ik(), id: nieuwId, devices: () => L.devices, projects: () => L.projects, 
   open: soort => L[soort], klaar: async soort => uit(await wacht(F.getDocs(F.query(...bron(soort), F.orderBy('klaar_ts', 'desc'), F.limit(50))))),
   tussen: async (soort, van, tot) => uit(await wacht(F.getDocs(F.query(...bron(soort), F.where('ts', '>=', F.Timestamp.fromMillis(van)), F.where('ts', '<', F.Timestamp.fromMillis(tot)))))),
   zet: async (soort, id, o) => {
@@ -205,19 +208,21 @@ async function maakLogin(email, bewaar) {
   await F.signOut(a2); return { ...uit, password };
 }
 async function nieuwBedrijf(o, u) {
-  const ref = F.doc(F.collection(db, 'orgs')), batch = F.writeBatch(db); batch.set(ref, { name: o.name, plan: o.plan, owner: u.id }); batch.set(F.doc(db, 'users', u.id), { org: ref.id, name: u.name, email: u.email, role: 'beheerder' });
+  const ref = F.doc(F.collection(db, 'orgs')), batch = F.writeBatch(db); batch.set(ref, { ...o, owner: u.id }); batch.set(F.doc(db, 'users', u.id), { org: ref.id, name: u.name, email: u.email, role: 'beheerder', ...(o.tot && { tot: o.tot }) });
   await wacht(batch.commit()); return { id: ref.id };
 }
 const teamkast = () => {
   const lees = async bron => Promise.all((await wacht(F.getDocs(bron))).docs.map(persoon)), persoon = async d => ({ id: d.id, ...d.data(), hoofd: await isHoofd(d.data().email) }), U = F.collection(db, 'users'), van = id => F.doc(db, 'users', String(id));
+  const los = async (soort, id) => (await wacht(F.getDoc(F.doc(db, soort, id)))).data() ?? null, elk = async soort => Object.fromEntries((await wacht(F.getDocs(F.collection(db, soort)))).docs.map(d => [d.id, d.data()]));
   const bij = (org, o, l, p) => { if (l.length > 450) throw new Error('Dit zijn te veel gebruikers tegelijk'); const batch = F.writeBatch(db); batch.update(F.doc(db, 'orgs', org.id), o); l.forEach(u => batch.update(van(u.id), p)); return wacht(batch.commit()); };
   return {
-    me: L.me, users: async org => (await lees(org === null ? U : F.query(U, F.where('org', '==', org)))).sort((a, b) => a.name.localeCompare(b.name, 'nl')),
+    me: ik(), users: async org => (await lees(org === null ? U : F.query(U, F.where('org', '==', org)))).sort((a, b) => a.name.localeCompare(b.name, 'nl')),
     user: async id => { const s = await wacht(F.getDoc(van(id))).catch(() => null); return s?.exists() ? persoon(s) : null; }, org: async id => { const s = await wacht(F.getDoc(F.doc(db, 'orgs', String(id)))); return s.exists() ? { id: s.id, ...s.data() } : null; },
     orgs: async () => (await wacht(F.getDocs(F.collection(db, 'orgs')))).docs.map(d => ({ id: d.id, ...d.data() })),
-    maakUser: (org, u) => maakLogin(u.email, async user => { await wacht(F.setDoc(van(user.uid), { org: org.id, name: u.name, email: user.email, role: u.role, rechten: u.rechten, ...(org.dicht && { dicht: true }) })); }),
+    maakUser: (org, u) => maakLogin(u.email, async user => { await wacht(F.setDoc(van(user.uid), { org: org.id, name: u.name, email: user.email, role: u.role, rechten: u.rechten, ...(org.dicht && { dicht: true }), ...(org.tot && { tot: org.tot }) })); }),
     zetUser: (u, o) => wacht(F.updateDoc(van(u.id), o)), wegUser: u => wacht(F.deleteDoc(van(u.id))), reset: async u => { await F.sendPasswordResetEmail(auth, u.email); return { mail: true }; },
-    zetRollen: (org, rollen, l, rechten) => bij(org, { rollen }, l, { rechten }), maakOrg: (o, u) => maakLogin(u.email, user => nieuwBedrijf(o, { id: user.uid, name: u.name, email: user.email })), zetOrg: (org, o, l) => bij(org, o, l, { dicht: o.dicht }),
+    zetRollen: (org, rollen, l, rechten) => bij(org, { rollen }, l, { rechten }), maakOrg: (o, u) => maakLogin(u.email, user => nieuwBedrijf(o, { id: user.uid, name: u.name, email: user.email })), zetOrg: (org, o, l) => bij(org, o, l, { dicht: o.dicht, tot: o.tot }),
+    contract: id => los('contracten', id), wens: id => los('aanvragen', id), contracten: () => elk('contracten'), wensen: () => elk('aanvragen'), zetContract: (id, c) => wacht(F.setDoc(F.doc(db, 'contracten', id), c)), zetWens: (id, w) => wacht(w ? F.setDoc(F.doc(db, 'aanvragen', id), w) : F.deleteDoc(F.doc(db, 'aanvragen', id))),
   };
 };
 
@@ -230,7 +235,7 @@ const pushAf = async () => { const s = await abonnement().catch(() => null); if 
 const table = [
   ['GET', /^\/state$/, () => {
     const x = alles();
-    return { now: Date.now(), me: { ...L.me }, tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, plan: L.info.plan, rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
+    return { now: Date.now(), me: ik(), tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, ...abonnementVan({}, L.info), limiet: limiet(L.info), rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
       projects: L.projects.map(p => ({ ...p })), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)).sort((a, b) => b.opened - a.opened), rules: regels() };
   }],
   ['GET', /^\/alerts$/, () => alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
@@ -242,7 +247,7 @@ const table = [
   ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(vind(L.devices, id), regels()).alerts.slice(0, 20), commands: [], visits: bezoeken().filter(v => String(v.device) === id).reverse().slice(0, 20) })],
   ['POST', /^\/devices$/, async (_, b) => {
     mag('plaats'); need(isAsset(b.type), 'Kies wat je wilt plaatsen');
-    const max = PLANS[L.info.plan].devices; need(L.devices.length < max, `Je abonnement gaat tot ${max} assets`);
+    need(L.devices.length < limiet(L.info).devices, vol(L.info, 'devices'));
     const id = nieuwId(), bord = heeftCode(b.type) ? nieuwBord() : undefined, batch = F.writeBatch(db), d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: conf(b.type, b.config ?? {}) };
     batch.set(docIn('devices', id), d); if (bord) batch.set(F.doc(db, 'borden', bord), { org: L.org, device: id, naam: TYPES[d.type].label, soort: d.type });
     await wacht(batch.commit()); return { id, bord };
@@ -266,7 +271,7 @@ const table = [
   ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('werk'); const vol = b?.vol ?? null, kijk = b?.kijk === true; need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); const d = vind(L.devices, id), vak = b?.vak ?? null; need(vak === null || vakkenVan(d.config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld'); await zetActie(b, { visit: Number(id), ...(vol !== null && { vol }), ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) await wacht(F.updateDoc(docIn('devices', id), { 'config.laatst': Math.max(d.config.laatst ?? 0, b?.op ?? Date.now()) })); if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
   ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('werk'); return zetActie(b, { alert: id }); }],
   ['POST', /^\/projects$/, async (_, b) => {
-    mag('project'); const max = PLANS[L.info.plan].projects; need(L.projects.length < max, `Je abonnement gaat tot ${max} projecten`);
+    mag('project'); need(L.projects.length < limiet(L.info).projects, vol(L.info, 'projects'));
     const id = nieuwId(); await wacht(F.setDoc(docIn('projects', id), project(b))); return { id };
   }],
   ['PUT', /^\/projects\/(\d+)$/, async (id, b) => { mag('project'); await wacht(F.updateDoc(docIn('projects', id), project(b))); return ok; }],

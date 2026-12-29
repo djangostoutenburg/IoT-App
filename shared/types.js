@@ -109,11 +109,7 @@ export const TYPES = {
 export const heeftCode = type => isAsset(type) && type !== 'gras';
 export const isAsset = type => Object.hasOwn(TYPES, type ?? '') && !!TYPES[type].groep;
 
-export const PLANS = {
-  proef: { label: 'Proef', devices: 50, projects: 2 },
-  team: { label: 'Team', devices: 500, projects: 25 },
-  stad: { label: 'Stad', devices: 5000, projects: 500 },
-};
+export { PLANS } from './abonnement.js';
 
 /** Zoom waarmee de kaart van een project opent; null is automatisch. */
 export const kaartZoom = z => Number.isInteger(z) && z >= 8 && z <= 19 ? z : null;

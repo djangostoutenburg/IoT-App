@@ -33,10 +33,10 @@ export const cookie = (v, age) =>
 export const sidOf = req => /(?:^|;\s*)sid=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
 export function userOf(req) {
   const sid = sidOf(req);
-  const u = sid && get(`SELECT u.id, u.org, u.email, u.name, u.role, o.rollen FROM sessions s JOIN users u ON u.id = s.user JOIN orgs o ON o.id = u.org
+  const u = sid && get(`SELECT u.id, u.org, u.email, u.name, u.role, o.rollen, o.abo FROM sessions s JOIN users u ON u.id = s.user JOIN orgs o ON o.id = u.org
     WHERE s.hash = ? AND s.expires > ? AND u.uit = 0 AND o.dicht = 0`, sha(sid), Date.now());
   if (!u) return null;
-  const { rollen, ...rest } = u; return { ...rest, rechten: rechtenVan(u.role, JSON.parse(rollen ?? '{}')), hoofd: hoofdMail(u.email) };
+  const { rollen, abo, ...rest } = u, { tot = 0, zonder = [] } = JSON.parse(abo ?? '{}'); return { ...rest, tot, zonder, rechten: rechtenVan(u.role, JSON.parse(rollen ?? '{}')), hoofd: hoofdMail(u.email) };
 }
 
 // Eenvoudige teller per sleutel in het geheugen; genoeg voor één serverproces.

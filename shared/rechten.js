@@ -1,4 +1,6 @@
 // Rollen en rechten: wie mag wat. Eén lijst voor het scherm, de eigen server en Firebase; firestore.rules controleert dezelfde namen.
+import { verlopen } from './abonnement.js';
+
 export const RECHTEN = {
   werk: ['Buiten', 'Werk afvinken', 'Legen, maaien, water geven, controleren en rondes rijden'],
   meld: ['Buiten', 'Problemen melden en oplossen', 'Ook meldingen van bewoners afhandelen'],
@@ -22,8 +24,8 @@ export function alleRollen(rollen = {}) {
 }
 export const schoon = l => ALLES.filter(r => Array.isArray(l) && l.includes(r));
 export const rechtenVan = (role, rollen) => alleRollen(rollen).find(r => r.id === role)?.rechten ?? [];
-/** Mag deze gebruiker dit? 'kijker' is iedereen die is ingelogd, 'beheerder' alleen de beheerder, 'hoofd' alleen het hoofdaccount. a|b: een van beide is genoeg. */
-export const heeft = (me, r) => r.split('|').some(y => y === 'kijker' || (y === 'hoofd' ? !!me.hoofd : me.role === 'beheerder' || (y !== 'beheerder' && (me.rechten ?? VAST[me.role]?.[1] ?? []).includes(y))));
+/** Mag deze gebruiker dit? 'kijker' is iedereen die is ingelogd, 'beheerder' alleen de beheerder, 'hoofd' alleen het hoofdaccount. a|b: een van beide is genoeg. Is het abonnement afgelopen, dan kan iedereen alleen nog kijken. */
+export const heeft = (me, r) => r.split('|').some(y => y === 'kijker' || (y === 'hoofd' ? !!me.hoofd : y !== 'beheerder' && (verlopen(me.tot) || me.zonder?.includes(y)) ? false : me.role === 'beheerder' || (y !== 'beheerder' && (me.rechten ?? VAST[me.role]?.[1] ?? []).includes(y))));
 
 /** Het hoofdaccount van BOR-IoT, als sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan. Staat ook in firestore.rules. */
 export const HOOFD = '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5';

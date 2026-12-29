@@ -15,6 +15,7 @@ import { werk } from './werk.js';
 import { beheer } from './beheer.js';
 import { gebruikers } from './gebruikers.js';
 import { heeft } from './shared/rechten.js';
+import { dagenOver, verlopen } from './shared/abonnement.js';
 import { kleed } from './kleur.js';
 import { leesBord } from './shared/extra.js';
 import { toonVorm, makeMap, markers, fit, pickPoint, projectPins } from './map.js';
@@ -37,7 +38,7 @@ const can = recht => heeft(S.me, recht); // zie shared/rechten.js
 const byId = id => S.all.find(d => d.id === Number(id));
 const ORDER = { crit: 0, warn: 1, offline: 2, new: 3, ok: 4 };
 
-const wat = me => me.role + me.rechten; // een andere rol: andere knoppen
+const wat = me => [me.role, me.rechten, me.zonder, verlopen(me.tot)].join(); // een andere rol: andere knoppen
 async function load() {
   const seq = ++stateSeq, s = await api('GET', '/state');
   if (seq !== stateSeq) return;
@@ -48,7 +49,7 @@ async function load() {
   }
   for (const d of s.devices) { d.blok = !!s.geblokkeerd?.includes(d.id); d.nfc = !!s.nfc?.includes(d.id); }
   s.all = s.devices; s.allAlerts = s.alerts;
-  const anders = S && wat(S.me) !== wat(s.me); S = s; if (anders) setTimeout(() => { shell(); go(); }); kleed(S.org); choose(P?.id ?? store.get('project').id);
+  const anders = S && wat(S.me) !== wat(s.me); S = s; if (anders) setTimeout(() => { shell(); go(); net(); }); kleed(S.org); choose(P?.id ?? store.get('project').id);
 }
 /** Kiest het project waar alle schermen over gaan. */
 const NONE = { id: 0, name: 'BOR-IoT', lat: 52.16, lng: 5.39, none: true }; // er is nog geen project
@@ -79,8 +80,8 @@ const etaText = d => d.beurt ? d.eta && `${taak(d).toLowerCase()} ${(n => n < 0 
 
 /* ---------- schil ---------- */
 const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
-const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['instellingen', 'Instellingen', 'gear']], magMeer = ([id]) => id === 'gebruikers' ? can('beheerder') : id === 'bedrijven' ? S.me.hoofd : true;
-const VIEWS = { planning: el => straat.planning(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), bedrijven: el => team.bedrijven(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
+const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['instellingen', 'Instellingen', 'gear']], magMeer = ([id]) => ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : id === 'bedrijven' ? S.me.hoofd : true;
+const VIEWS = { planning: el => straat.planning(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), bedrijven: el => team.bedrijven(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
@@ -274,9 +275,9 @@ function meldingen(el) {
 
 /* ---------- instellingen ---------- */
 function instellingen(el) {
-  const admin = can('beheerder'), stijl = can('stijl'), plan = PLANS[S.org.plan], used = S.all.filter(d => !d.config.public).length;
+  const admin = can('beheerder'), stijl = can('stijl'), plan = { ...PLANS[S.org.plan], ...S.org.limiet }, used = S.all.filter(d => !d.config.public).length;
   put(el, html`<div class="settings">
-    <section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} assets en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div></section>
+    <section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} assets en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div>${admin && html`<div class="acts"><a class="btn quiet" href="#abonnement">${icon('kaartje', 19)}Bekijk abonnement</a></div>`}</section>
     ${admin && html`<section class="panel"><h2>Gebruikers en rollen</h2><p>Voeg collega’s toe, geef ze een rol en bepaal per rol wat wel en niet mag.</p><div class="acts"><a class="btn quiet" href="#gebruikers">${icon('mensen', 19)}Gebruikers beheren</a>${S.me.hoofd && html`<a class="btn quiet" href="#bedrijven">${icon('bedrijf', 19)}Bedrijven</a>`}</div></section>`}
     ${stijl && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
       ${!CLOUD && admin && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
@@ -502,7 +503,7 @@ const straat = werk({ get S() { return S; }, get P() { return P; }, get view() {
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
 const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
-const team = gebruikers({ get S() { return S; }, api, can, load });
+const team = gebruikers({ get S() { return S; }, PRE, api, can, load });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
 Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, straat.act, baas.act, team.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
@@ -581,11 +582,11 @@ async function start() {
   }
   gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
   shell(); go();
-  if (!S.bewaard) live(); net();
+  if (!S.bewaard) live(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
 }
 /** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */
 let rij = 0;
-function net() { $('#net').hidden = !CLOUD || !S || (navigator.onLine && !S.bewaard); $('#net').textContent = rij ? `Geen internet. ${rij} ${rij === 1 ? 'actie wacht' : 'acties wachten'} tot er weer verbinding is.` : 'Geen internet. Je ziet de laatst bewaarde stand.'; }
+function net() { if (S && verlopen(S.me.tot) && navigator.onLine) { $('#net').hidden = false; $('#net').textContent = 'Het abonnement is afgelopen. Je kunt alleen kijken.'; return; } $('#net').hidden = !CLOUD || !S || (navigator.onLine && !S.bewaard); $('#net').textContent = rij ? `Geen internet. ${rij} ${rij === 1 ? 'actie wacht' : 'acties wachten'} tot er weer verbinding is.` : 'Geen internet. Je ziet de laatst bewaarde stand.'; }
 addEventListener('bor-rij', e => { const klaar = rij && !e.detail && navigator.onLine; rij = e.detail; net(); if (klaar) toast('Alles is verstuurd'); });
 addEventListener('offline', net); addEventListener('online', () => S?.bewaard ? location.reload() : net());
 if (CLOUD && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Bewaren voor zonder internet:', e.message));

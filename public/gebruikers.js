@@ -1,6 +1,6 @@
 // Voor de beheerder: wie werkt er mee, welke rol heeft iedereen en wat mag een rol. Voor het hoofdaccount: de bedrijven.
 import { $, html, icon, put, renew, toast } from './ui.js';
-import { PLANS } from './shared/types.js';
+import { DELEN, PLANS, SOORTEN, dagenOver, limiet, verlopen } from './shared/abonnement.js';
 import { RECHTEN, ROLLEN_MAX, alleRollen } from './shared/rechten.js';
 
 const kop = t => html`<header><h2>${t}</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
@@ -21,11 +21,11 @@ export function gebruikers(x) {
   /* ---------- gebruikers en rollen ---------- */
   const kaart = r => { const n = l.filter(u => u.role === r.id).length; return html`<section class="panel rolkaart"><header><h2>${r.naam}</h2><small>${n ? aantal(n, 'gebruiker', 'gebruikers') : 'Niemand'}</small></header>
     <ul>${Object.entries(RECHTEN).map(([k, [, naam]]) => { const mag = r.rechten.includes(k); return html`<li class="${mag ? 'ja' : 'nee'}">${icon(mag ? 'check' : 'x', 17)}<span>${naam}<span class="sr">${mag ? ': mag wel' : ': mag niet'}</span></span></li>`; })}</ul>
-    ${r.id === 'beheerder' ? html`<p class="note">Mag altijd alles, ook gebruikers en rollen beheren. Deze rol staat vast.</p>` : html`<div class="acts"><button class="btn quiet" data-act="grol" data-id="${r.id}">${icon('gear', 18)}Aanpassen</button></div>`}</section>`; };
+    ${r.id === 'beheerder' ? html`<p class="note">Mag altijd alles, ook gebruikers en rollen beheren. Deze rol staat vast.</p>` : !x.S.org.zonder?.includes('rollen') && html`<div class="acts"><button class="btn quiet" data-act="grol" data-id="${r.id}">${icon('gear', 18)}Aanpassen</button></div>`}</section>`; };
   function toon() {
     if (!$('#gvak')) return; const f = u => `${u.name} ${u.email} ${rolNaam(u)}`.toLowerCase().includes(zoek.toLowerCase()), z = l.filter(f);
     document.querySelectorAll('[data-act=gtab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === tab)); $('#gzoek').hidden = tab !== 'mensen' || l.length < 8;
-    renew($('#gnieuw'), tab === 'mensen' ? html`${icon('plus', 18)}Gebruiker toevoegen` : html`${icon('plus', 18)}Nieuwe rol`); $('#gnieuw').hidden = tab === 'rollen' && rollen().length >= ROLLEN_MAX;
+    renew($('#gnieuw'), tab === 'mensen' ? html`${icon('plus', 18)}Gebruiker toevoegen` : html`${icon('plus', 18)}Nieuwe rol`); $('#gnieuw').hidden = tab === 'rollen' && (rollen().length >= ROLLEN_MAX || x.S.org.zonder?.includes('rollen'));
     renew($('#gvak'), tab === 'mensen' ? html`<ul class="panel mensen">${z.length ? z.map(u => rij(u)) : html`<li class="empty">${l.length ? 'Niemand gevonden.' : 'Laden…'}</li>`}</ul>` : html`<div class="rolvak">${rollen().map(kaart)}</div>`);
   }
   const haal = async () => { l = await x.api('GET', '/users'); toon(); };
@@ -49,13 +49,41 @@ export function gebruikers(x) {
       <div class="acts"><button class="btn">Opslaan</button>${id && r.eigen && html`<button type="button" class="btn danger" data-act="grolweg" data-sure data-id="${id}">Verwijder rol</button>`}</div></form>`);
   }
 
+  /* ---------- abonnement, voor de beheerder ---------- */
+  let abo = null; const datum = t => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }), nl = n => n.toLocaleString('nl-NL'), invoer = t => t ? new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : '';
+  const prijs = c => `€ ${(c.prijs / 100).toLocaleString('nl-NL', { minimumFractionDigits: 2 })} per ${c.per}`, looptijd = a => !a.tot ? 'Loopt door' : verlopen(a.tot) ? `Afgelopen op ${datum(a.tot)}` : `Loopt tot en met ${datum(a.tot)}`;
+  const meter = (soort, n, max) => html`<div class="gebruik ${n >= max && 'op'}"><p><b>${nl(n)}</b> van ${nl(max)} ${SOORTEN[soort]}</p><div class="meter"><i style="width:${Math.min(100, n / max * 100)}%"></i></div></div>`;
+  function toonAbo() {
+    if (!$('#avak')) return; const a = abo, gebruikt = { devices: x.S.all.filter(d => !d.config.public).length, projects: x.S.projects.length, users: a.users }, dagen = dagenOver(a.tot), kan = !x.S.me.hoofd && !x.PRE;
+    renew($('#avak'), html`${a.tot > 0 && dagen <= 30 && html`<section class="panel full let"><h2>${dagen <= 0 ? 'Je abonnement is afgelopen' : `Nog ${dagen === 1 ? '1 dag' : `${dagen} dagen`}`}</h2><p>${dagen <= 0 ? 'Je kunt alles nog bekijken, maar niets meer wijzigen. Vraag hieronder een abonnement aan om verder te gaan.' : 'Daarna kun je alles nog bekijken, maar niets meer wijzigen.'}</p></section>`}
+      <section class="panel"><h2>${PLANS[a.plan].label}</h2><p>${looptijd(a)}</p>${Object.keys(SOORTEN).map(k => meter(k, gebruikt[k], a.limiet[k]))}</section>
+      <section class="panel"><h2>Wat erin zit</h2><ul class="inhoud">${Object.entries(DELEN).map(([k, [n, u]]) => { const ja = !a.zonder.includes(k); return html`<li class="${ja ? 'ja' : 'nee'}">${icon(ja ? 'check' : 'x', 18)}<span><b>${n}</b><small>${ja ? u : 'Zit niet in jullie abonnement'}</small></span></li>`; })}</ul>
+        ${a.contract && html`<dl class="contract">${a.contract.prijs !== null && html`<dt>Prijs, zonder btw</dt><dd>${prijs(a.contract)}</dd>`}${a.vanaf > 0 && html`<dt>Begonnen op</dt><dd>${datum(a.vanaf)}</dd>`}${a.contract.kenmerk && html`<dt>Kenmerk</dt><dd>${a.contract.kenmerk}</dd>`}</dl>`}</section>
+      ${a.wens && html`<section class="panel full let"><h2>Aanvraag verstuurd</h2><p>${a.wens.by} vroeg op ${datum(a.wens.ts)} het abonnement ${PLANS[a.wens.plan]?.label ?? a.wens.plan} aan.</p><div class="acts"><button class="btn quiet" data-act="wensweg">Trek aanvraag in</button></div></section>`}
+      <section class="full plannen">${Object.entries(PLANS).map(([k, p]) => { const nu = k === a.plan, past = Object.keys(SOORTEN).every(s => gebruikt[s] <= p[s]); return html`<article class="panel ${nu && 'nu'}"><header><h2>${p.label}</h2>${nu && html`<em class="rol vol">Jullie abonnement</em>`}</header><p class="note">${p.voor}</p><ul>${Object.entries(SOORTEN).map(([s, l]) => html`<li><b>${nl(p[s])}</b> ${l}</li>`)}</ul>${kan && k !== 'proef' && (past ? html`<button class="btn ${nu && 'quiet'}" data-act="wens" data-v="${k}">${nu ? 'Verlengen of vraag' : 'Aanvragen'}</button>` : html`<p class="note">Te klein voor wat je nu gebruikt.</p>`)}</article>`; })}</section>`);
+  }
+  const haalAbo = async () => { abo = await x.api('GET', '/abonnement'); toonAbo(); };
+  function abonnement(el) { if (!x.can('beheerder')) { location.hash = 'instellingen'; return null; } put(el, html`<div class="settings" id="avak"><p class="empty">Laden…</p></div>`); haalAbo().catch(e => toast(e.message)); return { update: () => abo && toonAbo() }; }
+
   /* ---------- bedrijven, alleen het hoofdaccount ---------- */
-  const plannen = nu => html`<label>Abonnement<select name="plan">${Object.entries(PLANS).map(([k, p]) => html`<option value="${k}" ${k === nu && 'selected'}>${p.label}: ${p.devices} assets, ${p.projects} projecten</option>`)}</select></label>`;
+  const status = b => b.dicht ? 'Geblokkeerd' : verlopen(b.tot) ? 'Afgelopen' : b.wens ? 'Aanvraag' : b.eigen ? 'Jouw organisatie' : b.tot && dagenOver(b.tot) <= 30 ? `Nog ${dagenOver(b.tot)} ${dagenOver(b.tot) === 1 ? 'dag' : 'dagen'}` : '';
+  const kort = b => { const m = limiet(b); return html`<dl class="contract"><dt>Abonnement</dt><dd>${PLANS[b.plan].label}, ${Object.entries(SOORTEN).map(([k, l]) => `${nl(m[k])} ${l}`).join(', ')}</dd><dt>Looptijd</dt><dd>${b.vanaf ? `Vanaf ${datum(b.vanaf)}. ` : ''}${looptijd(b)}</dd>${b.contract?.prijs != null && html`<dt>Prijs, zonder btw</dt><dd>${prijs(b.contract)}</dd>`}${b.contract?.kenmerk && html`<dt>Kenmerk</dt><dd>${b.contract.kenmerk}</dd>`}${b.zonder.length > 0 && html`<dt>Staat uit</dt><dd>${b.zonder.map(d => DELEN[d][0]).join(', ')}</dd>`}</dl>`; };
+  const wensVak = b => b.wens && html`<div class="wens"><b>Wil abonnement ${PLANS[b.wens.plan]?.label ?? b.wens.plan}</b><small>${b.wens.by}, ${datum(b.wens.ts)}</small>${b.wens.tekst && html`<p>${b.wens.tekst}</p>`}<div class="acts"><button class="btn small" data-act="wensja" data-id="${b.id}">Instellen</button><button class="btn quiet small" data-act="wensnee" data-sure data-id="${b.id}">Aanvraag weg</button></div></div>`;
+  const velden = (b = { plan: 'proef', extra: {}, zonder: [], vanaf: Date.now(), tot: Date.now() + 30 * 864e5 }) => html`<label>Abonnement<select name="plan">${Object.entries(PLANS).map(([k, p]) => html`<option value="${k}" ${k === b.plan && 'selected'}>${p.label}: ${nl(p.devices)} assets, ${p.projects} projecten, ${p.users} gebruikers</option>`)}</select></label>
+    ${!b.eigen && html`<div class="two"><label>Begint op<input type="date" name="vanaf" value="${invoer(b.vanaf)}"></label><label>Tot en met<input type="date" name="tot" value="${invoer(b.tot)}"><small>Leeg: loopt door</small></label></div>`}
+    <details class="meerabo" ${(Object.keys(b.extra).length || b.zonder.length) > 0 && 'open'}><summary>Eigen limieten en onderdelen</summary><p class="note">Laat een limiet leeg om die van het abonnement te gebruiken.</p><div class="drie3">${Object.entries(SOORTEN).map(([k, l]) => html`<label>${l[0].toUpperCase() + l.slice(1)}<input type="number" name="x_${k}" min="1" max="100000" step="1" value="${b.extra[k] ?? ''}" placeholder="${PLANS[b.plan][k]}"></label>`)}</div>
+      <fieldset class="rechten">${Object.entries(DELEN).map(([k, [n, u]]) => html`<label><input type="checkbox" name="d_${k}" ${!b.zonder.includes(k) && 'checked'}><span><b>${n}</b><small>${u}</small></span></label>`)}</fieldset></details>
+    ${!b.eigen && html`<div class="two"><label>Prijs in euro, zonder btw<input name="prijs" inputmode="decimal" placeholder="Bijvoorbeeld 49,50" value="${b.contract?.prijs != null ? (b.contract.prijs / 100).toFixed(2).replace('.', ',') : ''}"></label><label>Per<select name="per"><option value="maand">maand</option><option value="jaar" ${b.contract?.per === 'jaar' && 'selected'}>jaar</option></select></label></div><label>Kenmerk voor de factuur<input name="kenmerk" maxlength="80" value="${b.contract?.kenmerk ?? ''}"></label><p class="note">De beheerder van dit bedrijf ziet de prijs en het kenmerk ook.</p>`}`;
+  const ingevuld = (f, eigen) => {
+    const p = String(f.prijs ?? '').trim().replace(/[€\s]/g, ''), n = p.includes(',') ? Number(p.replaceAll('.', '').replace(',', '.')) : Number(p); if (p && !(n >= 0)) throw new Error('Vul de prijs in als 49,50');
+    return { plan: f.plan, extra: Object.fromEntries(Object.keys(SOORTEN).filter(k => f['x_' + k]).map(k => [k, Number(f['x_' + k])])), zonder: Object.keys(DELEN).filter(k => !f['d_' + k]), ...(!eigen && { vanaf: f.vanaf ? +new Date(f.vanaf + 'T00:00') : null, tot: f.tot ? +new Date(f.tot + 'T23:59:59') : null, contract: { prijs: p ? Math.round(n * 100) : null, per: f.per, kenmerk: f.kenmerk } }) };
+  };
+  const pasAan = (id, wens) => { const o = bedrijven.find(y => String(y.id) === id), b = wens ? { ...o, plan: o.wens.plan } : o; open(html`${kop(b.name)}<form data-form="bedrijf" data-id="${b.id}" data-wens="${wens ? 1 : ''}"><label>Naam<input name="name" maxlength="120" required value="${b.name}"></label>${velden(b)}${!b.eigen && html`<label class="check"><input type="checkbox" name="open" ${!b.dicht && 'checked'}><span>Gebruikers van dit bedrijf mogen inloggen</span></label><p class="note">Zet je dit uit, dan kan niemand van dit bedrijf meer in de app. De gegevens blijven bewaard.</p>`}<div class="acts"><button class="btn">Opslaan</button></div></form>`); };
   function toonBedrijven() {
     if (!$('#blijst')) return; $('#btel').textContent = `${aantal(bedrijven.length, 'bedrijf', 'bedrijven')}, ${aantal(bedrijven.reduce((s, b) => s + b.users.length, 0), 'gebruiker', 'gebruikers')}`;
     const z = bedrijven.filter(b => [b.name, ...b.users.flatMap(u => [u.name, u.email])].join(' ').toLowerCase().includes(zoek.toLowerCase())); $('#bzoek').hidden = bedrijven.length < 6;
-    renew($('#blijst'), z.length ? z.map(b => html`<section class="panel bedrijf ${b.dicht && 'uitgezet'}"><button type="button" class="bkop" data-act="bopen" data-id="${b.id}" aria-expanded="${uitgeklapt === b.id}"><i class="avatar">${b.name[0].toUpperCase()}</i><span><b>${b.name}</b><small>${PLANS[b.plan]?.label ?? b.plan}, ${aantal(b.users.length, 'gebruiker', 'gebruikers')}</small></span>${(b.dicht || b.eigen) && html`<em class="rol">${b.dicht ? 'Geblokkeerd' : 'Jouw organisatie'}</em>`}${icon('down', 20)}</button>
-      ${uitgeklapt === b.id && html`<ul class="mensen">${b.users.map(u => rij(u, b))}</ul><div class="acts"><button class="btn" data-act="bgebruiker" data-id="${b.id}">${icon('plus', 18)}Gebruiker toevoegen</button><button class="btn quiet" data-act="baanpas" data-id="${b.id}">${icon('gear', 18)}Bedrijf aanpassen</button></div>`}</section>`) : html`<p class="empty">Geen bedrijf gevonden.</p>`);
+    renew($('#blijst'), z.length ? z.map(b => html`<section class="panel bedrijf ${(b.dicht || verlopen(b.tot)) && 'uitgezet'}"><button type="button" class="bkop" data-act="bopen" data-id="${b.id}" aria-expanded="${uitgeklapt === b.id}"><i class="avatar">${b.name[0].toUpperCase()}</i><span><b>${b.name}</b><small>${PLANS[b.plan]?.label ?? b.plan}, ${aantal(b.users.length, 'gebruiker', 'gebruikers')}</small></span>${status(b) && html`<em class="rol ${b.wens && !b.dicht && 'vol'}">${status(b)}</em>`}${icon('down', 20)}</button>
+      ${uitgeklapt === b.id && html`${wensVak(b)}${kort(b)}<ul class="mensen">${b.users.map(u => rij(u, b))}</ul><div class="acts"><button class="btn" data-act="bgebruiker" data-id="${b.id}">${icon('plus', 18)}Gebruiker toevoegen</button><button class="btn quiet" data-act="baanpas" data-id="${b.id}">${icon('gear', 18)}Abonnement en bedrijf</button></div>`}</section>`) : html`<p class="empty">Geen bedrijf gevonden.</p>`);
   }
   const haalBedrijven = async () => { bedrijven = await x.api('GET', '/bedrijven'); toonBedrijven(); };
   function bedrijvenScherm(el) {
@@ -65,18 +93,21 @@ export function gebruikers(x) {
   }
   const bij = async () => { await x.load(); if ($('#blijst')) await haalBedrijven(); else if ($('#gvak')) await haal(); };
   return {
-    scherm, bedrijven: bedrijvenScherm,
+    scherm, abonnement, bedrijven: bedrijvenScherm,
     act: {
+      wens: e => { const v = e.dataset.v, nu = v === abo.plan; open(html`${kop(nu ? 'Verlengen of vraag' : `Abonnement ${PLANS[v].label} aanvragen`)}<form data-form="wens" data-v="${v}"><p>Je aanvraag gaat naar BOR-IoT. Je betaalt nog niets en er verandert nog niets.</p><label>Bericht<textarea name="tekst" maxlength="300" rows="3" placeholder="Mag leeg blijven"></textarea></label><div class="acts"><button class="btn">Verstuur aanvraag</button></div></form>`); },
+      wensweg: async () => { await x.api('DELETE', '/abonnement/wens'); toast('Aanvraag ingetrokken'); await haalAbo(); }, wensja: e => pasAan(e.dataset.id, true), wensnee: async e => { await x.api('DELETE', `/bedrijven/${e.dataset.id}/wens`); toast('Aanvraag weggehaald'); await haalBedrijven(); },
       gtab: e => { tab = e.dataset.v; toon(); }, gnieuw: () => tab === 'mensen' ? nieuweUser() : rol(), guser: e => user(e.dataset.id), grol: e => rol(e.dataset.id),
       greset: async e => { const u = wie(e.dataset.id), r = await x.api('POST', `/users/${u.id}/reset`); if (r.mail) { dlg.close(); toast(`Er is een mail gestuurd naar ${u.email}`); } else klaar('Nieuw wachtwoord', r, u.email); },
       gweg: async e => { await x.api('DELETE', '/users/' + e.dataset.id); dlg.close(); toast('Gebruiker verwijderd'); await bij(); },
       grolweg: async e => { await x.api('DELETE', '/rollen/' + e.dataset.id); dlg.close(); toast('Rol verwijderd'); await bij(); },
       bopen: e => { uitgeklapt = uitgeklapt === e.dataset.id || String(uitgeklapt) === e.dataset.id ? null : bedrijven.find(b => String(b.id) === e.dataset.id).id; toonBedrijven(); },
       bgebruiker: e => nieuweUser(bedrijven.find(b => String(b.id) === e.dataset.id)),
-      bnieuw: () => open(html`${kop('Nieuw bedrijf')}<form data-form="bedrijf"><label>Naam van het bedrijf of de gemeente<input name="name" maxlength="120" required></label>${plannen('proef')}<fieldset class="rechten"><legend>Eerste beheerder</legend><p class="note">Deze persoon regelt daarna zelf de eigen gebruikers en rollen.</p></fieldset><label>Naam<input name="persoon" maxlength="120" required autocomplete="off"></label><label>E-mailadres<input name="email" type="email" required autocomplete="off"></label><div class="acts"><button class="btn">Bedrijf aanmaken</button></div></form>`),
-      baanpas: e => { const b = bedrijven.find(y => String(y.id) === e.dataset.id); open(html`${kop(b.name)}<form data-form="bedrijf" data-id="${b.id}"><label>Naam<input name="name" maxlength="120" required value="${b.name}"></label>${plannen(b.plan)}${!b.eigen && html`<label class="check"><input type="checkbox" name="open" ${!b.dicht && 'checked'}><span>Gebruikers van dit bedrijf mogen inloggen</span></label><p class="note">Zet je dit uit, dan kan niemand van dit bedrijf meer in de app. De gegevens blijven bewaard.</p>`}<div class="acts"><button class="btn">Opslaan</button></div></form>`); },
+      bnieuw: () => open(html`${kop('Nieuw bedrijf')}<form data-form="bedrijf"><label>Naam van het bedrijf of de gemeente<input name="name" maxlength="120" required></label>${velden()}<fieldset class="rechten"><legend>Eerste beheerder</legend><p class="note">Deze persoon regelt daarna zelf de eigen gebruikers en rollen.</p></fieldset><label>Naam<input name="persoon" maxlength="120" required autocomplete="off"></label><label>E-mailadres<input name="email" type="email" required autocomplete="off"></label><div class="acts"><button class="btn">Bedrijf aanmaken</button></div></form>`),
+      baanpas: e => pasAan(e.dataset.id),
     },
     form: {
+      wens: async (f, el) => { await x.api('POST', '/abonnement/wens', { plan: el.dataset.v, tekst: f.tekst }); dlg.close(); toast('Je aanvraag is verstuurd'); await haalAbo(); },
       guser: async (f, el) => {
         const id = el.dataset.id, zelf = String(id) === String(x.S.me.id);
         if (id) { await x.api('PATCH', '/users/' + id, { name: f.name, ...(!zelf && { role: f.role, uit: !f.aan }) }); dlg.close(); toast('Opgeslagen'); return bij(); }
@@ -84,8 +115,8 @@ export function gebruikers(x) {
       },
       grol: async (f, el) => { const id = el.dataset.id, b = { naam: f.naam, rechten: Object.keys(RECHTEN).filter(k => f['r_' + k]) }; await x.api(id ? 'PUT' : 'POST', id ? '/rollen/' + id : '/rollen', b); dlg.close(); toast('Rol opgeslagen'); await bij(); },
       bedrijf: async (f, el) => {
-        const id = el.dataset.id; if (id) { const b = bedrijven.find(y => String(y.id) === id); await x.api('PATCH', '/bedrijven/' + id, { name: f.name, plan: f.plan, ...(!b.eigen && { dicht: !f.open }) }); dlg.close(); toast('Opgeslagen'); return bij(); }
-        const r = await x.api('POST', '/bedrijven', f); uitgeklapt = r.id; klaar(`${f.name} is aangemaakt`, r, f.email); await bij();
+        const id = el.dataset.id; if (id) { const b = bedrijven.find(y => String(y.id) === id); await x.api('PATCH', '/bedrijven/' + id, { name: f.name, ...ingevuld(f, b.eigen), ...(!b.eigen && { dicht: !f.open }) }); if (el.dataset.wens) await x.api('DELETE', `/bedrijven/${id}/wens`); dlg.close(); toast('Opgeslagen'); return bij(); }
+        const r = await x.api('POST', '/bedrijven', { name: f.name, persoon: f.persoon, email: f.email, ...ingevuld(f) }); uitgeklapt = r.id; klaar(`${f.name} is aangemaakt`, r, f.email); await bij();
       },
     },
   };

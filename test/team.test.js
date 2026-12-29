@@ -43,3 +43,18 @@ test('rollen, gebruikers en het hoofdaccount', async () => {
     const tweede = await nieuw('beheerder', 'tweede@test.nl', b), baas = (await lijst(b)).find(u => u.hoofd).id; assert.equal((await tweede('DELETE', '/api/users/' + baas)).status, 400, 'hoofdaccount blijft'); assert.equal((await tweede('GET', '/api/bedrijven')).status, 403);
   } finally { process.env.OPEN_REGISTRATION = '1'; delete process.env.HOOFD; }
 });
+
+test('abonnement: limieten, looptijd, onderdelen en aanvragen', async () => {
+  process.env.HOOFD = createHash('sha256').update('abo@test.nl').digest('hex');
+  try {
+    const b = await signup('abo@test.nl', 'BOR-IoT'), DAG = 864e5, maak = async o => (await b('POST', '/api/bedrijven', { name: 'Klein', plan: 'proef', persoon: 'Kim', email: 'k2@test.nl', ...o })), n = (await maak({ extra: { devices: 1, users: 2 }, tot: Date.now() + 9 * DAG, contract: { prijs: 4950, per: 'maand', kenmerk: 'PO 1' } })).data, k = client(), zet = o => b('PATCH', '/api/bedrijven/' + n.id, o);
+    await k('POST', '/api/login', { email: 'k2@test.nl', password: n.password }); const bak = () => k('POST', '/api/devices', { type: 'bin', name: 'Bak', ...place }), user = i => k('POST', '/api/users', { name: 'U', email: `u${i}@test.nl`, role: 'medewerker' });
+    const s = (await k('GET', '/api/state')).data.org; assert.deepEqual(s.limiet, { devices: 1, projects: 2, users: 2 }); assert.equal(s.contract, undefined, 'de prijs staat niet in wat iedereen krijgt');
+    assert.equal((await bak()).status, 200); assert.equal((await bak()).status, 402); assert.equal((await user(1)).status, 200); assert.match((await user(2)).data.error, /tot 2 gebruikers/);
+    const a = (await k('GET', '/api/abonnement')).data; assert.equal(a.contract.prijs, 4950); assert.equal(a.users, 2); assert.equal((await k('POST', '/api/abonnement/wens', { plan: 'team', tekst: 'Graag' })).status, 200); assert.equal((await b('GET', '/api/bedrijven')).data.find(y => y.id === n.id).wens.plan, 'team');
+    assert.equal((await zet({ plan: 'team', extra: {} })).status, 200); assert.equal((await bak()).status, 200, 'groter abonnement'); assert.equal((await k('GET', '/api/abonnement')).data.contract.prijs, 4950, 'prijs blijft staan'); assert.equal((await b('DELETE', `/api/bedrijven/${n.id}/wens`)).status, 200); assert.equal((await k('GET', '/api/abonnement')).data.wens, null);
+    assert.equal((await zet({ zonder: ['rapport', 'stijl', 'rollen'] })).status, 200); assert.equal((await k('PUT', '/api/stijl', { kleur: '#112233', logo: '' })).status, 403); assert.equal((await k('POST', '/api/rollen', { naam: 'X', rechten: [] })).status, 400); assert.match((await k('GET', '/api/maand?project=1&maand=2026-01')).data.error, /abonnement/);
+    assert.equal((await zet({ tot: Date.now() - DAG })).status, 200); assert.equal((await k('GET', '/api/state')).status, 200, 'kijken kan nog'); assert.equal((await bak()).status, 403, 'afgelopen'); assert.equal((await k('POST', '/api/abonnement/wens', { plan: 'team' })).status, 200); assert.equal((await zet({ tot: null })).status, 200); assert.equal((await bak()).status, 200);
+    for (const o of [{ plan: 'gratis' }, { extra: { devices: -1 } }, { extra: { users: 'x' } }, { vanaf: Date.now(), tot: Date.now() - DAG }, { contract: { prijs: -5 } }]) assert.equal((await zet(o)).status, 400, JSON.stringify(o)); assert.equal((await k('PATCH', '/api/bedrijven/' + n.id, { plan: 'stad' })).status, 403);
+  } finally { delete process.env.HOOFD; }
+});
