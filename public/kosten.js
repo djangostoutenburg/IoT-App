@@ -19,7 +19,7 @@ export async function kosten(api) {
   function toon() {
     const u = reken(v, t), past = pastIn(v), regel = `${nl(v.assets)} assets en ${nl(v.users)} ${v.users === 1 ? 'gebruiker' : 'gebruikers'}`;
     renew($('#kuit'), html`<p class="prijsgroot"><b>${geld(jaar ? u.jaar : u.maand)}</b> per ${jaar ? 'jaar' : 'maand'}</p><p class="note">Voor ${regel}, zonder btw. Dat is ${geld(Math.round(jaar ? u.jaar / 12 / v.assets : u.perAsset))} per asset per maand.</p><details><summary>Bekijk de berekening</summary>${optelling(u, t, jaar)}</details>
-      <div class="acts">${t.contact && html`<a class="btn" href="${`mailto:${t.contact}?subject=${encodeURIComponent('Aanvraag BOR-IoT')}&body=${encodeURIComponent(alsTekst(v, u) + '\n\nNaam en organisatie:\n')}`}">Vraag aan</a>`}<button type="button" class="btn quiet" data-act="copy" data-v="${alsTekst(v, u)}">Kopieer berekening</button></div>`);
+      ${t.contact && html`<div class="acts"><a class="btn" href="${`mailto:${t.contact}?subject=${encodeURIComponent('Aanvraag BOR-IoT')}&body=${encodeURIComponent(alsTekst(v, u) + '\n\nNaam en organisatie:\n')}`}">Vraag aan</a></div>`}`);
     renew($('#kpak'), html`${Object.entries(PLANS).filter(([k]) => k !== 'proef').map(([k, p]) => html`<button type="button" class="${k === past && 'past'}" data-pak="${k}"><span><b>${p.label}</b><small>Tot ${nl(p.devices)} assets en ${nl(p.users)} gebruikers</small></span><em>${prijs(pakketPrijs(k, t))}</em></button>`)}`);
   }
   const zet = (k, s) => { const n = Math.round(Number(s)); if (n >= 1 && n <= 100000) { v[k] = n; toon(); } };

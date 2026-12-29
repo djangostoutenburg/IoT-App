@@ -19,7 +19,7 @@ export const optelling = (u, t, jaar) => u.regels && html`<dl class="som">${u.re
 // De schuif loopt van 10 tot 20.000 assets, met kleine stappen onderaan en grote bovenaan.
 export const LAAG = 10, HOOG = 20000, naarAantal = v => { const n = LAAG * (HOOG / LAAG) ** (v / 100), s = n < 100 ? 5 : n < 1000 ? 25 : n < 5000 ? 100 : 500; return Math.round(n / s) * s; }, naarSchuif = n => Math.max(0, Math.min(100, Math.log(n / LAAG) / Math.log(HOOG / LAAG) * 100));
 
-/** De berekening als tekst, voor in een mail. */
+/** De berekening als tekst, voor in de mail van Vraag aan. */
 export const alsTekst = (vraag, u) => `BOR-IoT, ${nl(vraag.assets)} assets en ${nl(vraag.users)} ${vraag.users === 1 ? 'gebruiker' : 'gebruikers'}\n${u.regels.map(r => `${naam(r)} = ${geld(r.bedrag)}`).join('\n')}\nPer maand: ${geld(u.maand)}, zonder btw\nPer jaar vooruit: ${geld(u.jaar)}, zonder btw`;
 
 export function prijzen(x, nieuwBedrijf) {
@@ -35,7 +35,7 @@ export function prijzen(x, nieuwBedrijf) {
     renew($('#puit'), html`<p class="prijsgroot"><b>${geld(u.maand)}</b> per maand</p><p class="note">${geld(Math.round(u.perAsset))} per asset per maand, zonder btw. Per jaar vooruit: ${geld(u.jaar)}${t.korting > 0 && `, met ${t.korting}% korting`}.</p>${optelling(u, t)}
       ${u.kosten > 0 && html`<p class="${over < 0 ? 'nfout' : 'note'}">${over < 0 ? `Hier leg je ${geld(-over)} per maand op toe.` : `Na je eigen kosten van ${geld(u.kosten)} blijft er ${geld(over)} per maand over.`}</p>`}
       <p class="note">${past ? `Past in pakket ${PLANS[past].label}: ${geld(pp.maand)} per maand voor maximaal ${nl(PLANS[past].devices)} assets en ${nl(PLANS[past].users)} gebruikers.${pp.maand < u.maand ? ' Dat is voordeliger voor de klant.' : ''}` : 'Dit is groter dan alle pakketten. Maak er een abonnement op maat van.'}</p>
-      <div class="acts"><button type="button" class="btn" data-act="prijsbedrijf">Maak een bedrijf met deze prijs</button><button type="button" class="btn quiet" data-act="copy" data-v="${alsTekst(vraag, u)}">Kopieer berekening</button></div>`);
+      <div class="acts"><button type="button" class="btn" data-act="prijsbedrijf">Maak een bedrijf met deze prijs</button></div>`);
     renew($('#ppak'), html`${Object.entries(PLANS).map(([k, p]) => { const r = pakketPrijs(k, t); return html`<article class="panel"><header><h2>${p.label}</h2></header><p class="prijsgroot klein"><b>${r.maand ? geld(r.maand) : 'Gratis'}</b>${r.maand > 0 && ' per maand'}</p><p class="note">${r.maand ? `${geld(Math.round(r.perAsset))} per asset bij een vol pakket. Per jaar ${geld(r.jaar)}.` : p.voor}</p><ul><li><b>${nl(p.devices)}</b> assets</li><li><b>${nl(p.users)}</b> gebruikers</li><li><b>${nl(p.projects)}</b> projecten</li></ul>${r.vast && k !== 'proef' && html`<p class="note">Eigen prijs</p>`}</article>`; })}`);
     const anders = JSON.stringify(t) !== JSON.stringify(bewaard); $('#pstand').textContent = anders ? 'Je ziet de nieuwe bedragen al in de berekening. Ze gelden pas na Opslaan.' : eigen ? 'Dit is je eigen tarief.' : 'Dit zijn startbedragen. Pas ze aan en sla ze op.';
   }
