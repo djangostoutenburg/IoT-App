@@ -2,6 +2,7 @@
 import { maaibaar } from './shared/maaien.js';
 import { VOL } from './shared/schatting.js';
 import { nlTijd } from './shared/toets.js';
+import { dagVan, planVan, plusDag } from './shared/plan.js';
 import { TYPES } from './shared/types.js';
 import { html, put, renew, $, icon, when, nl, cijfer, toast, feiten, nogDagen } from './ui.js';
 import { widget } from './widgets.js';
@@ -31,11 +32,10 @@ export function pc(x) {
   }
   /** Wat is de komende week op welke dag vol of aan de beurt. */
   function planning(l) {
-    const nu = Date.now(), start = new Date(); start.setHours(0, 0, 0, 0);
-    const dagen = Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return { t: +d, l: [] }; }), vol = new Set(x.S.alerts.filter(a => a.metric === 'fill').map(a => a.device));
-    for (const d of l.filter(d => d.beurt || d.type === 'bin' && d.value !== undefined)) { const t = vol.has(d.id) ? nu : d.eta; if (!t) continue; const i = dagen.findLastIndex(q => q.t <= Math.max(t, nu)); if (t < dagen[6].t + DAG) dagen[i].l.push(d); }
+    const v = dagVan(Date.now()), eigen = new Set(l.map(d => d.id)), P = planVan({ devices: l, klussen: (x.S.klussen ?? []).filter(k => k.project === x.P.id && (k.device == null ? l.length === x.S.devices.length : eigen.has(k.device))), van: v, tot: plusDag(v, 6), vandaag: v, grens: x.S.rules.find(r => r.type === 'bin' && r.metric === 'fill' && r.severity === 'crit')?.value });
+    const dagen = Object.entries(P.dagen).map(([dag, { open }]) => ({ t: +new Date(dag + 'T12:00'), l: open }));
     if (!dagen.some(d => d.l.length)) return html`<p class="empty">De komende week staat er niets op de planning.</p>`;
-    return html`<ol class="week">${dagen.map((d, i) => html`<li><b>${dagnaam(d.t, i)}</b><div>${d.l.slice(0, 6).map(s => html`<button data-act="open" data-id="${s.id}" class="${(vol.has(s.id) || s.beurt && s.status === 'crit') && 'nu'}">${icon(s.type, 15)}${s.name}</button>`)}${d.l.length > 6 && html`<small>en ${d.l.length - 6} meer</small>`}${!d.l.length && html`<small>geen</small>`}</div></li>`)}</ol>`;
+    return html`<ol class="week">${dagen.map((d, i) => html`<li><b>${dagnaam(d.t, i)}</b><div>${d.l.slice(0, 6).map(i => html`<button data-act="plan" data-v="${i.sleutel}" class="${(i.laat > 0 || i.vol) && 'nu'}">${icon(i.klus ? 'klus' : i.d.type, 15)}${i.klus?.titel ?? i.d.name}</button>`)}${d.l.length > 6 && html`<small>en ${d.l.length - 6} meer</small>`}${!d.l.length && html`<small>geen</small>`}</div></li>`)}</ol>`;
   }
   const ranglijst = l => { const b = bakken(l).sort((p, q) => q.value - p.value).slice(0, 12); return b.length ? html`<ol class="rang">${b.map(d => html`<li><button data-act="open" data-id="${d.id}"><span>${d.name}</span><i class="baan"><i class="${d.status}" style="width:${d.value}%"></i></i><b>${cijfer(d)}</b><small>${d.gemeld ? 'gemeld' : d.geschat ? 'geschat' : 'gemeten'}</small></button></li>`)}</ol>` : html`<p class="empty">Nog niets te schatten.</p>`; };
   /** Per soort: hoeveel er zijn en wat aandacht vraagt. */

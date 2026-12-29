@@ -1,11 +1,10 @@
-// Voor de mensen buiten: problemen met foto, planning, uitgezette rondes en het scannen van een asset.
+// Voor de mensen buiten: problemen met foto, uitgezette rondes en het scannen van een asset.
 import { PROBLEEM, FOTO_MAX, leesBord, problemenVan, voortgang } from './shared/extra.js';
 import { TAKEN, TYPES, heeftCode } from './shared/types.js';
 import { rechtenVan } from './shared/rechten.js';
 import { maaibaar } from './shared/maaien.js';
 import { gedaan } from './shared/beurt.js';
 import { VOL } from './shared/schatting.js';
-import { nlTijd } from './shared/toets.js';
 import { html, put, renew, $, icon, ago, bak as tekenBak, herkomst, stand, cijfer, taak, toast, nl } from './ui.js';
 import { makeMap, pickPoint } from './map.js';
 import { kanNfc, luister, uitleg } from './nfc.js';
@@ -102,25 +101,6 @@ export function werk(x) {
     };
   }
 
-  /* ---------- planning ---------- */
-  const datum = t => nlTijd(t).datum, dagnaam = t => new Date(t).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
-  const namen = l => l.slice(0, 12).map(d => d.name).join(', ') + (l.length > 12 ? ` en ${l.length - 12} meer` : '');
-  function planning(el) {
-    const update = () => {
-      const grens = x.S.rules.find(r => r.type === 'bin' && r.metric === 'fill' && r.severity === 'crit')?.value ?? 85, bak = x.S.devices.filter(d => !d.config.public && (d.type === 'bin' || d.beurt?.dagen)), iets = x.S.devices.some(d => !d.config.public);
-      const nu = bak.filter(d => d.beurt ? d.status === 'crit' : d.value >= grens), rest = bak.filter(d => !nu.includes(d) && d.eta), zonder = bak.filter(d => !nu.includes(d) && !d.eta);
-      const dagen = Array.from({ length: 7 }, (_, i) => { const t = Date.now() + i * DAG; return { t, l: rest.filter(d => datum(Math.max(d.eta, Date.now())) === datum(t)).sort((a, b) => a.eta - b.eta) }; }), later = rest.filter(d => !dagen.some(y => y.l.includes(d)));
-      let mee = [...nu]; const rij = (d, r) => html`<li><button class="link" data-act="open" data-id="${d.id}">${icon(d.type, 19)}<span><b>${d.name}</b><small>${r}</small></span></button><strong class="${d.beurt && 'woord'}">${d.beurt ? d.status === 'crit' && stand(d) : cijfer(d)}</strong></li>`;
-      const vak = (kopje, l, r, extra) => html`<section class="panel plandag ${!l.length && 'leeg'}"><header><h2>${kopje}</h2>${extra}</header>${l.length ? html`<ul>${l.map(d => rij(d, r(d)))}</ul>` : html`<p class="note">Niets te doen</p>`}</section>`;
-      const uur = d => d.beurt ? taak(d) : 'Legen, rond ' + new Date(d.eta).toLocaleTimeString('nl-NL', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Amsterdam' }).replace(/:\d\d$/, ':00');
-      renew(el, !bak.length ? html`<section class="widget start"><h2>${iets ? 'Er staat niets op de planning' : 'Nog geen assets'}</h2><p>${iets ? 'Stel bij een asset in wat er moet gebeuren en hoe vaak.' : 'Zodra je assets hebt geplaatst, zie je hier wat er wanneer moet gebeuren.'}</p></section>` : html`<p class="note">${bak.some(d => d.type === 'bin') && `Wanneer een bak vol raakt, is een schatting: de app leert van elke leging. Een bak telt als vol vanaf ${nl(grens)}%. `}Een ronde neemt ook mee wat er eerder aan de beurt is.</p>
-        <div class="plan">${nu.length > 0 && vak('Nu doen', nu, d => herkomst(d), html`<button class="btn small" data-act="planronde" data-v="${nu.map(d => d.id).join()}">${icon('route', 17)}Ronde</button>`)}
-        ${dagen.map(({ t, l }, i) => { mee = [...mee, ...l]; return vak(i === 0 ? 'Vandaag' : i === 1 ? 'Morgen' : dagnaam(t), l, uur, l.length > 0 && html`<button class="btn quiet small" data-act="planronde" data-v="${mee.map(d => d.id).join()}">${icon('route', 17)}Ronde met ${mee.length} ${mee.length === 1 ? 'stop' : 'stops'}</button>`); })}</div>
-        ${later.length > 0 && html`<p class="note">Later aan de beurt: ${namen([...later].sort((a, b) => a.eta - b.eta))}.</p>`}${zonder.length > 0 && html`<p class="note">Nog geen datum, want hier is nog te weinig aangetikt: ${namen(zonder)}.</p>`}`);
-    };
-    update(); return { update };
-  }
-
   /* ---------- uitgezette rondes ---------- */
   const mijn = r => String(r.voor) === String(x.S.me.id);
   function ritten(alleenMijn) {
@@ -175,7 +155,7 @@ export function werk(x) {
 
   const vind = id => x.S.problemen.find(p => p.id === Number(id)), rit = id => x.S.ritten.find(r => r.id === Number(id));
   return {
-    problemen, planning, ritten, opKaart, naarBak, vraag, gescand, aantal: () => hier(x.S.problemen).length,
+    problemen, ritten, opKaart, naarBak, vraag, gescand, aantal: () => hier(x.S.problemen).length,
     act: {
       pnieuw: e => meld(e?.dataset.id), scan,
       vol: e => { const v = e.dataset.v === '' ? null : +e.dataset.v, k = antwoord; antwoord = null; dlg.close(); k?.({ vol: v, kijk: wijze === 'kijk' }); },

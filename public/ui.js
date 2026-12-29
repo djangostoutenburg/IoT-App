@@ -1,5 +1,6 @@
 import { TAKEN, TYPES, fmt, heeftCode } from './shared/types.js';
 import { STAAT, primair } from './shared/beurt.js';
+import { dagVan, tussenDagen } from './shared/plan.js';
 
 class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -67,6 +68,7 @@ const P = {
   down: '<path d="m7 10 5 5 5-5"/>', pin: '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.700-4.700"/>',
   filter: '<path d="M4 5h16l-6.500 7.500V19l-3-1.500v-5z"/>',
+  klus: '<rect x="5" y="4.500" width="14" height="16" rx="2.500"/><path d="M9 4.500V3h6v1.500M8.500 13l2.500 2.500 4.500-5"/>',
   kaartje: '<rect x="3" y="5.500" width="18" height="13" rx="2.500"/><path d="M3 10h18M7 14.500h4"/>',
   bedrijf: '<path d="M4 21V5l9-2v18M13 9l7 2v10M2.500 21h19M7.500 8h2M7.500 12h2M7.500 16h2M16.500 14h.5M16.500 17.500h.5"/>',
   gebied: '<path d="M6 6.500 17.500 5l1.500 11.500L8 19z"/><circle cx="6" cy="6.500" r="2" fill="currentColor"/><circle cx="17.500" cy="5" r="2" fill="currentColor"/><circle cx="19" cy="16.500" r="2" fill="currentColor"/><circle cx="8" cy="19" r="2" fill="currentColor"/>',
@@ -114,11 +116,11 @@ const middernacht = t => new Date(t).setHours(0, 0, 0, 0);
 export const nogDagen = d => Math.round((middernacht(d.eta) - middernacht(Date.now())) / 864e5);
 export const taak = d => TAKEN[d.beurt.taak][0];
 /** Moet dit binnen zoveel dagen gebeuren? Een bak telt mee als hij (bijna) vol is of morgen vol raakt; een lege bak legen heeft geen zin. */
-export const aanBeurt = (d, dagen) => d.beurt ? !!d.beurt.dagen && (!d.eta || nogDagen(d) <= dagen) : d.type === 'bin' && (d.status === 'crit' || d.status === 'warn' || !!d.eta && nogDagen(d) <= Math.min(1, dagen));
+export const aanBeurt = (d, dagen) => d.plan ? tussenDagen(dagVan(Date.now()), d.plan.dag) <= dagen : d.beurt ? !!d.beurt.dagen && (!d.eta || nogDagen(d) <= dagen) : d.type === 'bin' && (d.status === 'crit' || d.status === 'warn' || !!d.eta && nogDagen(d) <= Math.min(1, dagen));
 /** Wat je over een asset hebt vastgelegd, als [naam, waarde]. */
 export function feiten(d) {
   const c = d.config, t = TYPES[d.type], b = d.beurt;
-  return [['Soort', t.label], ...(b ? [['Taak', b.dagen ? `${taak(d)}, ${elke(b.dagen)}` : taak(d)], ['Laatste keer', b.vorige ? ago(b.vorige) : 'nog niet'], ['Volgende keer', d.eta && new Date(d.eta).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })]] : []),
+  return [['Soort', t.label], ...(b ? [['Taak', b.dagen ? `${taak(d)}, ${elke(b.dagen)}` : taak(d)], ['Laatste keer', b.vorige ? ago(b.vorige) : 'nog niet'], ['Volgende keer', d.eta && new Date(d.eta).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })]] : []), ['Gepland op', d.plan && new Date(d.plan.dag + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }) + (d.plan.voor_naam ? `, ${d.plan.voor_naam}` : '')],
     ['Staat', STAAT[c.staat]], ['Nummer', c.nummer], [t.merk ?? 'Merk of type', c.merk], [t.groep === 'groen' ? 'Geplant in' : 'Geplaatst in', c.jaar], ['Notitie', c.notitie], ['NFC-tag', heeftCode(d.type) && d.nfc && 'Gekoppeld'], ['Samengevoegd', c.bgt?.includes(' ') && `${c.bgt.split(' ').length} delen uit de BGT`], ['QR-code', heeftCode(d.type) && d.blok && 'Geblokkeerd']].filter(x => x[1]);
 }
 const beurtStand = d => { if (!d.eta) return ''; const n = nogDagen(d); return n < 0 ? `${termijn(-n)} te laat` : n === 0 ? 'Vandaag' : n === 1 ? 'Morgen' : termijn(n); };

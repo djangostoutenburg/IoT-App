@@ -1,0 +1,80 @@
+// De planning: welk werk op welke dag valt. De beurten komen uit de assets zelf; 'klussen' bevat wat iemand heeft verplaatst of toegewezen, en
+// losse klussen. Een dag is altijd een Nederlandse datum als tekst: 2026-12-31.
+import { TAKEN, TYPES } from './types.js';
+import { heelKlaar, taakVan } from './beurt.js';
+import { nlTijd } from './toets.js';
+
+export const dagVan = t => nlTijd(t).datum;
+const utc = dag => Date.parse(dag + 'T00:00:00Z');
+export const isDag = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(utc(v)) && new Date(utc(v)).toISOString().startsWith(v);
+export const plusDag = (dag, n) => new Date(utc(dag) + n * 864e5).toISOString().slice(0, 10);
+/** Hoeveel dagen b na a ligt. */
+export const tussenDagen = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+export const maandag = dag => plusDag(dag, -((new Date(utc(dag)).getUTCDay() + 6) % 7));
+/** Het weeknummer zoals op een Nederlandse kalender. */
+export function weekVan(dag) { const donderdag = plusDag(maandag(dag), 3); return Math.floor(tussenDagen(donderdag.slice(0, 4) + '-01-01', donderdag) / 7) + 1; }
+/** De zes weken die een maandblad laat zien, of minder als dat past. */
+export function maandBlad(dag) { const een = dag.slice(0, 8) + '01', van = maandag(een), l = []; for (let d = van; l.length % 7 || d.slice(0, 7) <= dag.slice(0, 7); d = plusDag(d, 1)) l.push(d); return l; }
+
+const laatst = d => d.beurt?.vorige ?? d.geleegd ?? 0;
+/** Welke beurt van welke asset is verplaatst of toegewezen. Is het werk daarna gedaan, dan telt het niet meer. */
+export function verplaatst(devices, klussen) {
+  const uit = new Map(), alle = new Map(devices.map(d => [d.id, d]));
+  for (const k of klussen) { if (k.titel || k.device == null) continue; const d = alle.get(k.device); if (d && k.ts > laatst(d) && !(uit.get(d.id)?.ts > k.ts)) uit.set(d.id, k); }
+  return uit;
+}
+
+/** Alles van dag 'van' tot en met 'tot'. grens: vanaf hoeveel % een bak vol is.
+ *  Geeft { dagen: { dag: { open, klaar } }, laat, zonder }. Een item: { sleutel, d, klus, taak, dag, laat, plan, straks }.
+ *  straks: een volgende beurt die pas vaststaat als de vorige is gedaan. */
+export function planVan({ devices, klussen = [], klaar = [], visits = [], grens = 85, van, tot, vandaag }) {
+  const dagen = {}, zonder = [], teLaat = [], plannen = verplaatst(devices, klussen), alle = new Map(devices.map(d => [d.id, d])); for (let d = van; d <= tot; d = plusDag(d, 1)) dagen[d] = { open: [], klaar: [] };
+  const zet = i => { const dag = i.dag < vandaag ? vandaag : i.dag; i.laat = i.dag < vandaag ? tussenDagen(i.dag, vandaag) : 0; if (i.laat) teLaat.push(i); dagen[dag]?.open.push(i); return dag; };
+  for (const d of devices) {
+    if (d.config?.public || !(d.type === 'bin' || d.beurt?.dagen)) continue;
+    const vol = !d.beurt && d.value >= grens, plan = plannen.get(d.id), zelf = vol ? vandaag : d.eta ? dagVan(d.eta) : null, dag = plan?.dag ?? (!d.beurt && zelf < vandaag ? vandaag : zelf);
+    if (!zelf && !plan) { zonder.push(d); continue; }
+    const taak = d.beurt ? taakVan(d) : 'legen', eerste = zet({ sleutel: 'b' + d.id, d, taak, dag, plan, vol }), stap = d.beurt ? d.beurt.dagen : d.per_dag > 0 ? Math.max(1, Math.round(grens / d.per_dag)) : 0;
+    if (stap) for (let n = plusDag(eerste, stap); n <= tot; n = plusDag(n, stap)) dagen[n]?.open.push({ sleutel: 's' + d.id, d, taak, dag: n, laat: 0, straks: true });
+  }
+  for (const k of klussen) if (k.titel) zet({ sleutel: 'k' + k.id, klus: k, d: alle.get(k.device), plan: k, dag: k.dag });
+  const gehad = new Set();
+  for (const v of [...visits].sort((a, b) => b.ts - a.ts)) { const d = alle.get(v.device); if (!d || !heelKlaar(v)) continue; const dag = dagVan(v.ts); if (!dagen[dag] || gehad.has(dag + d.id)) continue; gehad.add(dag + d.id); dagen[dag].klaar.push({ d, taak: d.type === 'bin' ? 'legen' : taakVan(d), by: v.by, ts: v.ts }); }
+  for (const k of klaar) if (k.titel && k.klaar_ts) dagen[dagVan(k.klaar_ts)]?.klaar.push({ klus: k, d: alle.get(k.device), by: k.klaar_by, ts: k.klaar_ts });
+  const naam = i => i.klus?.titel ?? i.d.name; for (const x of Object.values(dagen)) x.open.sort((a, b) => b.laat - a.laat || !!b.klus - !!a.klus || naam(a).localeCompare(naam(b), 'nl', { numeric: true }));
+  return { dagen, laat: teLaat, zonder };
+}
+/** Hetzelfde werk bij elkaar: [{ taak, naam, items }], losse klussen eerst. */
+export function perTaak(items) {
+  const g = new Map(); for (const i of items) { const k = i.klus ? 'klus' : i.taak; if (!g.has(k)) g.set(k, { taak: k, naam: i.klus ? 'Klussen' : TAKEN[k][0], items: [] }); g.get(k).items.push(i); }
+  const orde = ['klus', ...Object.keys(TAKEN)]; return [...g.values()].sort((a, b) => orde.indexOf(a.taak) - orde.indexOf(b.taak));
+}
+/** In het ochtendbericht: wat iemand voor vandaag heeft klaargezet, en welke assets juist op een andere dag staan. */
+export function planVandaag(assets, klussen, acties, now) {
+  const vandaag = dagVan(now), gedaan = new Map(); for (const a of acties) if (a.visit && !a.kijk && (!a.vak || a.heel)) gedaan.set(a.visit, Math.max(gedaan.get(a.visit) ?? 0, a.op ?? a.ts));
+  const p = verplaatst(assets.map(d => ({ ...d, beurt: null, geleegd: gedaan.get(d.id) })), klussen);
+  return { elders: new Set(p.keys()), extra: [...klussen.filter(k => k.titel && k.dag === vandaag).map(k => k.titel), ...assets.filter(d => p.get(d.id)?.dag === vandaag).map(d => `${d.name} (${(d.type === 'bin' ? 'legen' : TAKEN[taakVan(d)][0]).toLowerCase()})`)] };
+}
+
+/* ---------- bewaren: zie shared/extra.js ---------- */
+const need = (ok, msg) => { if (!ok) throw new Error(msg); };
+const kort = (v, max, wat) => { v = String(v ?? '').trim(); need(v.length <= max, `${wat} is te lang, houd het onder ${max} tekens`); return v; };
+/** Dag en persoon. Een dag van marge, want een telefoon kan net over middernacht zijn. */
+const wanneer = b => { need(isDag(b.dag), 'Kies een datum'); const n = tussenDagen(dagVan(Date.now()), b.dag); need(n >= -1, 'Deze dag is al voorbij'); need(n <= 3660, 'Deze datum is te ver weg'); return { dag: b.dag, voor: b.voor ? String(b.voor) : '', voor_naam: b.voor ? kort(b.voor_naam, 120, 'De naam') : '' }; };
+const klusVan = (k, b) => { const titel = kort(b.titel, 80, 'De klus'), d = b.device && k.devices().find(y => y.id === b.device); need(titel, 'Vul in wat er moet gebeuren'); need(!b.device || d, 'Deze asset bestaat niet meer'); return { titel, notitie: kort(b.notitie, 300, 'De notitie'), device: d?.id ?? null, ...wanneer(b) }; };
+export const planRoutes = [
+  ['POST', /^\/planning$/, 'ronde', async (k, _, b) => { // verplaatsen en toewijzen; zonder dag volgt de asset weer zijn eigen ritme
+    const ids = [...new Set(b.devices ?? [])], l = ids.map(id => k.devices().find(d => d.id === id)); need(l.length && l.length <= 200, 'Kies 1 tot 200 assets'); need(l.every(Boolean), 'Een van deze assets bestaat niet meer');
+    const w = b.dag == null ? null : wanneer(b), oud = k.open('klussen').filter(y => !y.titel && ids.includes(y.device));
+    if (w) await Promise.all(l.map(d => k.zet('klussen', k.id(), { titel: '', notitie: '', device: d.id, project: d.project, ...w, by: k.me.name, ts: k.NU, status: 'open' })));
+    await Promise.all(oud.map(y => k.weg('klussen', y.id))); return { ok: true };
+  }],
+  ['POST', /^\/klussen$/, 'ronde', async (k, _, b) => {
+    const v = klusVan(k, b), p = k.devices().find(d => d.id === v.device)?.project ?? k.projects().find(y => y.id === b.project)?.id; need(p, 'Project niet gevonden');
+    const id = k.id(); await k.zet('klussen', id, { ...v, project: p, by: k.me.name, ts: k.NU, status: 'open' }); return { id };
+  }],
+  ['PUT', /^\/klussen\/(\d+)$/, 'ronde', async (k, id, b) => { await k.wijzig('klussen', id, klusVan(k, b)); return { ok: true }; }],
+  ['POST', /^\/klussen\/(\d+)\/klaar$/, 'werk|ronde', async (k, id) => { await k.wijzig('klussen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
+  ['DELETE', /^\/klussen\/(\d+)$/, 'ronde', async (k, id) => { await k.weg('klussen', id); return { ok: true }; }],
+  ['GET', /^\/klussen\/klaar$/, 'kijker', async k => (await k.klaar('klussen')).filter(y => y.titel)],
+];

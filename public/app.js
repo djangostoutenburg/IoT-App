@@ -12,6 +12,8 @@ import { navigatie } from './navi.js';
 import { rondrit } from './ronde.js';
 import { TEL, telefoon } from './mobiel.js';
 import { werk } from './werk.js';
+import { planner } from './planning.js';
+import { verplaatst } from './shared/plan.js';
 import { beheer } from './beheer.js';
 import { gebruikers } from './gebruikers.js';
 import { heeft } from './shared/rechten.js';
@@ -42,7 +44,9 @@ const wat = me => [me.role, me.rechten, me.zonder, verlopen(me.tot)].join(); // 
 async function load() {
   const seq = ++stateSeq, s = await api('GET', '/state');
   if (seq !== stateSeq) return;
+  const gepland = verplaatst(s.devices, s.klussen ?? []);
   for (const d of s.devices) {
+    d.plan = gepland.get(d.id);
     const a = s.alerts.filter(x => x.device === d.id);
     d.value = d.last[primair(d)];
     d.status = d.value === undefined ? 'new' : a.some(x => x.severity === 'crit') ? 'crit' : a.length ? 'warn' : 'ok';
@@ -81,7 +85,7 @@ const etaText = d => d.beurt ? d.eta && `${taak(d).toLowerCase()} ${(n => n < 0 
 /* ---------- schil ---------- */
 const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
 const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['instellingen', 'Instellingen', 'gear']], magMeer = ([id]) => ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : id === 'bedrijven' ? S.me.hoofd : true;
-const VIEWS = { planning: el => straat.planning(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), bedrijven: el => team.bedrijven(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
+const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), bedrijven: el => team.bedrijven(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
@@ -500,12 +504,13 @@ const act = {
 const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, ritten: mijn => straat.ritten(mijn), problemen: () => straat.aantal(), openProject, projectForm, etaText, alertText });
 const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { return view; }, q, api, byId, ronde: v => tel.act.ronde({ dataset: { v } }), problemen: () => straat.aantal() });
 const straat = werk({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, R, api, can, byId, refresh, rijd: ids => navi.ronde(ids), stops: () => ronde.stops(), opKaart: id => home.act.opkaart({ dataset: { id } }), visit: e => act.visit(e) });
+const plan = planner({ get S() { return S; }, get P() { return P; }, get view() { return view; }, tel: () => TEL.matches, R, api, can, byId, load, go, visit: e => act.visit(e), open: openDevice, opKaart: id => home.act.opkaart({ dataset: { id } }) });
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
 const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
-Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, straat.act, baas.act, team.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, straat.act, plan.act, baas.act, team.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
@@ -547,7 +552,7 @@ document.addEventListener('submit', async ev => {
   const b = ev.submitter ?? $('button:not([type=button])', el); b.disabled = true;
   try { await form[el.dataset.form]({ ...Object.fromEntries(new FormData(el)), ...(b?.name && { [b.name]: b.value }) }, el); } catch (e) { toast(e.message); } finally { b.disabled = false; }
 });
-Object.assign(form, straat.form, baas.form, team.form);
+Object.assign(form, straat.form, plan.form, baas.form, team.form);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { view?.resize?.(); }, 200); });
 
 /* ---------- inloggen ---------- */

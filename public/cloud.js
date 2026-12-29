@@ -60,7 +60,7 @@ async function open() {
     volg('me', ref, s => { const d = s.data(); if (!d || d.uit || d.dicht || d.org !== l.org) { sluit(); F.signOut(auth).finally(() => location.reload()); return l.me; } return ikke(d); }),
     volg('info', F.doc(db, 'orgs', l.org), s => s.data()),
     volg('projects', col('projects'), lijst), volg('devices', col('devices'), lijst),
-    ...['problemen', 'ritten'].map(n => volg(n, F.query(col(n), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) })))),
+    ...['problemen', 'ritten', 'klussen'].map(n => volg(n, F.query(col(n), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) })))),
     volg('bewoners', F.query(F.collection(db, 'bewoners'), F.where('org', '==', l.org), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) }))),
     volg('borden', F.query(F.collection(db, 'borden'), F.where('org', '==', l.org)), s => s.docs.map(d => ({ ...d.data(), id: d.id }))),
     volg('stijl', F.doc(db, 'stijl', l.org), s => s.data() ?? null), volg('push', F.doc(db, 'openbaar', 'push'), s => s.data()?.sleutel ?? null),
@@ -169,7 +169,7 @@ async function ruimOp() {
 
 /* ---------- zonder internet: werk bewaren en later versturen ---------- */
 let wachtrij = [], bezigRij = null;
-const WACHTBAAR = /^\/(devices\/\d+\/visit|problemen|problemen\/\d+\/klaar|alerts\/[\w-]+\/ack)$/;
+const WACHTBAAR = /^\/(devices\/\d+\/visit|problemen|problemen\/\d+\/klaar|klussen\/\d+\/klaar|alerts\/[\w-]+\/ack)$/;
 const rijGelezen = winkel('readonly', k => k.get('wachtrij')).then(r => { wachtrij = r ?? []; if (wachtrij.length) setTimeout(() => dispatchEvent(new CustomEvent('bor-rij', { detail: wachtrij.length })), 600); });
 const rijBewaar = () => winkel('readwrite', k => k.put(wachtrij, 'wachtrij'));
 async function achteraan(pad, body) {

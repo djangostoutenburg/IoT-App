@@ -70,6 +70,10 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 - **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.
 - **Zonder internet** bewaart de telefoon gedaan werk, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
 
+### Planning
+
+De beurten komen uit de assets zelf (`shared/beurt.js`, `shared/schatting.js`). `shared/plan.js` verdeelt ze over de dagen en voegt toe wat in `klussen` staat: een beurt die is verplaatst of toegewezen (zonder titel), of een losse klus (met titel). Een verplaatste beurt vervalt zodra het werk is gedaan; daarna telt het vaste ritme weer. Plannen mag wie het recht `ronde` heeft, afvinken iedereen met `werk`.
+
 ### Pushberichten
 
 Hiervoor is het Blaze-abonnement van Firebase nodig, want dan draait er code op de server (`functions/`). Daarna: `npm run firebase:push`. De server maakt zelf binnen een kwartier zijn sleutels aan; daarna kan iedereen bij Instellingen meldingen aanzetten. Elke ochtend om 7 uur volgt een bericht met de bakken die waarschijnlijk vol zijn en de assets die vandaag aan de beurt zijn. `npm run firebase` blijft werken zonder Blaze.

@@ -5,7 +5,8 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtBewoner, berichtOchtend, berichtRit, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtBewoner, berichtKlus, berichtOchtend, berichtRit, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { planVandaag } from './shared/plan.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
 const db = getFirestore(), geheim = db.doc('geheim/push');
@@ -45,6 +46,7 @@ export const meting = onDocumentUpdated('sensoren/{code}', async e => {
   if (bericht) await stuur(na.org, bericht);
 });
 export const ronde = onDocumentCreated('orgs/{org}/ritten/{id}', async e => { const r = e.data.data(), van = (await db.collection('users').where('org', '==', e.params.org).where('name', '==', r.by).get()).docs.map(d => d.id); if (!van.includes(r.voor)) await stuur(e.params.org, berichtRit(r), s => s.uid === r.voor); });
+export const klus = onDocumentCreated('orgs/{org}/klussen/{id}', async e => { const k = e.data.data(); if (!k.titel || !k.voor || (await db.doc('users/' + k.voor).get()).data()?.name === k.by) return; await stuur(e.params.org, berichtKlus(k), s => s.uid === k.voor); });
 export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name)); });
 /** Elk kwartier: sleutels klaarzetten, zodat iedereen meldingen kan aanzetten. */
 export const klok = onSchedule('every 15 minutes', async () => { await sleutels(); });
@@ -53,8 +55,8 @@ export const ochtend = onSchedule({ schedule: '0 7 * * *', timeZone: 'Europe/Ams
   const nu = Date.now(), ms = d => ({ ...d.data(), id: Number(d.id) || d.id, ts: d.data().ts?.toMillis() });
   for (const o of (await db.collection('orgs').get()).docs) {
     if ((await o.ref.collection('push').limit(1).get()).empty) continue; // niemand krijgt meldingen
-    const vol = q => q.where('status', '==', 'open').where('soort', '==', 'vol').get(), [d, l, p, b] = await Promise.all([o.ref.collection('devices').get(), o.ref.collection('acties').where('ts', '>', Timestamp.fromMillis(nu - LEER)).get(), vol(o.ref.collection('problemen')), vol(db.collection('bewoners').where('org', '==', o.id))]);
-    const assets = d.docs.map(y => ({ ...y.data(), id: Number(y.id) })), acties = l.docs.map(ms), beurten = beurtenVandaag(assets, acties, nu), bakken = volleBakken(assets, acties, [...p.docs, ...b.docs].map(ms), regels(o.data().rules), nu);
+    const vol = q => q.where('status', '==', 'open').where('soort', '==', 'vol').get(), [d, l, kl, p, b] = await Promise.all([o.ref.collection('devices').get(), o.ref.collection('acties').where('ts', '>', Timestamp.fromMillis(nu - LEER)).get(), o.ref.collection('klussen').where('status', '==', 'open').get(), vol(o.ref.collection('problemen')), vol(db.collection('bewoners').where('org', '==', o.id))]);
+    const assets = d.docs.map(y => ({ ...y.data(), id: Number(y.id) })), acties = l.docs.map(ms), plan = planVandaag(assets, kl.docs.map(ms), acties, nu), eigen = assets.filter(y => !plan.elders.has(y.id)), beurten = [...plan.extra, ...beurtenVandaag(eigen, acties, nu)], bakken = volleBakken(eigen, acties, [...p.docs, ...b.docs].map(ms), regels(o.data().rules), nu);
     if (bakken.length || beurten.length) await stuur(o.id, berichtOchtend(bakken, beurten));
   }
 });

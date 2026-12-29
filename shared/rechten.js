@@ -4,7 +4,7 @@ import { verlopen } from './abonnement.js';
 export const RECHTEN = {
   werk: ['Buiten', 'Werk afvinken', 'Legen, maaien, water geven, controleren en rondes rijden'],
   meld: ['Buiten', 'Problemen melden en oplossen', 'Ook meldingen van bewoners afhandelen'],
-  ronde: ['Buiten', 'Rondes aan collega’s geven', 'En een uitgezette ronde weer intrekken'],
+  ronde: ['Buiten', 'Werk plannen en verdelen', 'De planning aanpassen, klussen maken en rondes aan collega’s geven'],
   plaats: ['Assets', 'Assets plaatsen', 'Zelf prikken of kiezen uit de BGT'],
   pas: ['Assets', 'Assets aanpassen', 'Naam, plek, taak en hoe vaak'],
   weg: ['Assets', 'Verwijderen', 'Assets en opgeloste problemen'],
