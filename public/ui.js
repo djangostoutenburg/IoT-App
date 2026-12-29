@@ -145,6 +145,8 @@ const units = [[365 * 864e5, 'jaar', 'jaar'], [30.4 * 864e5, 'maand', 'maanden']
 const span = ms => { for (const [u, one, many] of units) if (ms >= u) { const n = Math.round(ms / u); return `${n} ${n === 1 ? one : many}`; } return 'minder dan een minuut'; };
 export const ago = ts => ts ? (Date.now() - ts < 60e3 ? 'zojuist' : span(Date.now() - ts) + ' geleden') : 'nog nooit';
 export const until = ts => ts <= Date.now() ? 'nu' : 'over ' + span(ts - Date.now());
+/** Een dag zoals je hem zegt: vandaag 14:32, gisteren 9:10, of wo 12 dec. */
+export const opDag = ts => { const d = new Date(ts), n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 864e5), u = d.toLocaleTimeString('nl-NL', { hour: 'numeric', minute: '2-digit' }); return n === 0 ? `vandaag ${u}` : n === 1 ? `gisteren ${u}` : d.toLocaleDateString('nl-NL', { ...(n < 7 && { weekday: 'short' }), day: 'numeric', month: 'short', ...(n > 300 && { year: 'numeric' }) }); };
 export const when = ts => new Date(ts).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const nl = (n, d = 0) => n.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
 

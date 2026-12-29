@@ -1,14 +1,16 @@
 // Houdt bij welk deel van een grasveld gemaaid is. Het veld is verdeeld in kleine vakjes; elke strook die je rijdt vinkt de vakjes eronder af.
-import { leesVorm } from './vorm.js';
-import { taakVan } from './beurt.js';
+import { leesVorm, vakkenVan } from './vorm.js';
+import { dagenVan, opTijd, taakVan } from './beurt.js';
 
 /** Vanaf dit deel telt een veld als gemaaid. De rand en de gps zijn nooit precies, dus 100% haal je niet. */
 export const GENOEG = .8;
 export const BREEDTES = [.5, 1, 1.5, 2, 3];
 /** Gras met een vlak op de kaart: daar kunnen we meten wat gemaaid is. */
-export const maaibaar = d => taakVan(d) === 'maaien' && !d.config?.public && !!leesVorm(d.config?.vorm)?.some(p => p.soort === 'V');
-/** Vandaag gemaaid, dus het krijgt een eigen kleur op de kaart. */
-export const fris = (d, now = Date.now()) => d.beurt?.taak === 'maaien' && !!d.beurt.vorige && now - d.beurt.vorige < 864e5;
+export const maaibaar = d => taakVan(d) === 'maaien' && !d.config?.public && vakkenVan(d.config?.vorm).length > 0;
+/** Net gemaaid: dat vak heeft een paar dagen een eigen kleur en telt mee voor deze maaibeurt. */
+export const fris = (d, ts, now = Date.now()) => !!ts && now - ts < Math.min(3, (dagenVan(d) ?? 3) / 2) * 864e5;
+/** De vakken van een grasveld met wanneer en door wie ze gemaaid zijn: [{ k, nr, vorm, ts, by, stand }]. stand: 'fris', 'ok', 'warn', 'crit' of null. */
+export const maaivakken = (d, now = Date.now()) => taakVan(d) !== 'maaien' ? [] : vakkenVan(d.config?.vorm).map((v, i) => { const { ts = null, by } = d.beurt?.vakken?.find(q => q.k === v.k) ?? {}; return { ...v, nr: i + 1, ts: ts || null, by, stand: fris(d, ts, now) ? 'fris' : opTijd(ts, dagenVan(d), now) }; });
 
 export function veld(vorm) {
   const vlakken = leesVorm(vorm).filter(p => p.soort === 'V').map(p => p.ringen), alle = vlakken.flatMap(r => r[0]);

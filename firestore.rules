@@ -46,6 +46,8 @@ service cloud.firestore {
           // op: wanneer iemand zonder internet op Geleegd tikte
           && (!('vol' in request.resource.data) || request.resource.data.vol in [0, 25, 50, 75, 100]) // hoe vol de bak was
           && (!('kijk' in request.resource.data) || (request.resource.data.kijk == true && 'vol' in request.resource.data)) // stand ingevuld zonder te legen
+          && (!('vak' in request.resource.data) || (request.resource.data.vak is string && request.resource.data.vak.matches('[0-9a-z]{1,8}') && 'visit' in request.resource.data)) // één vak van een grasveld
+          && (!('heel' in request.resource.data) || (request.resource.data.heel == true && 'vak' in request.resource.data)) // het laatste vak: nu is het hele veld klaar
           && (!('op' in request.resource.data) || (request.resource.data.op is int && request.resource.data.op <= request.time.toMillis() + 60000));
         allow delete: if beheert(org);
       }

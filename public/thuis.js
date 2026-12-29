@@ -1,9 +1,9 @@
 // Het beginscherm: de kaart en het kaartje van de gekozen asset. Zonder assets staat er een knop met uitleg om te beginnen.
 import { TYPES, rulesFor } from './shared/types.js';
 import { gedaan, primair } from './shared/beurt.js';
-import { html, put, renew, raw, $, icon, bak, stand, cijfer, bron, herkomst } from './ui.js';
+import { html, put, renew, raw, $, icon, bak, stand, cijfer, bron, herkomst, opDag } from './ui.js';
 import { makeMap, markers, fit, randkleur } from './map.js';
-import { maaibaar } from './shared/maaien.js';
+import { maaibaar, maaivakken } from './shared/maaien.js';
 import { zoeker } from './zoek.js';
 import { filtervak, kaartfilter } from './filter.js';
 import { bgt, vormenErbij } from './bgt.js';
@@ -30,6 +30,7 @@ export function thuis(x) {
     const klaar = gedaan(d), eta = d.status !== 'crit' && x.etaText(d);
     return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><div class="tstand ${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong>${bron(d) && html`<small>${bron(d)}</small>`}</span>`}</div></header>
       ${lijn(d)}${eta && html`<p class="teta">${eta[0].toUpperCase() + eta.slice(1)}</p>`}
+      ${(l => l.length > 0 && html`<div class="maailijst"><b>${l.length > 1 ? `${l.filter(v => v.stand === 'fris').length} van ${l.length} vakken net gemaaid` : 'Laatst gemaaid'}</b><ul>${l.map(v => html`<li><i class="${v.stand ?? ''}"></i>${l.length > 1 && html`<span>Vak ${v.nr}</span>`}<span>${v.ts ? opDag(v.ts) : 'nog niet gemaaid'}</span>${v.by && html`<small>${v.by}</small>`}</li>`)}</ul></div>`)(maaivakken(d))}
       <div class="tknop">${klaar && !d.config.public && x.can('medewerker') && html`<button class="btn" data-act="visit" data-id="${d.id}">${klaar}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon(maait(d) ? d.type : 'nav', 18)}${maait(d) ? 'Maaien' : 'Route'}</button></div></section>`;
   }
 

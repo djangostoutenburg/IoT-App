@@ -1,6 +1,7 @@
 import { all, get, run, tx } from './db.js';
 import { kaartZoom, KINDS, METRICS, TYPES, PLANS, ROLES, isAsset } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
+import { vakkenVan } from '../shared/vorm.js';
 import { opgepakt, vakken } from '../shared/toets.js';
 import { LEER, VERS, bekijkBak, isVol } from '../shared/schatting.js';
 import { BEGIN, afstanden, leesCode, meetwijze, offlineAfter, ritme, vast } from '../shared/bord.js';
@@ -82,7 +83,7 @@ const kast = user => ({
   stijl: o => { run('UPDATE orgs SET stijl = ? WHERE id = ?', JSON.stringify(o), user.org); changed(user.org); },
   bezoeken: van => bezoeken(user.org, van - 14 * 864e5),
 });
-const bezoeken = (org, van = Infinity) => all('SELECT v.device, v.by, v.ts, v.vol, v.kijk FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Math.min(van, Date.now() - LEER));
+const bezoeken = (org, van = Infinity) => all('SELECT v.device, v.by, v.ts, v.vol, v.kijk, v.vak, v.heel FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Math.min(van, Date.now() - LEER));
 /** Een bak zonder metende sensor rekent met zijn legingen, een andere asset met de tijd sinds de laatste beurt. */
 const schatbaar = d => (d.type === 'bin' || !!TYPES[d.type].taak) && !d.source && !(d.last_seen > Math.max(Date.now() - VERS, get('SELECT MAX(ts) AS ts FROM visits WHERE device = ?', d.id)?.ts ?? 0)); // wat iemand daarna aantikt, gaat voor
 function schat(org, k, lijst) {
@@ -248,7 +249,8 @@ export const routes = [
   }],
   ['POST', '/api/devices/:id/visit', 'medewerker', async ({ user, id, body }) => {
     const vol = body.vol ?? null, kijk = body.kijk === true, d = device(user.org, id); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was');
-    run('INSERT INTO visits(device,by,ts,vol,kijk) VALUES(?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null); if (d.type !== 'bin') run("UPDATE devices SET config = json_set(config, '$.laatst', ?) WHERE id = ?", Date.now(), d.id); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
+    const vak = body.vak ?? null; need(vak === null || vakkenVan(view(d).config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld');
+    run('INSERT INTO visits(device,by,ts,vol,kijk,vak,heel) VALUES(?,?,?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null, vak, vak && body.heel === true ? 1 : null); if (d.type !== 'bin' && !vak) run("UPDATE devices SET config = json_set(config, '$.laatst', ?) WHERE id = ?", Date.now(), d.id); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
     changed(user.org);
     return { ok: true };
   }],

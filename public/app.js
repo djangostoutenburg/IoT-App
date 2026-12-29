@@ -1,4 +1,5 @@
 import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, ROLES, fmt, isAsset, rulesFor } from './shared/types.js';
+import { vakkenVan } from './shared/vorm.js';
 import { STAAT, dagenVan, gedaan, primair, taakVan } from './shared/beurt.js';
 import { bijVorm } from './shared/vorm.js';
 import { VOL } from './shared/schatting.js';
@@ -319,7 +320,7 @@ function apparaat(el) {
   async function log() {
     const x = await api('GET', '/devices/' + id).catch(() => null), el2 = $('#dlog');
     if (!x || !el2 || openId !== id) return;
-    const rows = [...x.visits.map(v => [v.ts, v.kijk ? `${v.by}: vulgraad ingevuld, ${VOL[v.vol].toLowerCase()}` : `${v.by}: ${gedaan(d)?.toLowerCase() ?? 'bezocht'}${v.vol == null ? '' : ', was ' + VOL[v.vol].toLowerCase()}`]),
+    const rows = [...x.visits.map(v => [v.ts, v.kijk ? `${v.by}: vulgraad ingevuld, ${VOL[v.vol].toLowerCase()}` : `${v.by}: ${v.vak ? 'vak ' + (vakkenVan(d.config.vorm).findIndex(q => q.k === v.vak) + 1 || '') + ' ' : ''}${gedaan(d)?.toLowerCase() ?? 'bezocht'}${v.vol == null ? '' : ', was ' + VOL[v.vol].toLowerCase()}`]),
       ...x.alerts.map(a => [a.opened, `${alertText(a)}${a.closed ? ', opgelost' : ''}`])].sort((a, b) => b[0] - a[0]).slice(0, 40);
     renew(el2, rows.length ? rows.map(([ts, s]) => html`<li><span>${s}</span><time>${when(ts)}</time></li>`) : html`<li class="empty">Nog niets gebeurd.</li>`);
   }
@@ -476,9 +477,9 @@ const act = {
   },
   // Bij een bak vraagt de app hoe vol hij is; e.vol is gevuld als dat al gevraagd is. kijk: alleen de stand ingevuld, niet geleegd.
   visit: async e => {
-    const id = +e.dataset.id, d = byId(id); let { vol, kijk } = e; if (vol === undefined && d?.type === 'bin') { const a = await straat.vraag(id, { kijk: !!e.dataset.kijk }); if (!a) return; ({ vol, kijk } = a); }
-    const r = await api('POST', `/devices/${id}/visit`, vol == null ? {} : kijk ? { vol, kijk } : { vol }); if (!kijk) { doneNow.add(id); setTimeout(() => doneNow.delete(id), 3600e3); }
-    toast(r.later ? LATER : vol == null ? `Genoteerd: ${d.name}, ${(gedaan(d) ?? 'bezocht').toLowerCase()}` : `Genoteerd: ${d.name} ${kijk ? 'is' : 'was'} ${VOL[vol].toLowerCase()}`); if (!r.later || (CLOUD && !S.bewaard)) refresh(); else view?.update?.();
+    const id = +e.dataset.id, d = byId(id); let { vol, kijk, vak, heel, nr } = e; if (vol === undefined && d?.type === 'bin') { const a = await straat.vraag(id, { kijk: !!e.dataset.kijk }); if (!a) return; ({ vol, kijk } = a); }
+    const r = await api('POST', `/devices/${id}/visit`, vak ? { vak, heel } : vol == null ? {} : kijk ? { vol, kijk } : { vol }); if (!kijk && !vak) { doneNow.add(id); setTimeout(() => doneNow.delete(id), 3600e3); }
+    toast(r.later ? LATER : vak ? `Genoteerd: ${d.name}, vak ${nr} gemaaid` : vol == null ? `Genoteerd: ${d.name}, ${(gedaan(d) ?? 'bezocht').toLowerCase()}` : `Genoteerd: ${d.name} ${kijk ? 'is' : 'was'} ${VOL[vol].toLowerCase()}`); if (!r.later || (CLOUD && !S.bewaard)) refresh(); else view?.update?.();
   },
   deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); $('#dialog').close(); toast('Verwijderd'); location.hash = 'kaart'; refresh(); },
   deluser: async e => { await api('DELETE', '/users/' + e.dataset.id); team(); },

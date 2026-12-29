@@ -23,7 +23,7 @@ export function volleBakken(devices, acties, gemeld, rules, now) {
     .filter(x => x.v >= grens.value).sort((a, b) => b.v - a.v).map(x => x.d.name);
 }
 /** Welke andere assets vandaag aan de beurt zijn. Alleen wat er sinds gisteren bij kwam, anders krijg je elke ochtend hetzelfde bericht. */
-export const beurtenVandaag = (devices, acties, now) => devices.filter(d => TYPES[d.type]?.taak && !d.config?.public).map(d => ({ d, b: bekijkBeurt(d, { bezoeken: acties.filter(a => a.visit === d.id && !a.kijk).map(a => ({ ts: a.op ?? a.ts })) }, now).d }))
+export const beurtenVandaag = (devices, acties, now) => devices.filter(d => TYPES[d.type]?.taak && !d.config?.public).map(d => ({ d, b: bekijkBeurt(d, { bezoeken: acties.filter(a => a.visit === d.id && !a.kijk).map(a => ({ ts: a.op ?? a.ts, vak: a.vak })) }, now).d }))
   .filter(({ b }) => b.eta && b.eta <= now + 17 * 36e5 && b.eta > now - 7 * 36e5).sort((a, b) => a.b.eta - b.b.eta).map(({ d, b }) => `${d.name} (${TAKEN[b.beurt.taak][0].toLowerCase()})`);
 export function berichtOchtend(bakken, beurten = []) {
   const vol = bakken.length === 1 ? '1 bak is waarschijnlijk vol' : `${bakken.length} bakken zijn waarschijnlijk vol`, werk = `${beurten.length} ${beurten.length === 1 ? 'asset is' : 'assets zijn'} aan de beurt`, l = [...bakken, ...beurten];

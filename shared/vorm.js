@@ -39,6 +39,13 @@ export function vormVan(g) {
 }
 /** Terug naar een lijst delen { soort, ringen: [[[lat, lng], …], …] }, of null. */
 export const leesVorm = v => isVorm(v) ? v.split('!').map(d => ({ soort: d[0], ringen: d.slice(1).split(' ').filter(Boolean).map(open) })) : null;
+const onthoud = new Map();
+/** De losse vakken (vlakken) van een vorm: [{ k, vorm }]. k is een korte vaste code, zodat de app per vak kan bewaren wanneer het gemaaid is. */
+export function vakkenVan(v) {
+  if (!isVorm(v)) return []; let l = onthoud.get(v); if (l) return l; const uit = new Map();
+  for (const d of v.split('!')) if (d[0] === 'V') { let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 16777619); uit.set((h >>> 0).toString(36), d); }
+  l = [...uit].map(([k, vorm]) => ({ k, vorm })); if (onthoud.size > 3000) onthoud.clear(); onthoud.set(v, l); return l;
+}
 /** Voegt dingen { lat, lng, vorm } samen tot één vorm. */
 export const samen = l => schrijf(l.flatMap(o => (leesVorm(o.vorm) ?? [{ soort: 'P', ringen: [[[o.lat, o.lng]]] }]).map(d => ({ soort: d.soort, ringen: d.ringen.map(r => r.map(([a, b]) => [b, a])) }))), SAMEN);
 /** Ligt dit punt bij de vorm? Ruim genomen: binnen het kader. */

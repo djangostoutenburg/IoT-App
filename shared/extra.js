@@ -5,7 +5,7 @@ import { ROLES, TYPES, isAsset } from './types.js';
 import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
-import { taakVan } from './beurt.js';
+import { taakVan, heelKlaar } from './beurt.js';
 
 export const PROBLEEM = { kapot: 'Kapot of beschadigd', gevaar: 'Gevaarlijke situatie', groen: 'Dode takken of zieke plant', vol: 'Vol', naast: 'Afval ernaast', vies: 'Vies', graffiti: 'Graffiti of stickers', anders: 'Iets anders' };
 /** Wat er aan deze soort asset kan mankeren. Zonder soort: een plek op de kaart. */
@@ -47,7 +47,7 @@ export const GEBLOKKEERD = 'Deze code is geblokkeerd en werkt niet meer.';
 /** Wat er in de toestand bij komt. */
 export function extraStand(k, visits) {
   const eigen = k.open('problemen'), bewoner = k.open('bewoners').flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
-  return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), visits: visits.filter(v => !v.kijk),
+  return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), visits: visits.filter(heelKlaar),
     borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])), geblokkeerd: k.open('borden').filter(b => b.blok).map(b => b.device), nfc: k.open('borden').filter(b => b.nfc).map(b => b.device) };
 }
 
@@ -102,13 +102,13 @@ export const extraRoutes = [
 
   // Hoe vaak elke bak is geleegd en hoe vol hij dan was.
   ['GET', /^\/report$/, 'kijker', async (k, _, b, q) => {
-    const nu = Date.now(), van = nu - ({ '30d': 30, '90d': 90 }[q.get('range')] ?? 7) * DAG, alle = await k.bezoeken(van, nu);
+    const nu = Date.now(), van = nu - ({ '30d': 30, '90d': 90 }[q.get('range')] ?? 7) * DAG, alle = (await k.bezoeken(van, nu)).filter(v => v.kijk || heelKlaar(v));
     return k.devices().filter(d => d.type === 'bin' && !d.config.public && String(d.project) === q.get('project') && (!q.get('device') || String(d.id) === q.get('device')))
       .map(d => ({ id: d.id, ...legingRapport(alle.filter(v => v.device === d.id), van, nu + 1, d.config.vol_dagen) }));
   }],
   ['GET', /^\/maand$/, 'kijker', async (k, _, b, q) => {
     const m = /^(\d{4})-(\d{2})$/.exec(q.get('maand') ?? ''); need(m && m[2] >= 1 && m[2] <= 12, 'Kies een maand');
-    const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), alle = await k.bezoeken(van, tot), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
+    const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), alle = (await k.bezoeken(van, tot)).filter(v => v.kijk || heelKlaar(v)), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
     const bakken = k.devices().filter(d => String(d.project) === p && d.type === 'bin' && !d.config.public).map(d => ({ id: d.id, name: d.name, ...legingRapport(alle.filter(v => v.device === d.id), van, tot, d.config.vol_dagen) }));
     const [eigen, bewoner] = await Promise.all(['problemen', 'bewoners'].map(async s => (await k.tussen(s, van, tot)).filter(hier)));
     const werk = new Map(); for (const d of k.devices().filter(d => String(d.project) === p && d.type !== 'bin' && !d.config.public)) { const n = alle.filter(v => v.device === d.id && v.ts >= van && v.ts < tot).length; if (!n) continue; const taak = taakVan(d), s = d.type + taak, w = werk.get(s) ?? { type: d.type, taak, aantal: 0, assets: 0 }; w.aantal += n; w.assets++; werk.set(s, w); }

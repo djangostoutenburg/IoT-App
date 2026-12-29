@@ -53,7 +53,7 @@ add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
 add('orgs', 'sensor', 'TEXT');
 add('orgs', 'stijl', 'TEXT');
 add('devices', 'gezet', 'INTEGER');
-add('visits', 'vol', 'INTEGER'); add('visits', 'kijk', 'INTEGER');
+add('visits', 'vol', 'INTEGER'); add('visits', 'kijk', 'INTEGER'); add('visits', 'vak', 'TEXT'); add('visits', 'heel', 'INTEGER');
 add('devices', 'source', 'TEXT');
 add('projects', 'zoom', 'INTEGER');
 add('devices', 'project', 'INTEGER REFERENCES projects ON DELETE CASCADE');

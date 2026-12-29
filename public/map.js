@@ -1,7 +1,7 @@
-import { icon, html, put, share } from './ui.js';
+import { icon, html, put, share, opDag } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
 import { leesVorm } from './shared/vorm.js';
-import { fris } from './shared/maaien.js';
+import { maaivakken } from './shared/maaien.js';
 import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 
@@ -51,20 +51,33 @@ export function vormLaag(v, stijl, meer) {
   const lagen = [V.length && L.polygon(V.map(d => d.ringen), o('V')), l.length && L.polyline(l.map(d => d.ringen[0]), o('L')), ...van('P').map(d => L.circleMarker(d.ringen[0][0], o('P')))].filter(Boolean);
   return lagen.length > 1 ? L.featureGroup(lagen) : lagen[0];
 }
-const kleurVan = d => fris(d) ? '#6fae12' : d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
-const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: kleurVan(d), fillOpacity: 1 } : { color: kleurVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: fris(d) ? .6 : .3, opacity: .95 };
+const kleurVan = d => d.status === 'fris' ? '#6fae12' : d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
+const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: kleurVan(d), fillOpacity: 1 } : { color: kleurVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: d.status === 'fris' ? .6 : .3, opacity: .95 };
 
 const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 };
 export function markers(map, onClick) {
-  const have = new Map(); let doek;
+  const have = new Map(), datums = L.layerGroup().addTo(map); let doek, straks; map.on('unload', () => cancelAnimationFrame(straks));
+  /** Op elk grasveld dat groot genoeg in beeld is staat wanneer het gemaaid is. */
+  function wanneer() {
+    datums.clearLayers(); const z = map.getZoom(), b = map.getBounds(); let n = 0; if (z < 15 || map.rijdt) return;
+    for (const m of have.values()) for (const v of m.vakken ?? []) {
+      const k = v.laag.getBounds(); if (n > 80 || !b.intersects(k)) continue; const p = map.project(k.getNorthWest(), z), q = map.project(k.getSouthEast(), z); if (q.x - p.x < (m.vakken.length > 1 ? 92 : 74) || q.y - p.y < 26) continue; n++;
+      const c = v.laag.getCenter?.() ?? k.getCenter(), pin = m.getElement()?.querySelector('.hot') && map.project(c, z).distanceTo(map.project(m.getLatLng(), z)) < 60, tekst = (m.vakken.length > 1 ? `Vak ${v.nr}: ` : q.x - p.x > 170 ? 'Gemaaid ' : '') + (v.ts ? opDag(v.ts) : 'nog niet'); // onder het gekozen icoon, niet eronder verstopt
+      L.marker(c, { interactive: false, keyboard: false, zIndexOffset: -500, icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0], html: String(html`<span class="maaidag ${v.stand ?? ''} ${pin ? 'lager' : ''}">${v.stand === 'fris' && icon('check', 14)}${tekst}</span>`) }) }).addTo(datums);
+    }
+  }
+  map.on('moveend', wanneer);
   /** Is het vlak zelf goed te zien, dan is het icoon niet nodig. Het komt terug als je uitzoomt of de asset kiest. */
   const icoon = m => { let groot = false; if (m.vorm) { const b = m.vorm.getBounds(), z = map.getZoom(), a = map.project(b.getNorthWest(), z), c = map.project(b.getSouthEast(), z); groot = Math.hypot(c.x - a.x, c.y - a.y) > 26; } m.getElement()?.classList.toggle('metvorm', groot); };
   map.on('zoomend', () => have.forEach(icoon));
   /** De vorm ligt in een eigen laag onder de icoontjes. */
   const vorm = (m, d) => {
-    const v = d.config?.vorm, k = v && v + kleurVan(d); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = null; if (!v) return;
+    const v = d.config?.vorm, vakken = v ? maaivakken(d) : [], k = v && v + kleurVan(d) + vakken.map(q => q.stand + '' + q.ts); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = m.vakken = null; if (!v) return;
     if (!doek) { map.createPane('vorm').style.zIndex = 390; doek = L.canvas({ pane: 'vorm', tolerance: 5, padding: .3 }); }
-    m.vorm = vormLaag(v, vormStijl(d), { renderer: doek })?.addTo(map).on('click', () => onClick(d.id));
+    // Een grasveld krijgt per vak de kleur van de laatste maaibeurt.
+    if (vakken.length) { m.vakken = vakken.map(q => ({ ...q, laag: vormLaag(q.vorm, vormStijl({ ...d, status: q.stand ?? d.status }), { renderer: doek }) })); const rest = v.split('!').filter(q => q[0] !== 'V').join('!'); m.vorm = L.featureGroup([...m.vakken.map(q => q.laag), rest && vormLaag(rest, vormStijl(d), { renderer: doek })].filter(Boolean)); }
+    else m.vorm = vormLaag(v, vormStijl(d), { renderer: doek });
+    m.vorm?.addTo(map).on('click', () => onClick(d.id));
   };
   return (list, showValue) => {
     const ids = new Set(list.map(d => d.id));
@@ -84,6 +97,7 @@ export function markers(map, onClick) {
       }
       m.setLatLng([d.lat, d.lng]); vorm(m, d); icoon(m);
     }
+    cancelAnimationFrame(straks); straks = requestAnimationFrame(() => map._loaded && map.getPane('mapPane') && wanneer());
   };
 }
 

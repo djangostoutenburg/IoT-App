@@ -1,7 +1,7 @@
 // Assets zonder sensor: wanneer is de volgende beurt? De app telt vanaf de laatste keer dat iemand aantikte dat het werk gedaan is.
 import { TAKEN, TYPES } from './types.js';
 import { isBgtLijst } from './bgt.js';
-import { isVorm } from './vorm.js';
+import { isVorm, vakkenVan } from './vorm.js';
 
 const DAG = 864e5;
 export const STAAT = { goed: 'Goed', matig: 'Matig', slecht: 'Slecht' };
@@ -29,12 +29,18 @@ export function gegevens(type, c, need, now = Date.now()) {
   return uit;
 }
 
-/** Alles over één asset zonder sensor. bezoeken: [{ ts }]. Zelfde vorm als bekijkBak. */
+/** Telt dit bezoek als klaar werk? Eén vak van een grasveld nog niet, het laatste vak wel. */
+export const heelKlaar = v => !v.kijk && (!v.vak || !!v.heel);
+/** De stand op een moment: 'crit' te laat, 'warn' bijna, 'ok', of null als het nog nooit gedaan is. */
+export const opTijd = (ts, dagen, now = Date.now()) => !ts ? null : !dagen ? 'ok' : now >= ts + dagen * DAG ? 'crit' : now >= ts + dagen * DAG - vooraf(dagen) ? 'warn' : 'ok';
+/** Alles over één asset zonder sensor. bezoeken: [{ ts, by, vak }]; vak: alleen dat deel van een grasveld. Zelfde vorm als bekijkBak. */
 export function bekijkBeurt(d, { bezoeken = [] } = {}, now = Date.now()) {
-  const taak = taakVan(d), dagen = dagenVan(d), c = d.config ?? {}, vorige = Math.max(c.laatst ?? 0, ...bezoeken.map(v => v.ts)) || null, begin = vorige ?? c.sinds ?? null;
+  const taak = taakVan(d), dagen = dagenVan(d), c = d.config ?? {}, heel = bezoeken.filter(v => !v.vak).reduce((a, v) => v.ts >= a.ts ? { ts: v.ts, by: v.by } : a, { ts: c.laatst ?? 0 }),
+    vakken = taak === 'maaien' ? vakkenVan(c.vorm).map(({ k }) => ({ k, ...bezoeken.filter(v => v.vak === k).reduce((a, v) => v.ts > a.ts ? { ts: v.ts, by: v.by } : a, heel) })) : [],
+    vorige = (vakken.length ? Math.min(...vakken.map(v => v.ts)) : heel.ts) || null, begin = vorige ?? c.sinds ?? null;
   const eta = dagen && begin ? begin + dagen * DAG : null, bijna = eta && eta - vooraf(dagen), alerts = [];
   if (eta && now >= bijna) { const laat = now >= eta, t = laat ? eta : bijna; alerts.push({ id: `${d.id}-beurt`, device: d.id, metric: 'beurt', severity: laat ? 'crit' : 'warn', value: null, opened: t, since: t, closed: null }); }
   const deel = eta ? Math.round(Math.min(100, Math.max(0, (now - begin) / (dagen * DAG) * 100)) * 10) / 10 : undefined;
   // Nieuw blijft nieuw tot de eerste beurt in zicht komt. Alleen bijhouden: altijd in orde.
-  return { d: { beurt: { taak, dagen, vorige }, last: !dagen ? { beurt: 0 } : deel !== undefined && (vorige || alerts.length) ? { beurt: deel } : {}, last_seen: vorige, geleegd: vorige, eta }, punten: [], alerts };
+  return { d: { beurt: { taak, dagen, vorige, ...(vakken.length && { vakken }) }, last: !dagen ? { beurt: 0 } : deel !== undefined && (vorige || alerts.length) ? { beurt: deel } : {}, last_seen: vorige, geleegd: vorige, eta }, punten: [], alerts };
 }
