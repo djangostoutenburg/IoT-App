@@ -1,7 +1,7 @@
 // Problemen, uitgezette rondes, QR-stickers, bewonersmeldingen, huisstijl en rapporten. Eén uitwerking voor Firebase, de eigen server en de
 // proefversie. Elk daarvan levert een 'kast' met: me, devices(), projects(), id(), NU, open(soort), klaar(soort), tussen(soort, van, tot),
 // zet(soort, id, o), wijzig(soort, id, o), weg(soort, id), foto(id), bezoeken(van, tot) en stijl(o).
-import { ROLES, TYPES, isAsset } from './types.js';
+import { ROLES, TYPES, heeftCode } from './types.js';
 import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
@@ -83,7 +83,7 @@ export const extraRoutes = [
   ['POST', /^\/ritten\/(\d+)\/klaar$/, 'medewerker', async (k, id) => { await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
 
   ['POST', /^\/borden$/, 'medewerker', async (k, _, b) => { // maakt een code voor elke asset die er nog geen heeft; de sticker is openbaar, dus de naam van de asset staat er niet in
-    const heb = new Set(k.open('borden').map(x => x.device)), nodig = k.devices().filter(d => (b.devices ?? []).includes(d.id) && !heb.has(d.id));
+    const heb = new Set(k.open('borden').map(x => x.device)), nodig = k.devices().filter(d => (b.devices ?? []).includes(d.id) && heeftCode(d.type) && !heb.has(d.id));
     for (const d of nodig) await k.zet('borden', nieuwBord(), { device: d.id, naam: TYPES[d.type].label, soort: d.type });
     return { nieuw: nodig.length };
   }],
@@ -94,7 +94,7 @@ export const extraRoutes = [
     const b = k.open('borden').find(y => y.device === Number(id)); need(b, 'Deze asset heeft nog geen code'); need(!b.blok, GEBLOKKEERD); await k.wijzig('borden', b.id, { nfc: true }); return { ok: true };
   }],
   ['POST', /^\/borden\/(\d+)\/nieuw$/, 'beheerder', async (k, id) => { // een gekopieerde sticker: de oude link stopt voorgoed. Eerst weg, want gaat het daarna mis, dan maakt /borden er vanzelf een
-    const d = k.devices().find(y => y.id === Number(id)); need(d && isAsset(d.type), 'Deze asset bestaat niet meer');
+    const d = k.devices().find(y => y.id === Number(id)); need(d, 'Deze asset bestaat niet meer'); need(heeftCode(d.type), 'Deze soort heeft geen QR-code');
     for (const b of k.open('borden').filter(y => y.device === d.id)) await k.weg('borden', b.id);
     await k.zet('borden', nieuwBord(), { device: d.id, naam: TYPES[d.type].label, soort: d.type }); return { ok: true };
   }],

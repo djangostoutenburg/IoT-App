@@ -2,7 +2,7 @@ import { KLEUR, extraRoute, extraStand, geleegd, nieuwBord, volGemeld } from './
 import { bekijkBak, isVol } from './shared/schatting.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { vakkenVan } from './shared/vorm.js';
-import { isAsset } from './shared/types.js';
+import { heeftCode, isAsset } from './shared/types.js';
 import { opgepakt, vakken } from './shared/toets.js';
 // Alleen voor de losse versie zonder server (npm run preview): begint leeg en bewaart wat je maakt in deze browser.
 const { state, kaart } = await (await fetch('data/snapshot.json')).json();
@@ -33,7 +33,7 @@ const table = [
   ['POST', /^\/projects$/, b => { const id = next++; S.projects.push({ id, ...b }); return { id }; }],
   ['PUT', /^\/projects\/(\d+)$/, (id, b) => { Object.assign(S.projects.find(p => p.id === +id), b); return ok; }],
   ['DELETE', /^\/projects\/(\d+)$/, id => { S.projects = S.projects.filter(p => p.id !== +id); return ok; }],
-  ['POST', /^\/devices$/, b => { need(isAsset(b.type), 'Kies wat je wilt plaatsen'); const config = conf(b.type, b.config ?? {}), id = next++, bord = nieuwBord(); S.devices.push({ id, ...b, config }); (zaken.borden ??= []).push({ id: bord, device: id, naam: b.name, soort: b.type }); return { id, bord }; }],
+  ['POST', /^\/devices$/, b => { need(isAsset(b.type), 'Kies wat je wilt plaatsen'); const config = conf(b.type, b.config ?? {}), id = next++, bord = heeftCode(b.type) ? nieuwBord() : undefined; S.devices.push({ id, ...b, config }); if (bord) (zaken.borden ??= []).push({ id: bord, device: id, naam: b.name, soort: b.type }); return { id, bord }; }],
   ['PUT', /^\/rules\/(\d+)$/, (id, b) => { if (b.value !== undefined && !Number.isFinite(b.value)) throw new Error('Vul een getal in'); Object.assign(S.rules.find(x => x.id === +id), b); ping(); return ok; }],
 ];
 window.borPreview = {

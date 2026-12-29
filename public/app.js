@@ -1,4 +1,4 @@
-import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, ROLES, fmt, isAsset, rulesFor } from './shared/types.js';
+import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, ROLES, fmt, heeftCode, rulesFor } from './shared/types.js';
 import { vakkenVan } from './shared/vorm.js';
 import { STAAT, dagenVan, gedaan, primair, taakVan } from './shared/beurt.js';
 import { bijVorm } from './shared/vorm.js';
@@ -291,7 +291,7 @@ const secret = (v, note) => html`<div class="secret"><code>${v}</code><button ty
 const D = { tab: 'dashboard', metric: null, range: '7d' };
 function openDevice(id) { D.tab = 'dashboard'; location.hash = 'apparaat-' + id; }
 function apparaat(el) {
-  const id = openId, d = byId(id), t = TYPES[d.type], op = can('medewerker'), pub = d.config.public, bin = d.type === 'bin', kaal = !!d.beurt, eigen = !pub && isAsset(d.type);
+  const id = openId, d = byId(id), t = TYPES[d.type], op = can('medewerker'), pub = d.config.public, bin = d.type === 'bin', kaal = !!d.beurt, eigen = !pub && heeftCode(d.type);
   if (!t.metrics.includes(D.metric) || D.last !== id) D.metric = primair(d);
   D.last = id;
   const rules = m => rulesFor(S.rules, d.type, byId(id).config, m);

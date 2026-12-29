@@ -1,6 +1,6 @@
 // NFC-tags koppelen. Op de tag komt dezelfde link als in de QR-code, dus blokkeren en een nieuwe code maken gelden ook voor de tag.
 // Een Android-telefoon beschrijft de tag zelf (Web NFC in Chrome). Een iPhone laat dat aan een webapp niet toe: daar plak je de link in een gratis NFC-app.
-import { isAsset } from './shared/types.js';
+import { heeftCode } from './shared/types.js';
 import { leesBord } from './shared/extra.js';
 import { html, put, $, icon, toast } from './ui.js';
 
@@ -22,7 +22,7 @@ export async function luister(signal, f) { const r = new window.NDEFReader(); r.
 export function nfc(x) {
   const dlg = $('#dialog'); let bezig = null; const stop = () => { bezig?.abort(); bezig = null; }; dlg.addEventListener('close', () => { if (!dlg.open || !$('.nfcvak')) stop(); }); // sluiten komt soms pas aan als er al een nieuw venster open is
   const open = h => { put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }, zeg = t => { const s = $('#nstand'); if (s) s.textContent = t; };
-  const link = id => `${adresVan(x)}/?b=${x.S.borden[id]}`, zonder = () => x.S.devices.filter(d => !d.config.public && isAsset(d.type) && !d.nfc && !d.blok).sort((a, b) => a.name.localeCompare(b.name, 'nl', { numeric: true }));
+  const link = id => `${adresVan(x)}/?b=${x.S.borden[id]}`, zonder = () => x.S.devices.filter(d => !d.config.public && heeftCode(d.type) && !d.nfc && !d.blok).sort((a, b) => a.name.localeCompare(b.name, 'nl', { numeric: true }));
   const asset = id => { const d = x.byId(id); if (!d) throw new Error('Deze asset bestaat niet meer'); return d; };
 
   async function koppel(id) {

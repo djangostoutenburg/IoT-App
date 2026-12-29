@@ -1,7 +1,7 @@
 // De app op Firebase: inloggen via Authentication, gegevens in Firestore. Biedt app.js dezelfde aanroepen als de eigen server.
 import * as F from './vendor/firebase.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
-import { kaartZoom, METRICS, PLANS, ROLES, TYPES, isAsset } from './shared/types.js';
+import { kaartZoom, METRICS, PLANS, ROLES, TYPES, heeftCode, isAsset } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { vakkenVan } from './shared/vorm.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
@@ -210,8 +210,8 @@ const table = [
   ['POST', /^\/devices$/, async (_, b) => {
     mag('medewerker'); need(isAsset(b.type), 'Kies wat je wilt plaatsen');
     const max = PLANS[L.info.plan].devices; need(L.devices.length < max, `Je abonnement gaat tot ${max} assets`);
-    const id = nieuwId(), bord = nieuwBord(), batch = F.writeBatch(db), d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: conf(b.type, b.config ?? {}) };
-    batch.set(docIn('devices', id), d); batch.set(F.doc(db, 'borden', bord), { org: L.org, device: id, naam: TYPES[d.type].label, soort: d.type });
+    const id = nieuwId(), bord = heeftCode(b.type) ? nieuwBord() : undefined, batch = F.writeBatch(db), d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: conf(b.type, b.config ?? {}) };
+    batch.set(docIn('devices', id), d); if (bord) batch.set(F.doc(db, 'borden', bord), { org: L.org, device: id, naam: TYPES[d.type].label, soort: d.type });
     await wacht(batch.commit()); return { id, bord };
   }],
   ['PATCH', /^\/devices\/(\d+)$/, async (id, b) => {

@@ -143,7 +143,7 @@ export function bgt(map, el, x, laatZien = () => {}) {
     if (st.bezig || !st.kies.size) return; const l = [...st.kies.values()], tel = {}; for (const o of l) tel[o.soort] = (tel[o.soort] ?? 0) + 1;
     const soorten = Object.keys(tel).sort((a, b) => tel[b] - tel[a]), er = bestaand(), los = l.length < 2, dlg = $('#dialog');
     put(dlg, html`<header><h2>${los ? 'Bij een bestaande asset' : 'Samen als 1 asset'}</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>
-      <form><p>${soorten.map(s => `${tel[s]} ${(tel[s] === 1 ? TYPES[s].label : TYPES[s].plural).toLowerCase()}`).join(' en ')} ${los ? 'komt erbij' : 'worden samen één asset'}, met één naam en één QR-code.</p>
+      <form><p>${soorten.map(s => `${tel[s]} ${(tel[s] === 1 ? TYPES[s].label : TYPES[s].plural).toLowerCase()}`).join(' en ')} ${los ? 'komt erbij' : 'worden samen één asset'}, met één naam${soorten.some(s => s !== 'gras') ? ' en één QR-code' : ''}.</p>
         ${er.length > 0 && html`<label>Waar hoort het bij?<select name="bij">${!los && html`<option value="">Nieuwe asset</option>`}${er.map(d => html`<option value="${d.id}">${d.name}</option>`)}</select></label>`}
         ${!los && html`<div id="bnieuw">${soorten.length > 1 && html`<label>Wat is het samen?<select name="soort">${soorten.map(s => html`<option value="${s}">${TYPES[s].label}</option>`)}</select></label>`}<label>Naam<input name="naam" maxlength="120" required value="${TYPES[soorten[0]].label} ${nummer(soorten[0])}"></label></div>`}
         <div class="acts"><button class="btn">${icon('koppel', 18)}Koppelen</button></div></form>`);

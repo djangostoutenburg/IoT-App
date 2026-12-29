@@ -1,6 +1,6 @@
 // Voor de beheerder: QR-stickers, huisstijl, pushberichten en het maandrapport.
 import { KLEUR, LOGO_MAX } from './shared/extra.js';
-import { TAKEN, TYPES, isAsset } from './shared/types.js';
+import { TAKEN, TYPES, heeftCode } from './shared/types.js';
 import { html, put, raw, $, icon, toast, nl } from './ui.js';
 import { kort, pdf } from './pdf.js';
 import { kleed, leesbaar } from './kleur.js';
@@ -16,7 +16,7 @@ export function beheer(x) {
   /* ---------- QR-stickers ---------- */
   const adres = adresVan(x);
   async function stickers(id, nieuw, soort = '') {
-    const mijn = eigen().filter(d => isAsset(d.type)), soorten = Object.keys(TYPES).filter(t => mijn.some(d => d.type === t)), l = id ? [x.byId(id)] : mijn.filter(d => !soort || d.type === soort); if (!l.length) throw new Error('Er zijn nog geen assets');
+    const mijn = eigen().filter(d => heeftCode(d.type)), soorten = Object.keys(TYPES).filter(t => mijn.some(d => d.type === t)), l = id ? [x.byId(id)] : mijn.filter(d => !soort || d.type === soort); if (!l.length) throw new Error('Er zijn nog geen assets met een QR-code');
     if (l.some(d => !x.S.borden[d.id])) { await x.api('POST', '/borden', { devices: l.map(d => d.id) }); await x.load(); }
     if (id && l[0].blok) return open(html`${kop('QR-code geblokkeerd')}<div class="qrblok"><span>${icon('lock', 34)}</span><p>De QR-code van <b>${l[0].name}</b> werkt niet meer. Wie hem scant, ziet dat hij geblokkeerd is en kan niets melden. Ook in de app doet hij niets.</p></div>
       ${x.can('beheerder') ? html`<div class="acts"><button class="btn" data-act="qrblok" data-id="${id}" data-v="">Zet weer aan</button><button class="btn quiet" data-act="qrnieuw" data-sure data-id="${id}">Maak nieuwe QR-code</button></div><p class="note">Met een nieuwe QR-code stopt de oude sticker voorgoed. Druk daarna de nieuwe af.</p>` : html`<p class="note">Alleen een beheerder kan hem weer aanzetten.</p>`}`);
@@ -56,7 +56,7 @@ export function beheer(x) {
     const [{ qrcode }, M, B] = await Promise.all([import('./vendor/qr.js'), import('./plaat3d.js'), import('./bambu.js'), document.fonts.load('800 20px "Public Sans"')]), { MAAT } = M;
     // Hoofdletters passen in minder blokjes, dus het plaatje kan kleiner. Voor een webadres maakt het niet uit.
     const code = i => { const q = qrcode(0, 'M'); q.addData(new URL(adres).origin.toUpperCase() + '/', 'Alphanumeric'); q.addData('?b='); q.addData(x.S.borden[i], 'Alphanumeric'); q.make(); const n = q.getModuleCount(); return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, k) => +q.isDark(r, k))); };
-    const kopje = a => TYPES[a.type].groep === 'afval' ? 'Vol of kapot?' : 'Is er iets mis?', meer = eigen().filter(a => isAsset(a.type) && !a.blok && a.id !== d.id).sort((a, c) => a.name.localeCompare(c.name, 'nl', { numeric: true })), qr0 = code(id), n = qr0.length, { b, h, qr, qy, vlak, letter: l } = MAAT;
+    const kopje = a => TYPES[a.type].groep === 'afval' ? 'Vol of kapot?' : 'Is er iets mis?', meer = eigen().filter(a => heeftCode(a.type) && !a.blok && a.id !== d.id).sort((a, c) => a.name.localeCompare(c.name, 'nl', { numeric: true })), qr0 = code(id), n = qr0.length, { b, h, qr, qy, vlak, letter: l } = MAAT;
     P3 = { M, B, id, naam: d.name, qr: qr0, code, kopje, druk: (boven, onder) => drukTekst(boven, onder, MAAT) };
     const teken = (m, s, y) => { let p = ''; for (const [r, rij] of m.entries()) for (let k = 0; k < rij.length; k++) if (rij[k]) { let e = k; while (rij[e + 1]) e++; p += `M${((b - rij.length * s) / 2 + k * s).toFixed(2)} ${(h / 2 - y + (r - m.length / 2) * s).toFixed(2)}h${((e - k + 1) * s).toFixed(2)}v${s.toFixed(3)}H${((b - rij.length * s) / 2 + k * s).toFixed(2)}z`; k = e; } return p; };
     const gat = [MAAT.gatrand, b - MAAT.gatrand].flatMap(cx => [MAAT.gatrand, h - MAAT.gatrand].map(cy => `<circle cx="${cx}" cy="${cy}" r="${MAAT.kop / 2}" fill="#3a423e"/><circle cx="${cx}" cy="${cy}" r="${MAAT.gat / 2}" fill="#8b9690"/>`)).join('');
@@ -139,7 +139,7 @@ export function beheer(x) {
   }
 
   return {
-    geplaatst: id => stickers(id, true), stijlVak, pushVak, toonPush, naInstellingen() { const f = $('#lfile'); if (f) f.onchange = e => e.target.files[0] && kiesLogo(e.target.files[0]).catch(err => toast(err.message)); toonPush(); },
+    geplaatst: id => { const d = x.byId(id); if (heeftCode(d.type)) return stickers(id, true); open(html`${kop(d.name + ' is geplaatst')}<div class="acts"><button class="btn" data-act="add" data-v="${d.type}">${icon('plus', 18)}Nog een ${TYPES[d.type].label.toLowerCase()}</button><button class="btn quiet" data-act="add">Iets anders plaatsen</button></div>`); }, stijlVak, pushVak, toonPush, naInstellingen() { const f = $('#lfile'); if (f) f.onchange = e => e.target.files[0] && kiesLogo(e.target.files[0]).catch(err => toast(err.message)); toonPush(); },
     act: {
       ...nfc(x), plaat: e => plaat(e.dataset.id),
       stickers: e => stickers(e?.dataset.id),

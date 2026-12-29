@@ -1,5 +1,5 @@
 import { all, get, run, tx } from './db.js';
-import { kaartZoom, KINDS, METRICS, TYPES, PLANS, ROLES, isAsset } from '../shared/types.js';
+import { kaartZoom, KINDS, METRICS, TYPES, PLANS, ROLES, heeftCode } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { vakkenVan } from '../shared/vorm.js';
 import { opgepakt, vakken } from '../shared/toets.js';
@@ -206,7 +206,7 @@ export const routes = [
       return unique(() => run('INSERT INTO devices(org,project,type,name,lat,lng,key_hash,dev_eui,config,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
         user.org, p.id, type, name, lat, lng, sha(key), dev, JSON.stringify(conf), Date.now()).lastInsertRowid);
     });
-    const bord = isAsset(type) ? nieuwBord() : undefined; if (bord) kast(user).zet('borden', bord, { device: Number(id), naam: TYPES[type].label, soort: type });
+    const bord = heeftCode(type) ? nieuwBord() : undefined; if (bord) kast(user).zet('borden', bord, { device: Number(id), naam: TYPES[type].label, soort: type });
     changed(user.org);
     return { id: Number(id), bord, ...(!code && { key }) };
   }],

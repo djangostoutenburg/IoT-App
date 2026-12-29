@@ -105,6 +105,8 @@ export const TYPES = {
 };
 
 /** Wat iemand zelf kan plaatsen; de rest zijn meetpunten van sensoren. */
+/** Krijgt deze soort een QR-sticker en NFC-tag? Een grasveld niet: daar kun je niets op plakken. */
+export const heeftCode = type => isAsset(type) && type !== 'gras';
 export const isAsset = type => Object.hasOwn(TYPES, type ?? '') && !!TYPES[type].groep;
 
 export const PLANS = {
