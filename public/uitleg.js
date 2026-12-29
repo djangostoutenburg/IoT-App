@@ -39,7 +39,7 @@ const STAPPEN = [
   { h: 'Beheer', t: 'Projecten en gemeentes', p: 'Werk je voor meer wijken of gemeentes? Geef elk een eigen project met een eigen kaart en wissel hier.', hash: 'kaart', doel: ['.switch', '.switch, .kop'], een: true },
   { h: 'Beheer', t: 'Wie mag wat', p: 'Geef collega’s een eigen account. Per rol bepaal je precies wat iemand mag, bijvoorbeeld alleen kijken of alleen werk afvinken.', hash: 'gebruikers', doe: () => $('[data-act=gtab][data-v=rollen]')?.click(), doel: '#gvak' },
   { h: 'Beheer', t: 'Helemaal van jullie', p: 'De app werkt op de computer en de telefoon en krijgt jullie eigen naam, kleur en logo. Elke organisatie ziet alleen haar eigen gegevens.', hash: 'kaart', beeld: overal, midden: true },
-  { h: 'Klaar', t: 'Dit was BOR-IoT', p: 'Je hebt alles gezien. Reken uit wat het voor jouw organisatie kost, of ga terug naar het inlogscherm.', hash: 'kaart', midden: true, eind: true },
+  { h: 'Klaar', t: 'Dit was BOR-IoT', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een persoonlijke demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true },
 ];
 const wijze = (...namen) => namen.map(v => $(`[data-act=pwijze][data-v=${v}]`)).find(Boolean)?.click();
 const even = ms => new Promise(r => setTimeout(r, ms));
@@ -73,7 +73,7 @@ export function uitleg(x) {
     doel = null; if (dlg.open) dlg.close();
     put(kaart, html`<div class="ukop"><span>${s.h}</span><small>${nr + 1} van ${stappen.length}</small></div><div class="ubalk"><i style="width:${(nr + 1) / stappen.length * 100}%"></i></div>
       ${beeld}<h2 tabindex="-1">${s.t}</h2><p>${s.p}</p>
-      ${s.eind ? html`<div class="uknop eind"><a class="btn" href="inloggen">${icon('back', 18)}Terug naar inloggen</a><a class="btn quiet" href="inloggen#prijs">Wat kost het?</a><button type="button" class="btn quiet" data-u="0">Nog een keer</button></div>`
+      ${s.eind ? html`<div class="uknop eind"><a class="btn" href="inloggen#offerte">${icon('mail', 18)}Offerte of demo aanvragen</a><a class="btn quiet" href="inloggen#prijs">Wat kost het?</a><a class="btn quiet" href="inloggen">Terug naar inloggen</a></div><button type="button" class="ustop" data-u="0">Bekijk de uitleg nog een keer</button>`
         : html`<div class="uknop">${nr > 0 && html`<button type="button" class="btn quiet" data-u="${nr - 1}">Vorige</button>`}<button type="button" class="btn" data-u="${nr + 1}">${nr ? 'Volgende' : 'Start de uitleg'}</button></div><a class="ustop" href="inloggen">Terug naar inloggen</a>`}`);
     $('h2', kaart).focus({ preventScroll: true }); volg(); zetKaart();
     if (location.hash !== hash) { location.replace(hash); await even(80); } else await even(20); // vervangen, zodat de terugknop de demo verlaat

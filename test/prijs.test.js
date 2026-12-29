@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANS } from '../shared/abonnement.js';
 import { TARIEF, aboPrijs, openbaar, pakketPrijs, pastIn, reken, tariefVan, uitOpenbaar } from '../shared/prijs.js';
+import { interesseVan, opvolging } from '../shared/interesse.js';
 
 test('de formule telt vast bedrag, staffel en extra gebruikers op', () => {
   const r = reken({ assets: 500, users: 10 }, TARIEF); // 20 + 200 × 0,50 + 300 × 0,30 + 5 × 1,50
@@ -24,6 +25,12 @@ test('een verkeerd tarief wordt geweigerd', () => {
   assert.deepEqual(tariefVan(TARIEF), TARIEF);
 });
 test('het inlogscherm rekent met dezelfde prijzen, zonder je eigen kosten te tonen', () => {
-  const t = tariefVan({ ...TARIEF, basis: 3000, kostKlant: 500, kostAsset: 2, contact: 'verkoop@voorbeeld.nl' }), o = openbaar(t); assert.ok(!/kost/i.test(JSON.stringify(o)));
-  assert.equal(reken({ assets: 700, users: 9 }, uitOpenbaar(o)).maand, reken({ assets: 700, users: 9 }, t).maand); for (const contact of ['geen adres', 'a@b.nl?cc=x@y.nl']) assert.throws(() => tariefVan({ ...TARIEF, contact }));
+  const t = tariefVan({ ...TARIEF, basis: 3000, kostKlant: 500, kostAsset: 2 }), o = openbaar(t); assert.ok(!/kost/i.test(JSON.stringify(o)));
+  assert.equal(reken({ assets: 700, users: 9 }, uitOpenbaar(o)).maand, reken({ assets: 700, users: 9 }, t).maand);
+});
+test('een aanvraag van een gast wordt gecontroleerd', () => {
+  const goed = { soort: 'offerte', naam: ' Kim ', org: 'Gemeente X', email: 'kim@voorbeeld.nl', tel: '+31 6 1234 5678', assets: '500', users: '' }, v = interesseVan({ ...goed, status: 'klant', notitie: 'x' });
+  assert.deepEqual(v, { soort: 'offerte', naam: 'Kim', org: 'Gemeente X', email: 'kim@voorbeeld.nl', tel: '+31 6 1234 5678', tekst: '', assets: 500, users: 0 });
+  for (const fout of [{ soort: 'constructor' }, { naam: '' }, { org: ' ' }, { email: 'geen adres' }, { email: 'a@b.nl?cc=x@y.nl' }, { tel: 'bel mij' }, { assets: 1.5 }, { assets: 1e6 }, { tekst: 'x'.repeat(1001) }]) assert.throws(() => interesseVan({ ...goed, ...fout }), JSON.stringify(fout));
+  assert.throws(() => opvolging({ status: 'weg' })); assert.deepEqual(opvolging({ status: 'bezig', notitie: ' gebeld ' }), { status: 'bezig', notitie: 'gebeld' });
 });

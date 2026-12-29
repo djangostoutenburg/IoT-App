@@ -2,7 +2,8 @@
 import { $, html, icon, put, renew } from './ui.js';
 import { PLANS } from './shared/abonnement.js';
 import { pakketPrijs, pastIn, reken, uitOpenbaar } from './shared/prijs.js';
-import { alsTekst, geld, naarAantal, naarSchuif, optelling } from './prijzen.js';
+import { vraagAan } from './interesse.js';
+import { geld, naarAantal, naarSchuif, optelling } from './prijzen.js';
 
 const nl = n => n.toLocaleString('nl-NL');
 export async function kosten(api) {
@@ -19,11 +20,12 @@ export async function kosten(api) {
   function toon() {
     const u = reken(v, t), past = pastIn(v), regel = `${nl(v.assets)} assets en ${nl(v.users)} ${v.users === 1 ? 'gebruiker' : 'gebruikers'}`;
     renew($('#kuit'), html`<p class="prijsgroot"><b>${geld(jaar ? u.jaar : u.maand)}</b> per ${jaar ? 'jaar' : 'maand'}</p><p class="note">Voor ${regel}, zonder btw. Dat is ${geld(Math.round(jaar ? u.jaar / 12 / v.assets : u.perAsset))} per asset per maand.</p><details><summary>Bekijk de berekening</summary>${optelling(u, t, jaar)}</details>
-      ${t.contact && html`<div class="acts"><a class="btn" href="${`mailto:${t.contact}?subject=${encodeURIComponent('Aanvraag BOR-IoT')}&body=${encodeURIComponent(alsTekst(v, u) + '\n\nNaam en organisatie:\n')}`}">Vraag aan</a></div>`}`);
+      <div class="acts"><button type="button" class="btn" id="kvraag">Vraag offerte aan</button></div>`);
     renew($('#kpak'), html`${Object.entries(PLANS).filter(([k]) => k !== 'proef').map(([k, p]) => html`<button type="button" class="${k === past && 'past'}" data-pak="${k}"><span><b>${p.label}</b><small>Tot ${nl(p.devices)} assets en ${nl(p.users)} gebruikers</small></span><em>${prijs(pakketPrijs(k, t))}</em></button>`)}`);
   }
   const zet = (k, s) => { const n = Math.round(Number(s)); if (n >= 1 && n <= 100000) { v[k] = n; toon(); } };
   $('#ka').oninput = e => { zet('assets', e.target.value); $('#ks').value = naarSchuif(v.assets); }; $('#ks').oninput = e => { $('#ka').value = naarAantal(+e.target.value); zet('assets', $('#ka').value); }; $('#ku').oninput = e => zet('users', e.target.value);
+  $('#kuit').onclick = e => { if (e.target.closest('#kvraag')) vraagAan(api, { soort: 'offerte', ...v }); };
   $('.persoort', dlg).onchange = e => { jaar = e.target.value === 'jaar'; toon(); };
   $('#kpak').onclick = e => { const k = e.target.closest('[data-pak]')?.dataset.pak; if (!k) return; v.assets = $('#ka').value = PLANS[k].devices; v.users = $('#ku').value = PLANS[k].users; $('#ks').value = naarSchuif(v.assets); toon(); };
   toon();

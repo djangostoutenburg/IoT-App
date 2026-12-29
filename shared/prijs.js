@@ -7,7 +7,7 @@ import { PLANS, limiet } from './abonnement.js';
  */
 export const TARIEF = {
   basis: 2000, staffel: [{ tot: 200, prijs: 50 }, { tot: 1000, prijs: 30 }, { tot: 5000, prijs: 12 }, { tot: null, prijs: 5 }],
-  vrij: 5, gebruiker: 150, minimum: 3900, korting: 10, pakket: {}, kostKlant: 0, kostAsset: 0, contact: '',
+  vrij: 5, gebruiker: 150, minimum: 3900, korting: 10, pakket: {}, kostKlant: 0, kostAsset: 0,
 };
 const need = (goed, msg) => { if (!goed) throw new Error(msg); };
 
@@ -19,12 +19,11 @@ export function tariefVan(b) {
     const laatst = i === b.staffel.length - 1, tot = laatst ? null : heel(s?.tot, 1e6, 'Het aantal assets'); need(laatst || tot > vorige, 'Elke stap moet meer assets hebben dan de vorige'); vorige = tot; return { tot, prijs: geld(s?.prijs, 'De prijs per asset') };
   });
   const pakket = {}; for (const k of Object.keys(PLANS)) { const v = b.pakket?.[k]; if (v !== null && v !== undefined) pakket[k] = geld(v, 'De prijs van een pakket'); }
-  const contact = String(b.contact ?? '').trim(); need(!contact || /^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(contact) && contact.length <= 200, 'Dit e-mailadres klopt niet');
-  return { contact, basis: geld(b.basis, 'Het vaste bedrag'), staffel, vrij: heel(b.vrij, 1e5, 'Het aantal gebruikers'), gebruiker: geld(b.gebruiker, 'De prijs per gebruiker'), minimum: geld(b.minimum, 'Het minimum'), korting: heel(b.korting, 100, 'De korting'), pakket, kostKlant: geld(b.kostKlant, 'Je kosten per klant'), kostAsset: geld(b.kostAsset, 'Je kosten per asset') };
+  return { basis: geld(b.basis, 'Het vaste bedrag'), staffel, vrij: heel(b.vrij, 1e5, 'Het aantal gebruikers'), gebruiker: geld(b.gebruiker, 'De prijs per gebruiker'), minimum: geld(b.minimum, 'Het minimum'), korting: heel(b.korting, 100, 'De korting'), pakket, kostKlant: geld(b.kostKlant, 'Je kosten per klant'), kostAsset: geld(b.kostAsset, 'Je kosten per asset') };
 }
 
 /** Wat iedereen op het inlogscherm mag zien: de prijzen, zonder je eigen kosten. */
-export const openbaar = ({ kostKlant, kostAsset, ...t }) => t;
+export const openbaar = ({ kostKlant, kostAsset, contact, ...t }) => t;
 /** Maakt van de openbare prijzen weer een tarief om mee te rekenen. */
 export const uitOpenbaar = o => tariefVan({ ...TARIEF, ...o, kostKlant: 0, kostAsset: 0 });
 

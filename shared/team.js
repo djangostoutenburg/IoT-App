@@ -1,5 +1,6 @@
 // Gebruikers, rollen en bedrijven. Eén uitwerking voor Firebase, de eigen server en de proefversie; k is de opslag.
 import { abonnementVan, contractVan, limiet, vol, PLANS } from './abonnement.js';
+import { BEWAAR, opvolging } from './interesse.js';
 import { TARIEF, tariefVan } from './prijs.js';
 import { ROLLEN_MAX, alleRollen, heeft, rechtenVan, schoon } from './rechten.js';
 
@@ -62,6 +63,10 @@ export const teamRoutes = [
   ['DELETE', /^\/bedrijven\/(\w+)\/wens$/, 'hoofd', async (k, id) => { await k.zetWens(id, null); return { ok: true }; }],
   ['GET', /^\/tarief$/, 'hoofd', async k => { const t = await k.tarief(); return { tarief: t ? tariefVan(t) : TARIEF, eigen: !!t }; }],
   ['PUT', /^\/tarief$/, 'hoofd', async (k, _, b) => { await k.zetTarief(tariefVan(b)); return { ok: true }; }],
+  // Aanvragen vanaf het inlogscherm. Wat ouder is dan een jaar, gaat weg.
+  ['GET', /^\/interesse$/, 'hoofd', async k => { const alle = await k.interesse(), oud = alle.filter(a => a.ts < Date.now() - BEWAAR); await Promise.all(oud.map(a => k.wegInteresse(a.id))); return alle.filter(a => !oud.includes(a)).sort((a, b) => b.ts - a.ts); }],
+  ['PATCH', /^\/interesse\/(\w+)$/, 'hoofd', async (k, id, b) => { await k.zetInteresse(id, opvolging(b)); return { ok: true }; }],
+  ['DELETE', /^\/interesse\/(\w+)$/, 'hoofd', async (k, id) => { await k.wegInteresse(id); return { ok: true }; }],
 
   // Voor de beheerder van een bedrijf.
   ['GET', /^\/abonnement$/, 'beheerder', async k => { const o = await k.org(k.me.org); return { ...abonnementVan({}, o), limiet: limiet(o), users: (await k.users(o.id)).length, contract: await k.contract(o.id), wens: await k.wens(o.id) }; }],

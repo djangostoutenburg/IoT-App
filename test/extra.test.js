@@ -5,10 +5,11 @@ import { extraRoute, leesBord, maandBegin, nieuwBord, voortgang } from '../share
 import { forecast } from '../shared/forecast.js';
 import { GROEPEN, TAKEN, TYPES, isAsset } from '../shared/types.js';
 import { bekijkBeurt } from '../shared/beurt.js';
-import { beurtenVandaag } from '../functions/push.js';
 import { bekijkBak, leer, legingRapport } from '../shared/schatting.js';
 import { breedte, kort, pdf } from '../public/pdf.js';
 const UUR = 3600e3, DAG = 24 * UUR, bin = { id: 1, type: 'bin', project: 1, name: 'Bak', lat: 52, lng: 5, config: { every_h: 4, offline_h: 9 } };
+import { cpSync } from 'node:fs';
+cpSync('shared', 'functions/shared', { recursive: true }); const { beurtenVandaag } = await import('../functions/push.js'); // functions/ heeft een eigen kopie van shared/
 
 test('elke asset heeft een groep, een taak en een termijn', () => {
   for (const [k, t] of Object.entries(TYPES).filter(([k]) => isAsset(k) && k !== 'bin')) assert.ok(GROEPEN[t.groep] && TAKEN[t.taak] && t.dagen > 0 && t.label && t.plural, k);
@@ -67,7 +68,7 @@ test('rapport: vaker, minder vaak of goed', () => {
   const l = vol => [12, 9, 6, 3].map((d, i) => ({ ts: 1e12 - d * DAG, vol: vol[i] })), a = v => legingRapport(l(v), 0, 1e12).advies; assert.deepEqual([a([100, 100, 75, 75]), a([25, 50, 25, 25]), a([75, 75, 50, 75]), a([75, null, null, 75])], ['vaker', 'minder', 'goed', 'wacht']);
 });
 test('ochtendbericht noemt de bakken die waarschijnlijk vol zijn', async () => {
-  const { cpSync } = await import('node:fs'); cpSync('shared', 'functions/shared', { recursive: true }); const { berichtOchtend, volleBakken } = await import('../functions/push.js'), nu = Date.now();
+  const { berichtOchtend, volleBakken } = await import('../functions/push.js'), nu = Date.now();
   const l = volleBakken([{ ...bin, config: { vol_dagen: 2 } }, { ...bin, id: 2, name: 'Leeg', config: { vol_dagen: 9 } }, { ...bin, id: 3, name: 'Gemeld', config: {} }], [{ visit: 1, ts: nu - 2 * DAG }, { visit: 2, ts: nu - DAG }], [{ device: 3, ts: nu - UUR }], rules, nu);
   assert.deepEqual(l.sort(), ['Bak', 'Gemeld']); assert.match(berichtOchtend(l).titel, /^2 bakken/);
 });

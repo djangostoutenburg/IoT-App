@@ -128,6 +128,23 @@ service cloud.firestore {
       allow create, update: if beheert(org) && request.resource.data.keys().hasOnly(['plan', 'tekst', 'by', 'ts']) && tekst(request.resource.data.plan, 20) && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && request.resource.data.by == ik().name && request.resource.data.ts is int;
       allow delete: if hoofd() || beheert(org);
     }
+    // Offerte, demo of vraag van wie nog geen klant is. Iedereen mag er een sturen, alleen het hoofdaccount leest ze.
+    // Hooguit één per vijf seconden van iedereen samen, zodat niemand de lijst kan volstorten.
+    match /interesse/{id} {
+      allow read, delete: if hoofd();
+      allow create: if id.matches('^[0-9]{1,17}$') && nieuw(request.resource.data) && getAfter(/databases/$(db)/documents/openbaar/interesse).data.laatste == id && getAfter(/databases/$(db)/documents/openbaar/interesse).data.gezien == request.time;
+      allow update: if hoofd() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notitie']) && request.resource.data.status in ['nieuw', 'bezig', 'klant', 'nee'] && request.resource.data.notitie is string && request.resource.data.notitie.size() <= 1000;
+      function leeg(v, max) { return v is string && v.size() <= max; }
+      function nieuw(d) {
+        return d.keys().hasOnly(['soort', 'naam', 'org', 'email', 'tel', 'tekst', 'assets', 'users', 'ts', 'status', 'notitie']) && d.soort in ['offerte', 'demo', 'vraag'] && tekst(d.naam, 120) && tekst(d.org, 120)
+          && tekst(d.email, 200) && d.email.matches('^[^@ ?&]+@[^@ ?&]+[.][^@ ?&]+$') && leeg(d.tel, 30) && leeg(d.tekst, 1000) && d.assets is int && d.assets >= 0 && d.assets <= 100000 && d.users is int && d.users >= 0 && d.users <= 100000
+          && d.ts == request.time && d.status == 'nieuw' && d.notitie == '';
+      }
+    }
+    match /openbaar/interesse {
+      allow create, update: if request.resource.data.keys().hasOnly(['gezien', 'laatste']) && request.resource.data.gezien == request.time && request.resource.data.laatste is string && request.resource.data.laatste.matches('^[0-9]{1,17}$')
+        && (resource == null || request.time > resource.data.gezien + duration.value(5, 's')) && !exists(/databases/$(db)/documents/interesse/$(request.resource.data.laatste)) && existsAfter(/databases/$(db)/documents/interesse/$(request.resource.data.laatste));
+    }
     // Naam, kleur en logo van een organisatie: openbaar, want bewoners zien ze na het scannen.
     match /stijl/{org} {
       allow get: if true;

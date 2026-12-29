@@ -27,7 +27,7 @@ export function prijzen(x, nieuwBedrijf) {
   const uitslag = () => reken(vraag, t);
   function leesForm() {
     const f = $('#tarief'), v = n => f.elements[n].value, g = n => centen(v(n)) ?? 0, h = n => v(n) === '' ? 0 : Number(v(n));
-    return tariefVan({ basis: g('basis'), minimum: g('minimum'), gebruiker: g('gebruiker'), vrij: h('vrij'), korting: h('korting'), kostKlant: g('kostKlant'), kostAsset: g('kostAsset'), contact: v('contact'),
+    return tariefVan({ basis: g('basis'), minimum: g('minimum'), gebruiker: g('gebruiker'), vrij: h('vrij'), korting: h('korting'), kostKlant: g('kostKlant'), kostAsset: g('kostAsset'),
       staffel: t.staffel.map((_, i) => ({ tot: i < t.staffel.length - 1 ? h('tot' + i) : null, prijs: g('prijs' + i) })), pakket: Object.fromEntries(Object.keys(PLANS).filter(k => k !== 'proef').map(k => [k, centen(v('p_' + k))])) });
   }
   function toon() {
@@ -52,7 +52,6 @@ export function prijzen(x, nieuwBedrijf) {
         ${num('korting', t.korting, 'Korting bij een jaar vooruit, in procent', 100)}
         <details class="meerabo" ${Object.keys(t.pakket).length > 0 && 'open'}><summary>Eigen prijs per pakket</summary><p class="note">Laat leeg om de formule te gebruiken.</p><div class="two">${Object.entries(PLANS).filter(([k]) => k !== 'proef').map(([k, p]) => eur('p_' + k, t.pakket[k], p.label))}</div></details>
         <details class="meerabo" ${(t.kostKlant || t.kostAsset) > 0 && 'open'}><summary>Je eigen kosten</summary><p class="note">Bijvoorbeeld hosting en hulp aan klanten. Dan zie je wat er overblijft. Klanten zien dit niet.</p><div class="two">${eur('kostKlant', t.kostKlant, 'Per klant per maand')}${eur('kostAsset', t.kostAsset, 'Per asset per maand')}</div></details>
-        <label>E-mailadres voor aanvragen<input name="contact" type="email" maxlength="200" value="${t.contact ?? ''}"><small>Komt op het inlogscherm bij de prijzen te staan, zichtbaar voor iedereen. Leeg: geen knop om aan te vragen.</small></label>
         <p class="note">Met deze prijzen rekent ook de calculator op het inlogscherm. Je eigen kosten staan daar niet bij.</p>
         <p class="err" id="pfout" role="alert"></p><div class="acts"><button class="btn">Opslaan</button></div></form></section>
       <section class="full plannen" id="ppak"></section></div>`);

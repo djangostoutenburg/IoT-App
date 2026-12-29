@@ -5,7 +5,8 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtBewoner, berichtKlus, berichtOchtend, berichtRit, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtRit, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { isHoofd } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
@@ -48,6 +49,10 @@ export const meting = onDocumentUpdated('sensoren/{code}', async e => {
 export const ronde = onDocumentCreated('orgs/{org}/ritten/{id}', async e => { const r = e.data.data(), van = (await db.collection('users').where('org', '==', e.params.org).where('name', '==', r.by).get()).docs.map(d => d.id); if (!van.includes(r.voor)) await stuur(e.params.org, berichtRit(r), s => s.uid === r.voor); });
 export const klus = onDocumentCreated('orgs/{org}/klussen/{id}', async e => { const k = e.data.data(); if (!k.titel || !k.voor || (await db.doc('users/' + k.voor).get()).data()?.name === k.by) return; await stuur(e.params.org, berichtKlus(k), s => s.uid === k.voor); });
 export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name)); });
+/** Iemand vraagt op het inlogscherm een offerte of demo aan: een bericht naar het hoofdaccount. */
+export const interesse = onDocumentCreated('interesse/{id}', async e => {
+  for (const u of (await db.collection('users').get()).docs) if (await isHoofd(u.data().email)) await stuur(u.data().org, berichtInteresse(e.data.data()), s => s.uid === u.id);
+});
 /** Elk kwartier: sleutels klaarzetten, zodat iedereen meldingen kan aanzetten. */
 export const klok = onSchedule('every 15 minutes', async () => { await sleutels(); });
 /** Elke ochtend om 7 uur: welke bakken zijn waarschijnlijk vol, en welke andere assets zijn vandaag aan de beurt? */

@@ -16,6 +16,7 @@ import { planner } from './planning.js';
 import { verplaatst } from './shared/plan.js';
 import { beheer } from './beheer.js';
 import { gebruikers } from './gebruikers.js';
+import { aanvragen, vraagAan } from './interesse.js';
 import { heeft } from './shared/rechten.js';
 import { dagenOver, verlopen } from './shared/abonnement.js';
 import { kleed } from './kleur.js';
@@ -85,8 +86,8 @@ const etaText = d => d.beurt ? d.eta && `${taak(d).toLowerCase()} ${(n => n < 0 
 
 /* ---------- schil ---------- */
 const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
-const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['prijzen', 'Prijzen', 'chart'], ['instellingen', 'Instellingen', 'gear']], NIET_DEMO = ['projecten', 'instellingen'], magMeer = ([id]) => PRE?.demo && NIET_DEMO.includes(id) ? false : ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : ['bedrijven', 'prijzen'].includes(id) ? S.me.hoofd : true;
-const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), bedrijven: el => team.bedrijven(el), prijzen: el => team.prijzen(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
+const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['prijzen', 'Prijzen', 'chart'], ['aanvragen', 'Aanvragen', 'mail'], ['instellingen', 'Instellingen', 'gear']], NIET_DEMO = ['projecten', 'instellingen'], magMeer = ([id]) => PRE?.demo && NIET_DEMO.includes(id) ? false : ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : ['bedrijven', 'prijzen', 'aanvragen'].includes(id) ? S.me.hoofd : true;
+const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), bedrijven: el => team.bedrijven(el), prijzen: el => team.prijzen(el), aanvragen: el => post.scherm(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 if (PRE?.demo) for (const v of NIET_DEMO) VIEWS[v] = () => { location.hash = 'kaart'; return null; }; // hoort niet in de demo: er is één vast voorbeeldproject
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
@@ -95,7 +96,7 @@ function shell() {
   put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="BOR-IoT, naar de kaart">${S.org.logo ? html`<img class="klantlogo" src="${S.org.logo}" alt="${S.org.name}">` : LOGO}</a>
       <label class="switch"><span id="pname"></span>${icon('down', 18)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></div>
     <nav class="pil" aria-label="Hoofdmenu">${NAV.map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}<span>${l}</span><em></em></a>`)}
-      <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span></summary><div class="menu2">${MEER.filter(magMeer).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}</a>`)}<p>${S.me.name}<small>${S.org.name}</small></p>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
+      <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span><em class="tel1" data-aanvragen></em></summary><div class="menu2">${MEER.filter(magMeer).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}${id === 'aanvragen' && html`<em class="tel1" data-aanvragen></em>`}</a>`)}<p>${S.me.name}<small>${S.org.name}</small></p>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
       ${can('plaats') && html`<button class="plus2" data-act="add">${icon('plus', 19)}<span>Asset</span></button>`}</nav></header>
     <div class="regel"><button class="iconbtn" data-act="terug" aria-label="Terug">${icon('back', 24)}</button><h1 id="title"></h1></div>
     <main id="view" tabindex="-1"></main></div>`);
@@ -104,6 +105,7 @@ function shell() {
 document.addEventListener('click', e => { const m = $('#meer'); if (m?.open && !e.target.closest('#meer summary')) m.open = false; });
 document.addEventListener('keydown', e => { const m = $('#meer'); if (e.key === 'Escape' && m?.open) { m.open = false; $('summary', m).focus(); } });
 function updateNav() {
+  post.badge();
   if (TEL.matches) return tel.nav();
   const now = document.body.dataset.scherm, open = S.alerts.filter(a => !a.ack_by).length;
   document.querySelectorAll('[data-nav]').forEach(a => {
@@ -284,7 +286,7 @@ function instellingen(el) {
   const admin = can('beheerder'), stijl = can('stijl'), plan = { ...PLANS[S.org.plan], ...S.org.limiet }, used = S.all.filter(d => !d.config.public).length;
   put(el, html`<div class="settings">
     <section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} assets en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div>${admin && html`<div class="acts"><a class="btn quiet" href="#abonnement">${icon('kaartje', 19)}Bekijk abonnement</a></div>`}</section>
-    ${admin && html`<section class="panel"><h2>Gebruikers en rollen</h2><p>Voeg collega’s toe, geef ze een rol en bepaal per rol wat wel en niet mag.</p><div class="acts"><a class="btn quiet" href="#gebruikers">${icon('mensen', 19)}Gebruikers beheren</a>${S.me.hoofd && html`<a class="btn quiet" href="#bedrijven">${icon('bedrijf', 19)}Bedrijven</a><a class="btn quiet" href="#prijzen">${icon('chart', 19)}Prijzen</a>`}</div></section>`}
+    ${admin && html`<section class="panel"><h2>Gebruikers en rollen</h2><p>Voeg collega’s toe, geef ze een rol en bepaal per rol wat wel en niet mag.</p><div class="acts"><a class="btn quiet" href="#gebruikers">${icon('mensen', 19)}Gebruikers beheren</a>${S.me.hoofd && html`<a class="btn quiet" href="#bedrijven">${icon('bedrijf', 19)}Bedrijven</a><a class="btn quiet" href="#prijzen">${icon('chart', 19)}Prijzen</a><a class="btn quiet" href="#aanvragen">${icon('mail', 19)}Aanvragen</a>`}</div></section>`}
     ${stijl && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
       ${!CLOUD && admin && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
       <div class="acts"><button class="btn">Opslaan</button>${!CLOUD && admin && html`<button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button>`}</div></form></section>`}
@@ -502,7 +504,7 @@ const act = {
   },
   toonww: e => { const i = e.previousElementSibling, aan = i.type === 'password'; i.type = aan ? 'text' : 'password'; e.textContent = aan ? 'Verberg' : 'Toon'; e.setAttribute('aria-label', aan ? 'Wachtwoord verbergen' : 'Wachtwoord tonen'); i.focus(); },
   logout: async () => { await api('POST', '/logout'); if (DICHT || POORT) location.assign('inloggen'); else location.reload(); },
-  kosten: () => kosten(),
+  kosten: () => kosten(), vraagaan: () => aanvraag(),
   mode: e => login(e.dataset.v),
 };
 const tel = telefoon({ get S() { return S; }, get P() { return P; }, get view() { return view; }, set map(m) { map = m; }, D, R, PRE, api, can, byId, go, ritten: mijn => straat.ritten(mijn), problemen: () => straat.aantal(), openProject, projectForm, etaText, alertText });
@@ -513,8 +515,9 @@ const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, 
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
 const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load });
+const post = aanvragen({ get S() { return S; }, PRE, api, klant: (...a) => team.klant(...a) });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
-Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, straat.act, plan.act, baas.act, team.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, straat.act, plan.act, baas.act, team.act, post.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
@@ -556,7 +559,7 @@ document.addEventListener('submit', async ev => {
   const b = ev.submitter ?? $('button:not([type=button])', el); b.disabled = true;
   try { await form[el.dataset.form]({ ...Object.fromEntries(new FormData(el)), ...(b?.name && { [b.name]: b.value }) }, el); } catch (e) { toast(e.message); } finally { b.disabled = false; }
 });
-Object.assign(form, straat.form, plan.form, baas.form, team.form);
+Object.assign(form, post.form, straat.form, plan.form, baas.form, team.form);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { view?.resize?.(); }, 200); });
 
 /* ---------- inloggen ---------- */
@@ -567,6 +570,8 @@ async function binnen() {
   // de gegevens komen alvast binnen, maar de app wordt pas opgebouwd als de film klaar is: samen gaat de film haperen
   const vooraf = load(); vooraf.catch(() => {}); $('.login')?.classList.add('vertrekt'); await film.speel(() => start(vooraf));
 }
+/** Een offerte of demo aanvragen, ook zonder account. */
+const aanvraag = soort => vraagAan(api, { soort });
 /** De prijscalculator, ook zonder account. */
 const kosten = () => import('./kosten.js').then(k => k.kosten(api)).catch(e => toast(e.message));
 function login(mode = 'login') {
@@ -577,10 +582,10 @@ function login(mode = 'login') {
     <form data-form="${mode}">${reg && html`<label>Organisatie<input name="org" required autocomplete="organization"></label><label>Je naam<input name="name" required autocomplete="name"></label>`}
       <label>E-mailadres<input name="email" type="email" required autocomplete="email"></label><label>Wachtwoord<span class="ww"><input name="password" type="password" required ${reg && 'minlength=10'} autocomplete="${reg ? 'new-password' : 'current-password'}"><button type="button" data-act="toonww" aria-label="Wachtwoord tonen">Toon</button></span>${reg && html`<small>Minstens 10 tekens</small>`}</label>
       <button class="btn">${reg ? 'Account aanmaken' : 'Inloggen'}</button></form>
-    ${!reg && html`<div class="kennis"><p>Nog geen klant?</p><a class="btn quiet" href="demo">${icon('eye', 19)}Bekijk de demo</a><button type="button" class="btn quiet" data-act="kosten">${icon('kaartje', 19)}Wat kost het?</button></div>`}
+    ${!reg && html`<div class="kennis"><p>Nog geen klant?</p><a class="btn quiet" href="demo">${icon('eye', 19)}Bekijk de demo</a><button type="button" class="btn quiet" data-act="kosten">${icon('kaartje', 19)}Wat kost het?</button><button type="button" class="btn quiet breed" data-act="vraagaan">${icon('mail', 19)}Offerte of demo aanvragen</button></div>`}
     ${pub.signup || reg ? html`<button class="link" data-act="mode" data-v="${reg ? 'login' : 'register'}">${reg ? 'Ik heb al een account' : 'Nieuw? Maak een account'}</button>` : html`<p class="note">Nog geen account? Vraag het aan de beheerder van je organisatie.</p>`}
     ${pub.reset && !reg && html`<button class="link" data-act="reset">Wachtwoord vergeten?</button>`}</div></div>`);
-  if (location.hash === '#prijs') { history.replaceState(null, '', location.pathname); kosten(); }
+  if (/^#(prijs|offerte)$/.test(location.hash)) { const prijs = location.hash === '#prijs'; history.replaceState(null, '', location.pathname); prijs ? kosten() : aanvraag(); }
   setTimeout(() => import('./film.js').then(f => $('.poster') && f.rijAlvast($('.poster'), $('.entry'))).catch(() => {}), 300); // de rit achter het inloggen
 }
 /* Wie een sticker scant en de code uit het adres haalt, mag niet bij het inlogscherm uitkomen. Inloggen kan daarom alleen op /inloggen en in de app
@@ -602,7 +607,7 @@ async function start(vooraf) {
   if (!PRE?.demo) gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
   if (PRE?.demo) history.replaceState(null, '', '#kaart');
   shell(); go(); if (PRE?.demo) import('./uitleg.js').then(u => u.uitleg({ get S() { return S; }, act }));
-  if (!S.bewaard) live(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
+  if (!S.bewaard) live(); post.start(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
 }
 /** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */
 let rij = 0;

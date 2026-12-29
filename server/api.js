@@ -1,3 +1,4 @@
+import { interesseVan } from '../shared/interesse.js';
 import { TARIEF, openbaar } from '../shared/prijs.js';
 import { all, get, run, tx } from './db.js';
 import { kaartZoom, KINDS, METRICS, TYPES, heeftCode } from '../shared/types.js';
@@ -113,6 +114,8 @@ const team = me => {
     reset: async u => { const password = newToken('').slice(0, 14); run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(password), u.id); run('DELETE FROM sessions WHERE user = ?', u.id); return { password }; },
     wegUser: u => run('DELETE FROM users WHERE id = ?', u.id), zetRollen: (org, rollen) => { run('UPDATE orgs SET rollen = ? WHERE id = ?', JSON.stringify(rollen), org.id); changed(org.id); },
     tarief: () => abo(me.org).tarief, zetTarief: tarief => zetAbo(me.org, { tarief }),
+    interesse: () => all('SELECT id, ts, data FROM interesse').map(r => ({ ...JSON.parse(r.data), id: r.id, ts: r.ts })), wegInteresse: id => run('DELETE FROM interesse WHERE id = ?', id),
+    zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
     contract: id => abo(id).contract, wens: id => abo(id).wens, contracten: () => perOrg('contract'), wensen: () => perOrg('wens'), zetContract: (id, contract) => zetAbo(id, { contract }), zetWens: (id, wens) => zetAbo(id, { wens }),
     maakOrg: async (o, u) => { const m = await maak(null, { ...u, role: 'beheerder' }), id = tx(() => { const nr = createOrg(o.name); run('UPDATE orgs SET plan = ? WHERE id = ?', o.plan, nr); zetAbo(nr, delen(o)); m.voeg(nr); return Number(nr); }); return { id, password: m.password }; },
     zetOrg: (o, n) => { run('UPDATE orgs SET name = ?, plan = ?, dicht = ? WHERE id = ?', n.name, n.plan, n.dicht ? 1 : 0, o.id); zetAbo(o.id, delen(n)); if (n.dicht) run('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE org = ?)', o.id); changed(o.id); },
@@ -132,6 +135,10 @@ export const routes = [
     return { ok: true };
   }],
   ['GET', '/api/prijzen', null, () => { const h = all(U).map(persoon).find(u => u.hoofd); return openbaar((h && abo(h.org).tarief) ?? TARIEF); }],
+  ['POST', '/api/interesse', null, netjes(({ ip, body }) => {
+    const v = interesseVan(body); need(!limited('interesse:' + ip, 5, 3600e3), 'Je hebt al een paar aanvragen gedaan. Probeer het later opnieuw.', 429);
+    run('INSERT INTO interesse(id,ts,data) VALUES(?,?,?)', String(kast({}).id()), Date.now(), JSON.stringify({ ...v, status: 'nieuw', notitie: '' })); return { ok: true };
+  })],
   ['GET', '/api/public', null, () => ({ demo: !!process.env.DEMO, signup: process.env.OPEN_REGISTRATION === '1' })],
 
   ['POST', '/api/register', null, async ({ body, ip, setCookie }) => {
