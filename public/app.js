@@ -422,7 +422,7 @@ function kiesSoort() {
   if (P.none) return projectForm();
   const el = $('#dialog'); W?.map?.remove(); W = null;
   put(el, html`<header><h2>Wat wil je plaatsen?</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>
-    <label class="zoeksoort">${icon('search', 19)}<input id="kq" type="search" placeholder="Zoek, bijvoorbeeld bank" aria-label="Zoek een soort"></label>${!PRE && S.tiles === 'pdok' && html`<button class="bgtknop" data-act="bgt"><i>${icon('layers', 24)}</i><span><b>Aanklikken op de kaart</b><small>Kies assets die al in de BGT staan, de kaart van alle gemeentes</small></span>${icon('next', 20)}</button>`}<div id="ksoorten" class="soorten"></div>`);
+    <label class="zoeksoort">${icon('search', 19)}<input id="kq" type="search" placeholder="Zoek, bijvoorbeeld bank" aria-label="Zoek een soort"></label>${(!PRE || PRE.demo) && S.tiles === 'pdok' && html`<button class="bgtknop" data-act="bgt"><i>${icon('layers', 24)}</i><span><b>Aanklikken op de kaart</b><small>Kies assets die al in de BGT staan, de kaart van alle gemeentes</small></span>${icon('next', 20)}</button>`}<div id="ksoorten" class="soorten"></div>`);
   const toon = () => { const z = $('#kq').value.trim().toLowerCase(), l = Object.entries(TYPES).filter(([, t]) => t.groep && `${t.label} ${t.plural} ${GROEPEN[t.groep]}`.toLowerCase().includes(z));
     renew($('#ksoorten'), html`${Object.entries(GROEPEN).map(([g, naam]) => { const hier = l.filter(([, t]) => t.groep === g); return hier.length > 0 && html`<section><h3>${naam}</h3><div>${hier.map(([k, t]) => html`<button data-act="add" data-v="${k}">${icon(k, 28)}<span>${t.label}</span></button>`)}</div></section>`; })}${!l.length && html`<p class="empty">Niet gevonden. Kies dan “Iets anders”.</p><div><button data-act="add" data-v="overig">${icon('overig', 28)}<span>Iets anders</span></button></div>`}`); };
   $('#kq').oninput = toon; toon(); if (!el.open) el.showModal(); el.scrollTop = 0; if (!TEL.matches) $('#kq').focus();
@@ -569,11 +569,6 @@ async function binnen() {
 }
 /** De prijscalculator, ook zonder account. */
 const kosten = () => import('./kosten.js').then(k => k.kosten(api)).catch(e => toast(e.message));
-/** De balk die in de demo altijd zegt dat het om voorbeelden gaat. */
-function demobalk() {
-  document.body.classList.add('demo'); const b = document.createElement('div'); b.id = 'demobalk'; document.body.append(b);
-  put(b, html`<span>Demo<i> met verzonnen gegevens</i></span><a href="inloggen#prijs">Wat kost het?</a><a href="inloggen">${icon('back', 18)}Terug naar inloggen</a>`);
-}
 function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;
   const reg = mode === 'register';
@@ -604,8 +599,9 @@ async function start(vooraf) {
     pub = await api('GET', '/public').catch(() => ({}));
     return login(location.hash === '#hoofdaccount' ? 'register' : 'login'); // het hoofdaccount maakt zichzelf één keer aan
   }
-  if (PRE?.demo) demobalk(); else gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
-  shell(); go();
+  if (!PRE?.demo) gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
+  if (PRE?.demo) history.replaceState(null, '', '#kaart');
+  shell(); go(); if (PRE?.demo) import('./uitleg.js').then(u => u.uitleg({ get S() { return S; }, act }));
   if (!S.bewaard) live(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
 }
 /** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */

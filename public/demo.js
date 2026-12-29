@@ -5,6 +5,7 @@ import { nieuwBord } from './shared/extra.js';
 import { dagVan, plusDag } from './shared/plan.js';
 import { ALLES } from './shared/rechten.js';
 import { TYPES, heeftCode } from './shared/types.js';
+import { vakkenVan } from './shared/vorm.js';
 
 const DAG = 864e5, nu = Date.now(); let zaad = 7; const kans = () => { zaad = (zaad * 16807) % 2147483647; return zaad / 2147483647; }, uit = l => l[Math.floor(kans() * l.length)]; // steeds dezelfde "toevallige" keuzes
 const TEAM = [{ id: 'd1', name: 'Noor (voorbeeld)', role: 'medewerker' }, { id: 'd2', name: 'Daan (voorbeeld)', role: 'medewerker' }, { id: 'd3', name: 'Mila (voorbeeld)', role: 'medewerker' }].map((u, i) => ({ ...u, email: `collega${i + 1}@voorbeeld.invalid`, org: 0 }));
@@ -25,6 +26,12 @@ const devices = PLEKKEN.map(([type, lat, lng, vorm]) => {
   }
   return d;
 });
+{ // van het eerste grasveld is een deel van de vakken vanochtend gemaaid
+  const g = devices.find(d => d.type === 'gras'); if (g) vakkenVan(g.config.vorm).forEach((v, i, l) => i < l.length * .6 && visits[g.id].unshift({ by: TEAM[1].name, ts: nu - 3 * 36e5, vak: v.k }));
+}
+// De demo vraagt niet waar je bent: je staat zogenaamd in de voorbeeldwijk, zodat rondes en navigatie werken.
+const hier = f => f({ coords: { latitude: PLEK[0], longitude: PLEK[1], accuracy: 8, speed: 0, heading: null }, timestamp: Date.now() });
+Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: f => { setTimeout(hier, 50, f); }, watchPosition: f => { setTimeout(hier, 50, f); return 1; }, clearWatch() {} } });
 const van = (type, n) => devices.filter(d => d.type === type)[n], probleem = (d, soort, tekst, uren, extra) => ({ id: id++, soort, tekst, project: 1, device: d.id, lat: d.lat, lng: d.lng, foto: false, by: uit(TEAM).name, ts: nu - uren * 36e5, status: 'open', ...extra });
 const burger = (d, soort, tekst, uren, extra) => ({ id: id++, soort, tekst, device: d.id, bord: borden.find(b => b.device === d.id)?.id, ts: Math.round(nu - uren * 36e5), status: 'open', ...extra });
 const klaar = (d, soort, tekst, dagen) => probleem(d, soort, tekst, dagen * 24, { status: 'klaar', klaar_by: uit(TEAM).name, klaar_ts: nu - (dagen - 1) * DAG });
@@ -40,7 +47,7 @@ window.borDemo = {
         klaar(van('abri', 1), 'kapot', 'Ruit gebarsten', 6), klaar(van('bin', 8), 'kapot', 'Klep klemt', 9), klaar(van('licht', 2), 'kapot', 'Lamp doet het niet', 12)],
       // Door bewoners gemeld via de QR-sticker: anoniem, dus zonder naam.
       bewoners: [burger(van('bin', 0), 'vol', 'Er past niets meer bij, het waait eruit', .4), burger(van('bank', 6), 'kapot', 'Er is een plank los', 7), burger(van('speeltoestel', 6), 'gevaar', 'Er steekt een schroef uit', 30, { status: 'klaar', klaar_by: TEAM[1].name, klaar_ts: nu - 25 * 36e5 })],
-      klussen: [KLUS(van('bank', 1), 'Losse plank vastzetten', dag(0), TEAM[0]), KLUS(van('plantvak', 0), 'Nieuwe planten zetten', dag(1), TEAM[1]), KLUS(van('fiets', 2), 'Weesfietsen labelen', dag(3), null)],
+      klussen: [{ id: id++, titel: '', notitie: '', device: null, project: 1, dag: dag(0), voor: '', voor_naam: '', vast: Object.fromEntries([['legen', 0], ['water', 1], ['maaien', 1], ['controle', 2]].map(([t, i]) => [t, { voor: TEAM[i].id, voor_naam: TEAM[i].name }])), by: 'Bezoeker', ts: nu - DAG, status: 'open' }, KLUS(van('bank', 1), 'Losse plank vastzetten', dag(0), TEAM[0]), KLUS(van('plantvak', 0), 'Nieuwe planten zetten', dag(1), TEAM[1]), KLUS(van('fiets', 2), 'Weesfietsen labelen', dag(3), null)],
     },
   },
 };
