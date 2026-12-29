@@ -98,9 +98,9 @@ const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.type FROM zake
 const open = code => { const b = bord(code); need(!JSON.parse(b.data).blok, GEBLOKKEERD, 403); return b; };
 
 /** Gebruikers, rollen en bedrijven (shared/team.js) in de database van deze server. */
-const abo = id => { const o = get('SELECT plan, abo FROM orgs WHERE id = ?', Number(id)), { extra = {}, zonder = [], vanaf = 0, tot = 0, contract = null, wens = null } = JSON.parse(o?.abo ?? '{}'); return { plan: o?.plan, extra, zonder, vanaf, tot, contract, wens }; };
+const abo = id => { const o = get('SELECT plan, abo FROM orgs WHERE id = ?', Number(id)), { extra = {}, zonder = [], vanaf = 0, tot = 0, contract = null, wens = null, tarief = null } = JSON.parse(o?.abo ?? '{}'); return { plan: o?.plan, extra, zonder, vanaf, tot, contract, wens, tarief }; };
 const zetAbo = (id, n) => { const { plan: _, ...oud } = abo(id); run('UPDATE orgs SET abo = ? WHERE id = ?', JSON.stringify({ ...oud, ...n }), Number(id)); changed(Number(id)); };
-const bedrijf = o => o && { ...o, ...(({ contract, wens, ...a }) => a)(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}') }, persoon = u => u && { ...u, hoofd: hoofdMail(u.email) }, U = 'SELECT id, org, name, email, role, uit FROM users';
+const bedrijf = o => o && { ...o, ...(({ contract, wens, tarief, ...a }) => a)(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}') }, persoon = u => u && { ...u, hoofd: hoofdMail(u.email) }, U = 'SELECT id, org, name, email, role, uit FROM users';
 const delen = ({ extra, zonder, vanaf, tot }) => ({ extra, zonder, vanaf, tot }), perOrg = wat => Object.fromEntries(all('SELECT id FROM orgs').map(o => [o.id, abo(o.id)[wat]]));
 const team = me => {
   const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role) VALUES(?,?,?,?,?)', o, email(u.email), u.name, hash, u.role)) }; };
@@ -111,6 +111,7 @@ const team = me => {
     zetUser: (u, o) => { run('UPDATE users SET name = ?, role = ?, uit = ? WHERE id = ?', o.name, o.role ?? u.role, (o.uit ?? u.uit) ? 1 : 0, u.id); if (o.uit) run('DELETE FROM sessions WHERE user = ?', u.id); changed(u.org); },
     reset: async u => { const password = newToken('').slice(0, 14); run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(password), u.id); run('DELETE FROM sessions WHERE user = ?', u.id); return { password }; },
     wegUser: u => run('DELETE FROM users WHERE id = ?', u.id), zetRollen: (org, rollen) => { run('UPDATE orgs SET rollen = ? WHERE id = ?', JSON.stringify(rollen), org.id); changed(org.id); },
+    tarief: () => abo(me.org).tarief, zetTarief: tarief => zetAbo(me.org, { tarief }),
     contract: id => abo(id).contract, wens: id => abo(id).wens, contracten: () => perOrg('contract'), wensen: () => perOrg('wens'), zetContract: (id, contract) => zetAbo(id, { contract }), zetWens: (id, wens) => zetAbo(id, { wens }),
     maakOrg: async (o, u) => { const m = await maak(null, { ...u, role: 'beheerder' }), id = tx(() => { const nr = createOrg(o.name); run('UPDATE orgs SET plan = ? WHERE id = ?', o.plan, nr); zetAbo(nr, delen(o)); m.voeg(nr); return Number(nr); }); return { id, password: m.password }; },
     zetOrg: (o, n) => { run('UPDATE orgs SET name = ?, plan = ?, dicht = ? WHERE id = ?', n.name, n.plan, n.dicht ? 1 : 0, o.id); zetAbo(o.id, delen(n)); if (n.dicht) run('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE org = ?)', o.id); changed(o.id); },
@@ -176,7 +177,7 @@ export const routes = [
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return {
       ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder },
-      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
+      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
       projects: all('SELECT id, kind, name, lat, lng, zoom, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),

@@ -1,6 +1,8 @@
 // Voor de beheerder: wie werkt er mee, welke rol heeft iedereen en wat mag een rol. Voor het hoofdaccount: de bedrijven.
 import { $, html, icon, put, renew, toast } from './ui.js';
 import { DELEN, PLANS, SOORTEN, dagenOver, limiet, verlopen } from './shared/abonnement.js';
+import { aboPrijs, pastIn } from './shared/prijs.js';
+import { centen, geld, optelling, prijzen } from './prijzen.js';
 import { RECHTEN, ROLLEN_MAX, alleRollen } from './shared/rechten.js';
 
 const kop = t => html`<header><h2>${t}</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
@@ -9,7 +11,7 @@ const aantal = (n, een, meer) => `${n} ${n === 1 ? een : meer}`;
 
 export function gebruikers(x) {
   const dlg = $('#dialog'), open = h => { put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
-  let tab = 'mensen', l = [], bedrijven = [], zoek = '', uitgeklapt = null; // het bedrijf dat openstaat
+  let tab = 'mensen', l = [], tarief = null, bedrijven = [], zoek = '', uitgeklapt = null; // het bedrijf dat openstaat
   const rollen = () => alleRollen(x.S.org.rollen), wie = id => [...l, ...bedrijven.flatMap(b => b.users)].find(u => String(u.id) === String(id)), van = id => bedrijven.find(b => b.users.some(u => String(u.id) === String(id)));
   const rolNaam = (u, b) => (b?.rollen ?? rollen()).find(r => r.id === u.role)?.naam ?? 'Onbekende rol';
   const rij = (u, b) => html`<li class="${u.uit && 'uitgezet'}"><button type="button" data-act="guser" data-id="${u.id}" ${u.hoofd && String(u.id) !== String(x.S.me.id) && 'disabled'}><i class="avatar">${u.name[0].toUpperCase()}</i><span><b>${u.name}${String(u.id) === String(x.S.me.id) ? ' (jij)' : ''}</b><small>${u.email}</small></span><em class="rol ${u.role === 'beheerder' && 'vol'}">${u.uit ? 'Staat uit' : u.hoofd ? 'Hoofdaccount' : rolNaam(u, b)}</em>${icon('next', 18)}</button></li>`;
@@ -73,19 +75,28 @@ export function gebruikers(x) {
     ${!b.eigen && html`<div class="two"><label>Begint op<input type="date" name="vanaf" value="${invoer(b.vanaf)}"></label><label>Tot en met<input type="date" name="tot" value="${invoer(b.tot)}"><small>Leeg: loopt door</small></label></div>`}
     <details class="meerabo" ${(Object.keys(b.extra).length || b.zonder.length) > 0 && 'open'}><summary>Eigen limieten en onderdelen</summary><p class="note">Laat een limiet leeg om die van het abonnement te gebruiken.</p><div class="drie3">${Object.entries(SOORTEN).map(([k, l]) => html`<label>${l[0].toUpperCase() + l.slice(1)}<input type="number" name="x_${k}" min="1" max="100000" step="1" value="${b.extra[k] ?? ''}" placeholder="${PLANS[b.plan][k]}"></label>`)}</div>
       <fieldset class="rechten">${Object.entries(DELEN).map(([k, [n, u]]) => html`<label><input type="checkbox" name="d_${k}" ${!b.zonder.includes(k) && 'checked'}><span><b>${n}</b><small>${u}</small></span></label>`)}</fieldset></details>
-    ${!b.eigen && html`<div class="two"><label>Prijs in euro, zonder btw<input name="prijs" inputmode="decimal" placeholder="Bijvoorbeeld 49,50" value="${b.contract?.prijs != null ? (b.contract.prijs / 100).toFixed(2).replace('.', ',') : ''}"></label><label>Per<select name="per"><option value="maand">maand</option><option value="jaar" ${b.contract?.per === 'jaar' && 'selected'}>jaar</option></select></label></div><label>Kenmerk voor de factuur<input name="kenmerk" maxlength="80" value="${b.contract?.kenmerk ?? ''}"></label><p class="note">De beheerder van dit bedrijf ziet de prijs en het kenmerk ook.</p>`}`;
+    ${!b.eigen && html`<div id="prijsvak"></div><div class="two"><label>Prijs in euro, zonder btw<input name="prijs" inputmode="decimal" placeholder="Bijvoorbeeld 49,50" value="${b.contract?.prijs != null ? (b.contract.prijs / 100).toFixed(2).replace('.', ',') : ''}"></label><label>Per<select name="per"><option value="maand">maand</option><option value="jaar" ${b.contract?.per === 'jaar' && 'selected'}>jaar</option></select></label></div><label>Kenmerk voor de factuur<input name="kenmerk" maxlength="80" value="${b.contract?.kenmerk ?? ''}"></label><p class="note">De beheerder van dit bedrijf ziet de prijs en het kenmerk ook.</p>`}`;
   const ingevuld = (f, eigen) => {
-    const p = String(f.prijs ?? '').trim().replace(/[€\s]/g, ''), n = p.includes(',') ? Number(p.replaceAll('.', '').replace(',', '.')) : Number(p); if (p && !(n >= 0)) throw new Error('Vul de prijs in als 49,50');
-    return { plan: f.plan, extra: Object.fromEntries(Object.keys(SOORTEN).filter(k => f['x_' + k]).map(k => [k, Number(f['x_' + k])])), zonder: Object.keys(DELEN).filter(k => !f['d_' + k]), ...(!eigen && { vanaf: f.vanaf ? +new Date(f.vanaf + 'T00:00') : null, tot: f.tot ? +new Date(f.tot + 'T23:59:59') : null, contract: { prijs: p ? Math.round(n * 100) : null, per: f.per, kenmerk: f.kenmerk } }) };
+    return { plan: f.plan, extra: Object.fromEntries(Object.keys(SOORTEN).filter(k => f['x_' + k]).map(k => [k, Number(f['x_' + k])])), zonder: Object.keys(DELEN).filter(k => !f['d_' + k]), ...(!eigen && { vanaf: f.vanaf ? +new Date(f.vanaf + 'T00:00') : null, tot: f.tot ? +new Date(f.tot + 'T23:59:59') : null, contract: { prijs: centen(f.prijs), per: f.per, kenmerk: f.kenmerk } }) };
   };
-  const pasAan = (id, wens) => { const o = bedrijven.find(y => String(y.id) === id), b = wens ? { ...o, plan: o.wens.plan } : o; open(html`${kop(b.name)}<form data-form="bedrijf" data-id="${b.id}" data-wens="${wens ? 1 : ''}"><label>Naam<input name="name" maxlength="120" required value="${b.name}"></label>${velden(b)}${!b.eigen && html`<label class="check"><input type="checkbox" name="open" ${!b.dicht && 'checked'}><span>Gebruikers van dit bedrijf mogen inloggen</span></label><p class="note">Zet je dit uit, dan kan niemand van dit bedrijf meer in de app. De gegevens blijven bewaard.</p>`}<div class="acts"><button class="btn">Opslaan</button></div></form>`); };
+  /** Rekent mee in het formulier van een bedrijf: wat kost dit pakket, of deze eigen aantallen, volgens het tarief. */
+  function rekenMee() {
+    const f = $('[data-form=bedrijf]', dlg), vak = $('#prijsvak'); if (!vak || !tarief) return; const v = n => f.elements[n], a = { plan: v('plan').value, extra: Object.fromEntries(['devices', 'users'].filter(k => +v('x_' + k).value > 0).map(k => [k, Math.min(100000, Math.round(+v('x_' + k).value))])) };
+    for (const k of Object.keys(SOORTEN)) v('x_' + k).placeholder = PLANS[a.plan][k];
+    const u = aboPrijs(a, tarief), jaar = v('per').value === 'jaar', c = jaar ? u.jaar : u.maand, m = limiet(a); let nu; try { nu = centen(v('prijs').value); } catch { nu = null; }
+    renew(vak, html`<section class="rekenvak"><p><small>Volgens je tarief, voor ${nl(m.devices)} assets en ${nl(m.users)} gebruikers</small><b>${c ? `${geld(c)} per ${jaar ? 'jaar' : 'maand'}` : 'Gratis'}</b>${u.maand > 0 && html`<small>${geld(Math.round(u.perAsset))} per asset per maand</small>`}</p>${nu !== c && html`<button type="button" class="btn small" data-act="prijsover" data-v="${c}">Neem over</button>`}${u.regels && html`<details><summary>Bekijk de berekening</summary>${optelling(u, tarief, jaar)}</details>`}</section>`);
+  }
+  dlg.addEventListener('input', rekenMee); dlg.addEventListener('change', rekenMee);
+  const nieuwForm = b => { open(html`${kop('Nieuw bedrijf')}<form data-form="bedrijf"><label>Naam van het bedrijf of de gemeente<input name="name" maxlength="120" required></label>${velden(b)}<fieldset class="rechten"><legend>Eerste beheerder</legend><p class="note">Deze persoon regelt daarna zelf de eigen gebruikers en rollen.</p></fieldset><label>Naam<input name="persoon" maxlength="120" required autocomplete="off"></label><label>E-mailadres<input name="email" type="email" required autocomplete="off"></label><div class="acts"><button class="btn">Bedrijf aanmaken</button></div></form>`); rekenMee(); };
+  const geldzaken = prijzen(x, ({ assets, users }, u, t) => { tarief = t; nieuwForm({ plan: pastIn({ assets, users }) ?? 'stad', extra: { devices: assets, users }, zonder: [], vanaf: Date.now(), tot: 0, contract: { prijs: u.maand, per: 'maand', kenmerk: '' } }); });
+  const pasAan = (id, wens) => { const o = bedrijven.find(y => String(y.id) === id), b = wens ? { ...o, plan: o.wens.plan } : o; open(html`${kop(b.name)}<form data-form="bedrijf" data-id="${b.id}" data-wens="${wens ? 1 : ''}"><label>Naam<input name="name" maxlength="120" required value="${b.name}"></label>${velden(b)}${!b.eigen && html`<label class="check"><input type="checkbox" name="open" ${!b.dicht && 'checked'}><span>Gebruikers van dit bedrijf mogen inloggen</span></label><p class="note">Zet je dit uit, dan kan niemand van dit bedrijf meer in de app. De gegevens blijven bewaard.</p>`}<div class="acts"><button class="btn">Opslaan</button></div></form>`); rekenMee(); };
   function toonBedrijven() {
     if (!$('#blijst')) return; $('#btel').textContent = `${aantal(bedrijven.length, 'bedrijf', 'bedrijven')}, ${aantal(bedrijven.reduce((s, b) => s + b.users.length, 0), 'gebruiker', 'gebruikers')}`;
     const z = bedrijven.filter(b => [b.name, ...b.users.flatMap(u => [u.name, u.email])].join(' ').toLowerCase().includes(zoek.toLowerCase())); $('#bzoek').hidden = bedrijven.length < 6;
     renew($('#blijst'), z.length ? z.map(b => html`<section class="panel bedrijf ${(b.dicht || verlopen(b.tot)) && 'uitgezet'}"><button type="button" class="bkop" data-act="bopen" data-id="${b.id}" aria-expanded="${uitgeklapt === b.id}"><i class="avatar">${b.name[0].toUpperCase()}</i><span><b>${b.name}</b><small>${PLANS[b.plan]?.label ?? b.plan}, ${aantal(b.users.length, 'gebruiker', 'gebruikers')}</small></span>${status(b) && html`<em class="rol ${b.wens && !b.dicht && 'vol'}">${status(b)}</em>`}${icon('down', 20)}</button>
       ${uitgeklapt === b.id && html`${wensVak(b)}${kort(b)}<ul class="mensen">${b.users.map(u => rij(u, b))}</ul><div class="acts"><button class="btn" data-act="bgebruiker" data-id="${b.id}">${icon('plus', 18)}Gebruiker toevoegen</button><button class="btn quiet" data-act="baanpas" data-id="${b.id}">${icon('gear', 18)}Abonnement en bedrijf</button></div>`}</section>`) : html`<p class="empty">Geen bedrijf gevonden.</p>`);
   }
-  const haalBedrijven = async () => { bedrijven = await x.api('GET', '/bedrijven'); toonBedrijven(); };
+  const haalBedrijven = async () => { [bedrijven, tarief] = await Promise.all([x.api('GET', '/bedrijven'), x.api('GET', '/tarief').then(r => r.tarief, () => null)]); toonBedrijven(); };
   function bedrijvenScherm(el) {
     if (!x.S.me.hoofd) { location.hash = 'instellingen'; return null; } zoek = '';
     put(el, html`<div class="tools gtools"><p class="note" id="btel"></p><input id="bzoek" type="search" placeholder="Zoek een bedrijf of gebruiker" aria-label="Zoek een bedrijf of gebruiker" hidden><button class="btn" data-act="bnieuw">${icon('plus', 18)}Nieuw bedrijf</button></div><div class="bedrijven" id="blijst"><p class="empty">Laden…</p></div>`);
@@ -93,8 +104,9 @@ export function gebruikers(x) {
   }
   const bij = async () => { await x.load(); if ($('#blijst')) await haalBedrijven(); else if ($('#gvak')) await haal(); };
   return {
-    scherm, abonnement, bedrijven: bedrijvenScherm,
+    scherm, abonnement, bedrijven: bedrijvenScherm, prijzen: geldzaken.scherm,
     act: {
+      ...geldzaken.act, prijsover: e => { const f = $('[data-form=bedrijf]', dlg); f.elements.prijs.value = (e.dataset.v / 100).toFixed(2).replace('.', ','); rekenMee(); },
       wens: e => { const v = e.dataset.v, nu = v === abo.plan; open(html`${kop(nu ? 'Verlengen of vraag' : `Abonnement ${PLANS[v].label} aanvragen`)}<form data-form="wens" data-v="${v}"><p>Je aanvraag gaat naar BOR-IoT. Je betaalt nog niets en er verandert nog niets.</p><label>Bericht<textarea name="tekst" maxlength="300" rows="3" placeholder="Mag leeg blijven"></textarea></label><div class="acts"><button class="btn">Verstuur aanvraag</button></div></form>`); },
       wensweg: async () => { await x.api('DELETE', '/abonnement/wens'); toast('Aanvraag ingetrokken'); await haalAbo(); }, wensja: e => pasAan(e.dataset.id, true), wensnee: async e => { await x.api('DELETE', `/bedrijven/${e.dataset.id}/wens`); toast('Aanvraag weggehaald'); await haalBedrijven(); },
       gtab: e => { tab = e.dataset.v; toon(); }, gnieuw: () => tab === 'mensen' ? nieuweUser() : rol(), guser: e => user(e.dataset.id), grol: e => rol(e.dataset.id),
@@ -103,10 +115,11 @@ export function gebruikers(x) {
       grolweg: async e => { await x.api('DELETE', '/rollen/' + e.dataset.id); dlg.close(); toast('Rol verwijderd'); await bij(); },
       bopen: e => { uitgeklapt = uitgeklapt === e.dataset.id || String(uitgeklapt) === e.dataset.id ? null : bedrijven.find(b => String(b.id) === e.dataset.id).id; toonBedrijven(); },
       bgebruiker: e => nieuweUser(bedrijven.find(b => String(b.id) === e.dataset.id)),
-      bnieuw: () => open(html`${kop('Nieuw bedrijf')}<form data-form="bedrijf"><label>Naam van het bedrijf of de gemeente<input name="name" maxlength="120" required></label>${velden()}<fieldset class="rechten"><legend>Eerste beheerder</legend><p class="note">Deze persoon regelt daarna zelf de eigen gebruikers en rollen.</p></fieldset><label>Naam<input name="persoon" maxlength="120" required autocomplete="off"></label><label>E-mailadres<input name="email" type="email" required autocomplete="off"></label><div class="acts"><button class="btn">Bedrijf aanmaken</button></div></form>`),
+      bnieuw: () => nieuwForm(),
       baanpas: e => pasAan(e.dataset.id),
     },
     form: {
+      ...geldzaken.form,
       wens: async (f, el) => { await x.api('POST', '/abonnement/wens', { plan: el.dataset.v, tekst: f.tekst }); dlg.close(); toast('Je aanvraag is verstuurd'); await haalAbo(); },
       guser: async (f, el) => {
         const id = el.dataset.id, zelf = String(id) === String(x.S.me.id);
