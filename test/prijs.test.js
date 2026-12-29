@@ -30,9 +30,9 @@ test('het inlogscherm rekent met dezelfde prijzen, zonder je eigen kosten te ton
 });
 test('een aanvraag van een gast wordt gecontroleerd', () => {
   const goed = { soort: 'offerte', naam: ' Kim ', org: 'Gemeente X', email: 'kim@voorbeeld.nl', tel: '+31 6 1234 5678', assets: '500', users: '' }, v = interesseVan({ ...goed, status: 'klant', notitie: 'x' });
-  assert.deepEqual(v, { soort: 'offerte', plek: '', naam: 'Kim', org: 'Gemeente X', email: 'kim@voorbeeld.nl', tel: '+31 6 1234 5678', tekst: '', assets: 500, users: 0 });
+  assert.deepEqual(v, { soort: 'offerte', plek: '', naam: 'Kim', org: 'Gemeente X', email: 'kim@voorbeeld.nl', tel: '+31 6 1234 5678', tekst: '', assets: 500, users: 0, plaatjes: 0 }); assert.equal(interesseVan({ ...goed, plaatjes: '250' }).plaatjes, 250); assert.equal(interesseVan({ ...goed, soort: 'vraag', plaatjes: '250' }).plaatjes, 0); assert.throws(() => interesseVan({ ...goed, plaatjes: -1 }));
   for (const fout of [{ soort: 'constructor' }, { naam: '' }, { org: ' ' }, { email: 'geen adres' }, { email: 'a@b.nl?cc=x@y.nl' }, { tel: 'bel mij' }, { assets: 1.5 }, { assets: 1e6 }, { tekst: 'x'.repeat(1001) }]) assert.throws(() => interesseVan({ ...goed, ...fout }), JSON.stringify(fout));
   assert.equal(interesseVan({ ...goed, soort: 'demo' }).plek, 'online'); assert.equal(interesseVan({ ...goed, soort: 'demo', plek: 'locatie' }).plek, 'locatie'); assert.throws(() => interesseVan({ ...goed, soort: 'demo', plek: 'toString' }));
-  const { demo, demoTerug, ...oud } = TARIEF; assert.deepEqual(tariefVan(oud), TARIEF, 'een tarief van voor de demoprijs'); assert.equal(tariefVan({ ...TARIEF, demo: 0, demoTerug: false }).demo, 0);
+  const { demo, demoTerug, plaatje, ...oud } = TARIEF; assert.deepEqual(tariefVan(oud), TARIEF, 'een tarief van voor de demoprijs'); assert.equal(tariefVan({ ...TARIEF, demo: 0, demoTerug: false }).demo, 0);
   assert.throws(() => opvolging({ status: 'weg' })); assert.deepEqual(opvolging({ status: 'bezig', notitie: ' gebeld ' }), { status: 'bezig', notitie: 'gebeld' });
 });

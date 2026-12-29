@@ -8,6 +8,7 @@ test('een offerte legt de prijs vast volgens het tarief', () => {
   const u = reken({ assets: 500, users: 10 }, TARIEF), o = offerteVan(v, TARIEF, GEGEVENS, 1e12);
   assert.equal(o.bedrag, u.maand); assert.equal(offerteVan({ ...v, per: 'jaar' }, TARIEF, GEGEVENS).bedrag, u.jaar); assert.equal(o.tot, 1e12 + 30 * DAG);
   const e = offerteVan({ ...v, eigen: 4950, extra: { tekst: 'Korting', bedrag: -1000 } }, TARIEF, GEGEVENS); assert.equal(e.bedrag, 4950); assert.equal(e.som, null); assert.equal(e.extra.bedrag, -1000);
+  const p = offerteVan({ ...v, plaatjes: 250 }, TARIEF, GEGEVENS); assert.deepEqual(p.plaatjes, { n: 250, prijs: 75, bedrag: 18750 }); assert.equal(p.bedrag, u.maand, 'telt niet mee per maand'); assert.deepEqual(offerteVan(p, TARIEF, GEGEVENS).plaatjes, p.plaatjes); assert.equal(o.plaatjes, null); assert.throws(() => offerteVan({ ...v, plaatjes: 5 }, { ...TARIEF, plaatje: 0 }, GEGEVENS), /Prijzen/); assert.throws(() => offerteVan({ ...v, plaatjes: 1.5 }, TARIEF, GEGEVENS));
   assert.deepEqual(metBtw(4950, 21), { ex: 4950, btw: 1040, in: 5990 }); assert.deepEqual(metBtw(100, 0), { ex: 100, btw: 0, in: 100 });
   for (const fout of [{ org: '' }, { naam: ' ' }, { email: 'x' }, { email: 'a@b.nl?bcc=x@y.nl' }, { assets: 0 }, { assets: 1.5 }, { eigen: -1 }, { dagen: 0 }, { extra: { tekst: '', bedrag: 5 } }]) assert.throws(() => offerteVan({ ...v, ...fout }, TARIEF, GEGEVENS), JSON.stringify(fout));
   assert.throws(() => gegevensVan({ naam: '' })); assert.equal(gegevensVan({ naam: 'BOR', btw: 0 }).btw, 0);

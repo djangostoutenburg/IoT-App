@@ -16,6 +16,18 @@ export const regelNaam = r => r.soort === 'basis' ? 'Vast bedrag' : r.soort === 
 /** De optelling als lijst. */
 export const optelling = (u, t, jaar) => u.regels && html`<dl class="som">${u.regels.map(r => html`<div><dt>${regelNaam(r)}</dt><dd>${geld(r.bedrag)}</dd></div>`)}${u.opMinimum && html`<div><dt>Aangevuld tot het minimum van ${geld(t.minimum)}</dt><dd></dd></div>`}<div class="tot"><dt>Per maand, afgerond</dt><dd>${geld(u.maand)}</dd></div>${jaar && html`<div class="tot"><dt>12 maanden${t.korting > 0 && `, min ${t.korting}% korting`}</dt><dd>${geld(u.jaar)}</dd></div>`}</dl>`;
 
+/** Wat 3D-plaatjes kosten, in woorden. */
+export const plaatNaam = p => `${nl(p.n)} ${p.n === 1 ? '3D-plaatje' : '3D-plaatjes'} met QR-code × ${geld(p.prijs)}`;
+/** De keuze om er 3D-plaatjes bij te nemen. */
+export const plaatKeus = (prijs, n) => html`<label class="plaatvink"><input type="checkbox" ${n > 0 && 'checked'}><span><b>3D-plaatjes erbij</b><small>Wij printen ze voor je, elk met de QR-code van één asset. ${geld(prijs)} per stuk, eenmalig.</small></span></label><label class="plaattal" ${!n && 'hidden'}>Hoeveel plaatjes?<input name="plaatjes" type="number" inputmode="numeric" min="1" max="100000" step="1" required value="${n || ''}" ${!n && 'disabled'}></label>`;
+/** Laat de keuze werken. Het aantal loopt mee met de assets, tot iemand het zelf invult. */
+export function plaatLuister(vak, assets, bij = () => {}) {
+  const [vink, tal] = vak.querySelectorAll('input'); let zelf = Number(tal.value) > 0 && Number(tal.value) !== assets();
+  const mee = () => { if (vink.checked && !zelf) tal.value = assets() || ''; };
+  vink.onchange = () => { tal.disabled = tal.parentElement.hidden = !vink.checked; mee(); bij(); }; tal.oninput = () => { zelf = tal.value !== ''; bij(); };
+  return { mee, aantal: () => { const n = Math.round(Number(tal.value)); return vink.checked && n >= 1 && n <= 100000 ? n : 0; } };
+}
+
 // De schuif loopt van 10 tot 20.000 assets, met kleine stappen onderaan en grote bovenaan.
 export const LAAG = 10, HOOG = 20000, naarAantal = v => { const n = LAAG * (HOOG / LAAG) ** (v / 100), s = n < 100 ? 5 : n < 1000 ? 25 : n < 5000 ? 100 : 500; return Math.round(n / s) * s; }, naarSchuif = n => Math.max(0, Math.min(100, Math.log(n / LAAG) / Math.log(HOOG / LAAG) * 100));
 
@@ -24,12 +36,13 @@ export function prijzen(x, nieuwBedrijf) {
   const uitslag = () => reken(vraag, t);
   function leesForm() {
     const f = $('#tarief'), v = n => f.elements[n].value, g = n => centen(v(n)) ?? 0, h = n => v(n) === '' ? 0 : Number(v(n));
-    return tariefVan({ basis: g('basis'), minimum: g('minimum'), gebruiker: g('gebruiker'), vrij: h('vrij'), korting: h('korting'), kostKlant: g('kostKlant'), kostAsset: g('kostAsset'), demo: g('demo'), demoTerug: f.elements.demoTerug.checked,
+    return tariefVan({ basis: g('basis'), minimum: g('minimum'), gebruiker: g('gebruiker'), vrij: h('vrij'), korting: h('korting'), kostKlant: g('kostKlant'), kostAsset: g('kostAsset'), demo: g('demo'), plaatje: g('plaatje'), demoTerug: f.elements.demoTerug.checked,
       staffel: t.staffel.map((_, i) => ({ tot: i < t.staffel.length - 1 ? h('tot' + i) : null, prijs: g('prijs' + i) })), pakket: Object.fromEntries(Object.keys(PLANS).filter(k => k !== 'proef').map(k => [k, centen(v('p_' + k))])) });
   }
   function toon() {
     if (!$('#puit')) return; const u = uitslag(), past = pastIn(vraag), over = u.maand - u.kosten, pp = past && pakketPrijs(past, t);
     renew($('#puit'), html`<p class="prijsgroot"><b>${geld(u.maand)}</b> per maand</p><p class="note">${geld(Math.round(u.perAsset))} per asset per maand, zonder btw. Per jaar vooruit: ${geld(u.jaar)}${t.korting > 0 && `, met ${t.korting}% korting`}.</p>${optelling(u, t)}
+      ${t.plaatje > 0 && html`<p class="note">Wil de klant ook 3D-plaatjes voor alle ${nl(vraag.assets)} assets? Dat is eenmalig ${geld(vraag.assets * t.plaatje)}.</p>`}
       ${u.kosten > 0 && html`<p class="${over < 0 ? 'nfout' : 'note'}">${over < 0 ? `Hier leg je ${geld(-over)} per maand op toe.` : `Na je eigen kosten van ${geld(u.kosten)} blijft er ${geld(over)} per maand over.`}</p>`}
       <p class="note">${past ? `Past in pakket ${PLANS[past].label}: ${geld(pp.maand)} per maand voor maximaal ${nl(PLANS[past].devices)} assets en ${nl(PLANS[past].users)} gebruikers.${pp.maand < u.maand ? ' Dat is voordeliger voor de klant.' : ''}` : 'Dit is groter dan alle pakketten. Maak er een abonnement op maat van.'}</p>
       <div class="acts"><button type="button" class="btn" data-act="prijsbedrijf">Maak een bedrijf met deze prijs</button></div>`);
@@ -49,6 +62,7 @@ export function prijzen(x, nieuwBedrijf) {
         ${num('korting', t.korting, 'Korting bij een jaar vooruit, in procent', 100)}
         ${eur('demo', t.demo, 'Demo op locatie', 'Zonder reiskosten. Een online demo is altijd gratis. Vul 0 in als langskomen ook gratis is.')}
         <label class="vink"><input type="checkbox" name="demoTerug" ${t.demoTerug && 'checked'}>Demo terug als korting als iemand klant wordt</label>
+        ${eur('plaatje', t.plaatje, '3D-plaatje met QR-code, per stuk', 'Eenmalig. De klant kiest dit erbij in de calculator en bij een offerte. Vul 0 in als je ze niet aanbiedt.')}
         <details class="meerabo" ${Object.keys(t.pakket).length > 0 && 'open'}><summary>Eigen prijs per pakket</summary><p class="note">Laat leeg om de formule te gebruiken.</p><div class="two">${Object.entries(PLANS).filter(([k]) => k !== 'proef').map(([k, p]) => eur('p_' + k, t.pakket[k], p.label))}</div></details>
         <details class="meerabo" ${(t.kostKlant || t.kostAsset) > 0 && 'open'}><summary>Je eigen kosten</summary><p class="note">Bijvoorbeeld hosting en hulp aan klanten. Dan zie je wat er overblijft. Klanten zien dit niet.</p><div class="two">${eur('kostKlant', t.kostKlant, 'Per klant per maand')}${eur('kostAsset', t.kostAsset, 'Per asset per maand')}</div></details>
         <p class="note">Met deze prijzen rekent ook de calculator op het inlogscherm. Je eigen kosten staan daar niet bij.</p>

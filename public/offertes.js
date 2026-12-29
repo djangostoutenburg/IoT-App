@@ -1,7 +1,7 @@
 // Offertes maken, voor het hoofdaccount. Eén klik bij een aanvraag is genoeg; alles is daarna nog aan te passen.
 import { $, html, icon, put, toast } from './ui.js';
 import { geld, centen } from './prijzen.js';
-import { bewaarPdf, dag, omvang } from './offertebrief.js';
+import { bewaarPdf, dag, eenmalig, omvang } from './offertebrief.js';
 import { GEGEVENS, standVan, verloopt } from './shared/offerte.js';
 
 const kop = t => html`<header><h2>${t}</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
@@ -13,14 +13,14 @@ export const linkVan = o => `${location.origin}/?o=${o.id}`;
 export function offertes(x) {
   const dlg = $('#dialog'), open = h => { put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
   let l = [], gegevens = GEGEVENS, eigen = false, vorig = null; const vind = id => l.find(o => o.id === id), van = e => vind(e.dataset.id);
-  const brief = o => `mailto:${encodeURIComponent(o.email).replace('%40', '@')}?subject=${encodeURIComponent(`Offerte ${o.nr} van ${o.van.naam}`)}&body=${encodeURIComponent(`Beste ${o.naam},\n\nBedankt voor je interesse. Hier staat de offerte voor ${o.org}:\n${linkVan(o)}\n\nHet gaat om ${geld(o.bedrag)} per ${o.per}, zonder btw, voor ${omvang(o)}. Je kunt online akkoord geven tot en met ${dag(o.tot)}. De offerte is daar ook als pdf te downloaden.\n\nHeb je nog een vraag? Dan hoor ik het graag.\n\nMet vriendelijke groet,\n${x.S.me.name}`)}`;
+  const brief = o => `mailto:${encodeURIComponent(o.email).replace('%40', '@')}?subject=${encodeURIComponent(`Offerte ${o.nr} van ${o.van.naam}`)}&body=${encodeURIComponent(`Beste ${o.naam},\n\nBedankt voor je interesse. Hier staat de offerte voor ${o.org}:\n${linkVan(o)}\n\nHet gaat om ${geld(o.bedrag)} per ${o.per}, zonder btw, voor ${omvang(o)}.${o.plaatjes ? ` Daar komen ${o.plaatjes.n.toLocaleString('nl-NL')} 3D-plaatjes bij, eenmalig ${geld(o.plaatjes.bedrag)}.` : ''} Je kunt online akkoord geven tot en met ${dag(o.tot)}. De offerte is daar ook als pdf te downloaden.\n\nHeb je nog een vraag? Dan hoor ik het graag.\n\nMet vriendelijke groet,\n${x.S.me.name}`)}`;
   const tip = o => !eigen && html`<section class="rekenvak"><p><b class="klein">Zet je bedrijfsgegevens erop</b><small>Je adres, KvK-nummer en btw-nummer staan nog niet op de offerte. Je vult ze één keer in.</small></p><button type="button" class="btn small" data-act="ogegevens" data-id="${o.id}">Invullen</button></section>`;
   const status = o => o.status === 'akkoord' ? html`<p class="ostand ja">${icon('check', 20)}<span><b>${o.antwoord.naam} is akkoord</b>, ${dag(o.antwoord.ts)}${o.antwoord.tekst && html`<br>${o.antwoord.tekst}`}</span></p>` : o.status === 'nee' ? html`<p class="ostand nee">${icon('x', 20)}<span><b>Afgewezen door ${o.antwoord.naam}</b>, ${dag(o.antwoord.ts)}${o.antwoord.tekst && html`<br>${o.antwoord.tekst}`}</span></p>`
     : o.status === 'weg' ? html`<p class="ostand nee">${icon('x', 20)}<span>Ingetrokken. De link werkt niet meer.</span></p>` : verloopt(o) ? html`<p class="ostand nee">${icon('pauze', 20)}<span>Verlopen op ${dag(o.tot)}. Pas hem aan om hem opnieuw te laten gelden.</span></p>` : html`<p class="note">Geldig tot en met ${dag(o.tot)}. Je krijgt bericht als de klant antwoord geeft.</p>`;
   /** Alles wat je met een offerte kunt doen. */
   function toon(o, nieuw) {
     const wacht = o.status === 'open' && !verloopt(o);
-    open(html`${kop(nieuw ? `Offerte ${o.nr} staat klaar` : `Offerte ${o.nr}`)}<div class="okaart"><p><b>${o.org}</b><small>${o.naam}, ${o.email}</small></p><p class="prijsgroot"><b>${geld(o.bedrag)}</b> per ${o.per}</p><p class="note">Zonder btw, voor ${omvang(o)}.${o.extra ? ` Eenmalig ${o.extra.bedrag < 0 ? `${geld(-o.extra.bedrag)} korting` : geld(o.extra.bedrag)}: ${o.extra.tekst}.` : ''}</p>${status(o)}</div>
+    open(html`${kop(nieuw ? `Offerte ${o.nr} staat klaar` : `Offerte ${o.nr}`)}<div class="okaart"><p><b>${o.org}</b><small>${o.naam}, ${o.email}</small></p><p class="prijsgroot"><b>${geld(o.bedrag)}</b> per ${o.per}</p><p class="note">Zonder btw, voor ${omvang(o)}.${eenmalig(o)?.regels.map(([t, b]) => ` Eenmalig ${b < 0 ? `${geld(-b)} korting` : geld(b)}: ${t}.`).join('') ?? ''}</p>${status(o)}</div>
       ${wacht && tip(o)}
       <div class="acts oknop">${o.status === 'akkoord' ? o.klant ? html`<p class="note">Het bedrijf staat al klaar in de app.</p>` : html`<button type="button" class="btn" data-act="obedrijf" data-id="${o.id}">${icon('bedrijf', 18)}Zet bedrijf klaar</button>` : wacht && html`<a class="btn" href="${brief(o)}">${icon('mail', 18)}Mail naar klant</a>`}
         ${wacht && html`<button type="button" class="btn quiet" data-act="copy" data-v="${linkVan(o)}">${icon('copy', 18)}Kopieer link</button>`}<button type="button" class="btn quiet" data-act="opdf" data-id="${o.id}">${icon('down', 18)}Download pdf</button>${o.status !== 'weg' && html`<a class="btn quiet" href="${linkVan(o)}" target="_blank" rel="noopener">${icon('eye', 18)}Bekijk als klant</a>`}
@@ -31,6 +31,7 @@ export function offertes(x) {
       <label>E-mailadres<input name="email" type="email" maxlength="200" required value="${o.email ?? ''}" autocomplete="off"></label>
       <div class="two"><label>Aantal assets<input name="assets" type="number" inputmode="numeric" min="1" max="100000" required value="${o.assets || ''}"></label><label>Aantal gebruikers<input name="users" type="number" inputmode="numeric" min="1" max="100000" required value="${o.users || 1}"></label></div>
       <div class="two"><label>Betalen per<select name="per"><option value="maand">maand</option><option value="jaar" ${o.per === 'jaar' && 'selected'}>jaar vooruit</option></select></label><label>Eigen prijs, zonder btw<input name="eigen" inputmode="decimal" value="${euro(o.eigen)}" placeholder="Volgens je tarief"><small>Leeg: de app rekent het uit</small></label></div>
+      <label>3D-plaatjes met QR-code<input name="plaatjes" type="number" inputmode="numeric" min="0" max="100000" value="${o.plaatjes?.n ?? (o.plaatjes || '')}" placeholder="Geen"><small>Eenmalig, voor de prijs per stuk uit je tarief</small></label>
       <details class="meerabo" ${(o.extra || o.tekst) && 'open'}><summary>Bericht en eenmalig bedrag</summary><label>Bericht boven de prijs<textarea name="tekst" rows="3" maxlength="1000">${o.tekst ?? ''}</textarea></label><div class="two"><label>Eenmalig bedrag voor<input name="etekst" maxlength="120" value="${o.extra?.tekst ?? ''}" placeholder="Bijvoorbeeld uitleg op locatie"></label><label>Bedrag, zonder btw<input name="ebedrag" inputmode="decimal" value="${euro(o.extra?.bedrag)}"><small>Voor korting zet je er een min voor</small></label></div></details>
       <label>Hoeveel dagen geldig?<input name="dagen" type="number" inputmode="numeric" min="1" max="365" required value="${o.dagen ?? gegevens.dagen}"></label>${o.nr && html`<p class="note">De link blijft hetzelfde. Een antwoord van de klant op de vorige versie vervalt.</p>`}<div class="acts"><button class="btn">${o.nr ? 'Opslaan' : 'Maak offerte'}</button></div></form>`);
   }
@@ -48,7 +49,7 @@ export function offertes(x) {
     haal, van: id => l.find(o => o.aanvraag === id && o.status !== 'weg'), lijst: () => l, teDoen: () => l.filter(o => o.status === 'akkoord' && !o.klant).length, stand: standVan,
     /** Vanuit een aanvraag. Is het aantal assets bekend, dan staat de offerte er meteen. */
     async een(a) {
-      const v = { org: a.org, naam: a.naam, email: a.email, assets: a.assets, users: a.users || 1, aanvraag: a.id }; if (!a.assets) return formulier(v, 'De klant heeft niet ingevuld om hoeveel assets het gaat. Vul dat in, dan is de offerte klaar.');
+      const v = { org: a.org, naam: a.naam, email: a.email, assets: a.assets, users: a.users || 1, plaatjes: a.plaatjes || 0, aanvraag: a.id }; if (!a.assets) return formulier(v, 'De klant heeft niet ingevuld om hoeveel assets het gaat. Vul dat in, dan is de offerte klaar.');
       if (bezig) return; bezig = true; try { await maak(v); } finally { bezig = false; }
     },
     act: {
@@ -58,7 +59,7 @@ export function offertes(x) {
     },
     form: {
       offerte: async (f, el) => {
-        const id = el.dataset.id, bedrag = min(f.ebedrag), v = { org: f.org, naam: f.naam, email: f.email, assets: Number(f.assets), users: Number(f.users), per: f.per, eigen: centen(f.eigen), tekst: f.tekst, dagen: Number(f.dagen), extra: bedrag ? { tekst: f.etekst, bedrag } : null, aanvraag: el.dataset.aanvraag };
+        const id = el.dataset.id, bedrag = min(f.ebedrag), v = { org: f.org, naam: f.naam, email: f.email, assets: Number(f.assets), users: Number(f.users), plaatjes: Number(f.plaatjes || 0), per: f.per, eigen: centen(f.eigen), tekst: f.tekst, dagen: Number(f.dagen), extra: bedrag ? { tekst: f.etekst, bedrag } : null, aanvraag: el.dataset.aanvraag };
         if (!id) return void await maak(v); const o = await x.api('PUT', '/offertes/' + id, v); await haal(); toon(vind(id) ?? o); toast('Opgeslagen');
       },
       ogegevens: async (f, el) => {

@@ -14,7 +14,7 @@ export function interesseVan(b = {}) {
   const email = kort(b.email, 200, 'je e-mailadres'); need(/^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(email), 'Dit e-mailadres klopt niet');
   const tel = kort(b.tel, 30, 'je telefoonnummer', false); need(!tel || /^\+?[\d\s()-]{6,30}$/.test(tel), 'Dit telefoonnummer klopt niet');
   const plek = b.soort === 'demo' ? b.plek || 'online' : ''; need(!plek || Object.hasOwn(PLEK, plek), 'Kies waar je de demo wilt');
-  return { soort: b.soort, plek, naam: kort(b.naam, 120, 'je naam'), org: kort(b.org, 120, 'de naam van je organisatie'), email, tel, tekst: kort(b.tekst, 1000, 'je bericht', false), assets: heel(b.assets), users: heel(b.users) };
+  return { soort: b.soort, plek, naam: kort(b.naam, 120, 'je naam'), org: kort(b.org, 120, 'de naam van je organisatie'), email, tel, tekst: kort(b.tekst, 1000, 'je bericht', false), assets: heel(b.assets), users: heel(b.users), plaatjes: b.soort === 'offerte' ? heel(b.plaatjes) : 0 };
 }
 /** Wat het hoofdaccount bijhoudt bij een aanvraag. */
 export function opvolging(b = {}) { need(Object.hasOwn(STAND, b.status ?? ''), 'Kies hoe het ervoor staat'); return { status: b.status, notitie: kort(b.notitie, 1000, 'je notitie', false) }; }

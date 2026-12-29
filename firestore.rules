@@ -168,8 +168,8 @@ service cloud.firestore {
       allow update: if hoofd() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notitie']) && request.resource.data.status in ['nieuw', 'bezig', 'klant', 'nee'] && request.resource.data.notitie is string && request.resource.data.notitie.size() <= 1000;
       function leeg(v, max) { return v is string && v.size() <= max; }
       function nieuw(d) {
-        return d.keys().hasOnly(['soort', 'plek', 'naam', 'org', 'email', 'tel', 'tekst', 'assets', 'users', 'ts', 'status', 'notitie']) && d.soort in ['offerte', 'demo', 'vraag'] && d.get('plek', '') in ['', 'online', 'locatie'] && tekst(d.naam, 120) && tekst(d.org, 120)
-          && tekst(d.email, 200) && d.email.matches('^[^@ ?&]+@[^@ ?&]+[.][^@ ?&]+$') && leeg(d.tel, 30) && leeg(d.tekst, 1000) && d.assets is int && d.assets >= 0 && d.assets <= 100000 && d.users is int && d.users >= 0 && d.users <= 100000
+        return d.keys().hasOnly(['soort', 'plek', 'naam', 'org', 'email', 'tel', 'tekst', 'assets', 'users', 'plaatjes', 'ts', 'status', 'notitie']) && d.soort in ['offerte', 'demo', 'vraag'] && d.get('plek', '') in ['', 'online', 'locatie'] && tekst(d.naam, 120) && tekst(d.org, 120)
+          && tekst(d.email, 200) && d.email.matches('^[^@ ?&]+@[^@ ?&]+[.][^@ ?&]+$') && leeg(d.tel, 30) && leeg(d.tekst, 1000) && d.assets is int && d.assets >= 0 && d.assets <= 100000 && d.users is int && d.users >= 0 && d.users <= 100000 && d.get('plaatjes', 0) is int && d.get('plaatjes', 0) >= 0 && d.get('plaatjes', 0) <= 100000
           && d.ts == request.time && d.status == 'nieuw' && d.notitie == '';
       }
     }

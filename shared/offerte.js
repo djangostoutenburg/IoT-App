@@ -19,8 +19,9 @@ export function gegevensVan(b = {}) {
 export function offerteVan(b, tarief, geg, nu = Date.now()) {
   const assets = heel(b.assets, 1, 100000, 'Het aantal assets'), users = heel(b.users || 1, 1, 100000, 'Het aantal gebruikers'), per = b.per === 'jaar' ? 'jaar' : 'maand', eigen = b.eigen ?? null; if (eigen !== null) heel(eigen, 0, 1e8, 'De prijs');
   const u = reken({ assets, users }, tarief), extra = b.extra?.bedrag ? { tekst: tekst(b.extra.tekst, 120, 'waar het eenmalige bedrag voor is'), bedrag: heel(b.extra.bedrag, -1e8, 1e8, 'Het eenmalige bedrag') } : null, dagen = heel(b.dagen ?? geg.dagen, 1, 365, 'Het aantal dagen');
+  const n = heel(b.plaatjes?.n ?? b.plaatjes ?? 0, 0, 100000, 'Het aantal 3D-plaatjes'); need(!n || tarief.plaatje > 0, 'Vul bij Prijzen eerst in wat een 3D-plaatje kost');
   return { org: tekst(b.org, 120, 'de naam van de klant'), naam: tekst(b.naam, 120, 'de contactpersoon'), email: mailadres(b.email, true), assets, users, per, eigen, bedrag: eigen ?? (per === 'jaar' ? u.jaar : u.maand),
-    som: eigen === null ? { regels: u.regels, opMinimum: u.opMinimum, minimum: tarief.minimum, korting: tarief.korting, maand: u.maand, jaar: u.jaar } : null, extra, tekst: tekst(b.tekst, 1000, 'je bericht', false), btw: geg.btw, dagen, ts: nu, tot: nu + dagen * DAG, van: geg };
+    som: eigen === null ? { regels: u.regels, opMinimum: u.opMinimum, minimum: tarief.minimum, korting: tarief.korting, maand: u.maand, jaar: u.jaar } : null, plaatjes: n ? { n, prijs: tarief.plaatje, bedrag: n * tarief.plaatje } : null, extra, tekst: tekst(b.tekst, 1000, 'je bericht', false), btw: geg.btw, dagen, ts: nu, tot: nu + dagen * DAG, van: geg };
 }
 /** Btw en totaal van een bedrag in centen. */
 export const metBtw = (c, btw) => { const b = Math.round(c * btw / 100); return { ex: c, btw: b, in: c + b }; };

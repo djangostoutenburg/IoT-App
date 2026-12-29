@@ -1,6 +1,6 @@
 // De offerte zelf: als pdf en als pagina voor de klant. De klant opent hem met de link uit de mail, zonder account.
 import { $, html, icon, put, toast } from './ui.js';
-import { geld, regelNaam } from './prijzen.js';
+import { geld, plaatNaam, regelNaam } from './prijzen.js';
 import { breedte, kort, pdf } from './pdf.js';
 import { metBtw, verloopt } from './shared/offerte.js';
 
@@ -17,6 +17,10 @@ function regels(o) {
 const wat = [['map', 'Alles op één kaart', 'Bomen, bakken, banken en speelplekken'], ['nav', 'Rondes en navigatie', 'Van stop naar stop, met planning'], ['qr', 'Meldingen van bewoners', 'Scannen en melden, zonder account'], ['phone', 'Op elk apparaat', 'Telefoon, tablet en computer']];
 const anders = o => o.som && o.per === 'maand' && `Liever een jaar vooruit betalen? Dan is het ${geld(o.som.jaar)} per jaar, zonder btw. Laat het weten, dan pas ik de offerte aan.`;
 const totalen = (c, o) => { const t = metBtw(c, o.btw); return o.btw ? [['Zonder btw', t.ex], [`${o.btw}% btw`, t.btw], ['Met btw', t.in]] : [['Totaal', t.ex]]; };
+
+/** Alles wat de klant één keer betaalt: 3D-plaatjes en een vrij bedrag, of null. */
+export function eenmalig(o) { const l = [...(o.plaatjes ? [[plaatNaam(o.plaatjes), o.plaatjes.bedrag]] : []), ...(o.extra ? [[o.extra.tekst, o.extra.bedrag]] : [])]; return l.length ? { regels: l, som: l.reduce((s, r) => s + r[1], 0) } : null; }
+const eenRijen = o => { const e = eenmalig(o), t = totalen(e.som, o); return e.regels.length > 1 ? [...e.regels, ...t] : [[e.regels[0][0] + (o.btw ? ', zonder btw' : ''), e.som], ...t.slice(1)]; };
 
 /** De kop van de pdf: de tekening van het inlogscherm met het logo erop. */
 async function kopbeeld(b, h, plaat) {
@@ -47,7 +51,7 @@ export async function offertePdf(o, link) {
   titel(o.som ? 'Zo is de prijs opgebouwd' : 'De prijs'); if (o.som) for (const [a, b] of regels(o)) rij(a, b);
   const som = totalen(o.bedrag, o), sh = 22 + (som.length > 1 ? 18 : 0); ruimte(sh + 14); d.rond(L, y - 10, B, sh + 8, 10, ZACHT).tekst(L + 14, y + 9, `Prijs per ${o.per}`, { maat: 12, vet: true, kleur: DIEP }).tekst(R - 14, y + 9, precies(t.ex), { maat: 12, vet: true, kleur: DIEP, rechts: true });
   if (o.btw) d.tekst(L + 14, y + 26, `Met ${o.btw}% btw (${precies(t.btw)})`, { maat: 9.5, kleur: GRIJS }).tekst(R - 14, y + 26, precies(t.in), { maat: 9.5, kleur: GRIJS, rechts: true }); y += sh + 20;
-  if (o.extra) { y += 6; ruimte(86); titel('Eenmalig'); totalen(o.extra.bedrag, o).forEach(([a, b], i) => rij(i ? a : o.extra.tekst + (o.btw ? ', zonder btw' : ''), b)); y += 4; }
+  if (eenmalig(o)) { y += 6; const l = eenRijen(o); ruimte(26 + l.length * 21); titel('Eenmalig'); for (const [a, b] of l) rij(a, b); y += 4; }
   if (o.status !== 'akkoord' && anders(o)) { alinea(anders(o), 9, { kleur: GRIJS }); y += 8; }
   if (g.afspraken) { y += 6; titel('Afspraken'); alinea(g.afspraken, 9.5); y += 6; }
 
@@ -73,7 +77,7 @@ const kopvlak = o => html`<header class="ohero"><p class="omerk"><img src="icon.
 const blad = o => html`<dl class="ofeit"><div><dt>Nummer</dt><dd>${o.nr}</dd></div><div><dt>Datum</dt><dd>${dag(o.ts)}</dd></div><div><dt>Geldig tot en met</dt><dd>${dag(o.tot)}</dd></div><div><dt>Omvang</dt><dd>${omvang(o)}</dd></div></dl>${o.tekst && html`<p class="otekst">${o.tekst}</p>`}
     <section><h2>Dit krijg je</h2><ul class="okrijg">${wat.map(([i, a, b]) => html`<li><i>${icon(i, 22)}</i><span><b>${a}</b><small>${b}</small></span></li>`)}</ul></section>
     <section><h2>${o.som ? 'Zo is de prijs opgebouwd' : 'De prijs'}</h2>${o.som && dl(regels(o))}<div class="ototaal"><p><b>Prijs per ${o.per}</b><b>${precies(o.bedrag)}</b></p>${o.btw > 0 && html`<p><span>Met ${o.btw}% btw</span><span>${precies(metBtw(o.bedrag, o.btw).in)}</span></p>`}</div></section>
-    ${o.extra && html`<section><h2>Eenmalig</h2>${dl(totalen(o.extra.bedrag, o).map(([a, b], i) => [i ? a : o.extra.tekst + (o.btw ? ', zonder btw' : ''), b]))}</section>`}
+    ${eenmalig(o) && html`<section><h2>Eenmalig</h2>${dl(eenRijen(o))}</section>`}
     ${o.van.afspraken && html`<section><h2>Afspraken</h2><p class="otekst">${o.van.afspraken}</p></section>`}
     <p class="ovan">${[o.van.naam, o.van.adres, o.van.plaats, o.van.kvk && `KvK ${o.van.kvk}`, o.van.btwnr && `Btw ${o.van.btwnr}`].filter(Boolean).join(', ')}</p>`;
 
@@ -88,7 +92,7 @@ export async function offertePagina(code, api) {
     : o.status === 'nee' ? html`<section class="oklaar nee"><div><h2>Je hebt deze offerte afgewezen</h2><p>Van gedachten veranderd? Neem dan contact op.</p></div></section>${pdfknop}`
     : verloopt(o) ? html`<section class="oklaar nee"><div><h2>Deze offerte is verlopen</h2><p>Neem contact op voor een nieuwe.</p></div></section>${pdfknop}`
     : html`<form class="oakkoord"><h2>Akkoord geven</h2><label>Je naam<input name="naam" maxlength="120" required autocomplete="name"></label><label>Bericht (mag leeg)<textarea name="tekst" rows="2" maxlength="500"></textarea></label>
-      <label class="bvink"><input type="checkbox" name="ja" required><span>Ik ga namens ${o.org} akkoord met deze offerte van ${geld(o.bedrag)} per ${o.per}, zonder btw${o.extra ? ', en het eenmalige bedrag' : ''}</span></label><p class="err" role="alert"></p><button class="btn" value="akkoord">Akkoord</button><button class="ustop" value="nee" formnovalidate>Nee, ik wil dit niet</button></form>${pdfknop}${anders(o) && html`<p class="note">${anders(o)}</p>`}`;
+      <label class="bvink"><input type="checkbox" name="ja" required><span>Ik ga namens ${o.org} akkoord met deze offerte van ${geld(o.bedrag)} per ${o.per}, zonder btw${eenmalig(o) ? `, en eenmalig ${precies(eenmalig(o).som)}` : ''}</span></label><p class="err" role="alert"></p><button class="btn" value="akkoord">Akkoord</button><button class="ustop" value="nee" formnovalidate>Nee, ik wil dit niet</button></form>${pdfknop}${anders(o) && html`<p class="note">${anders(o)}</p>`}`;
   put(app, html`<div class="offerte">${kopvlak(o)}<div class="oblad">${blad(o)}</div><aside class="ozij">${slot}${vraag}</aside></div>`);
   $('#opdf').onclick = () => bewaarPdf(o, location.href).catch(() => toast('De pdf maken lukte niet. Probeer het opnieuw.')); const f = $('form', app); if (!f) return;
   f.onsubmit = async e => {

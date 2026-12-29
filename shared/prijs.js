@@ -9,6 +9,7 @@ export const TARIEF = {
   basis: 2000, staffel: [{ tot: 200, prijs: 50 }, { tot: 1000, prijs: 30 }, { tot: 5000, prijs: 12 }, { tot: null, prijs: 5 }],
   vrij: 5, gebruiker: 150, minimum: 3900, korting: 10, pakket: {}, kostKlant: 0, kostAsset: 0,
   demo: 15000, demoTerug: true, // een demo op locatie, zonder reiskosten; online is altijd gratis
+  plaatje: 75, // een geprint 3D-plaatje met QR-code, per stuk en eenmalig; 0 is niet aanbieden
 };
 const need = (goed, msg) => { if (!goed) throw new Error(msg); };
 
@@ -20,7 +21,7 @@ export function tariefVan(b) {
     const laatst = i === b.staffel.length - 1, tot = laatst ? null : heel(s?.tot, 1e6, 'Het aantal assets'); need(laatst || tot > vorige, 'Elke stap moet meer assets hebben dan de vorige'); vorige = tot; return { tot, prijs: geld(s?.prijs, 'De prijs per asset') };
   });
   const pakket = {}; for (const k of Object.keys(PLANS)) { const v = b.pakket?.[k]; if (v !== null && v !== undefined) pakket[k] = geld(v, 'De prijs van een pakket'); }
-  return { basis: geld(b.basis, 'Het vaste bedrag'), staffel, vrij: heel(b.vrij, 1e5, 'Het aantal gebruikers'), gebruiker: geld(b.gebruiker, 'De prijs per gebruiker'), minimum: geld(b.minimum, 'Het minimum'), korting: heel(b.korting, 100, 'De korting'), pakket, kostKlant: geld(b.kostKlant, 'Je kosten per klant'), kostAsset: geld(b.kostAsset, 'Je kosten per asset'), demo: geld(b.demo ?? TARIEF.demo, 'De prijs van een demo'), demoTerug: (b.demoTerug ?? TARIEF.demoTerug) === true };
+  return { basis: geld(b.basis, 'Het vaste bedrag'), staffel, vrij: heel(b.vrij, 1e5, 'Het aantal gebruikers'), gebruiker: geld(b.gebruiker, 'De prijs per gebruiker'), minimum: geld(b.minimum, 'Het minimum'), korting: heel(b.korting, 100, 'De korting'), pakket, kostKlant: geld(b.kostKlant, 'Je kosten per klant'), kostAsset: geld(b.kostAsset, 'Je kosten per asset'), demo: geld(b.demo ?? TARIEF.demo, 'De prijs van een demo'), demoTerug: (b.demoTerug ?? TARIEF.demoTerug) === true, plaatje: geld(b.plaatje ?? TARIEF.plaatje, 'De prijs van een 3D-plaatje') };
 }
 
 /** Wat iedereen op het inlogscherm mag zien: de prijzen, zonder je eigen kosten. */
