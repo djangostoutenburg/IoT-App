@@ -12,6 +12,9 @@ service cloud.firestore {
     // Het hoofdaccount van BOR-IoT, herkend aan de sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan.
     function hoofdmail(m) { return hashing.sha256(m.lower()).toHexString().lower() == '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'; }
     function hoofd() { return request.auth != null && hoofdmail(request.auth.token.email); }
+    // gw: wanneer dit voor het laatst is veranderd, altijd de tijd van de server. Zo haalt een toestel alleen op wat nieuw is.
+    function tijdNieuw() { return !('gw' in request.resource.data) || request.resource.data.gw == request.time; }
+    function tijdAnders() { return !('gw' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.gw == request.time; }
     function tekst(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
 
     match /users/{uid} {
@@ -46,9 +49,15 @@ service cloud.firestore {
       }
       match /devices/{id} {
         allow read: if lid(org);
-        allow create: if recht(org, 'plaats');
+        allow create: if recht(org, 'plaats') && tijdNieuw();
         // Wie werk afvinkt, zet alleen de datum van de laatste keer.
-        allow update: if recht(org, 'pas') || (recht(org, 'werk') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['config']) && request.resource.data.config.diff(resource.data.config).affectedKeys().hasOnly(['laatst']));
+        allow update: if tijdAnders() && (recht(org, 'pas') || (recht(org, 'werk') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['config', 'gw']) && request.resource.data.config.diff(resource.data.config).affectedKeys().hasOnly(['laatst'])));
+        allow delete: if recht(org, 'weg');
+      }
+      // Een briefje dat een asset (d) of code (b) weg is, zodat andere toestellen hem ook weghalen.
+      match /weg/{id} {
+        allow read: if lid(org);
+        allow create: if (recht(org, 'weg') || recht(org, 'blok')) && id.matches('^[db][0-9A-Z]{1,20}$') && request.resource.data.keys().hasOnly(['gw']) && request.resource.data.gw == request.time;
         allow delete: if recht(org, 'weg');
       }
       // Wie een melding heeft opgepakt, of een bak heeft geleegd of ander werk heeft gedaan.
@@ -129,13 +138,13 @@ service cloud.firestore {
     match /borden/{code} {
       allow get: if true;
       allow list: if lid(resource.data.org);
-      allow create: if code.matches('^[0-9A-HJKMNP-TV-Z]{16}$') && (recht(request.resource.data.org, 'plaats') || recht(request.resource.data.org, 'code') || recht(request.resource.data.org, 'blok')) && request.resource.data.keys().hasOnly(['org', 'device', 'naam', 'soort']) && tekst(request.resource.data.naam, 120) && (!('soort' in request.resource.data) || tekst(request.resource.data.soort, 20))
+      allow create: if code.matches('^[0-9A-HJKMNP-TV-Z]{16}$') && (recht(request.resource.data.org, 'plaats') || recht(request.resource.data.org, 'code') || recht(request.resource.data.org, 'blok')) && request.resource.data.keys().hasOnly(['org', 'device', 'naam', 'soort', 'gw']) && tijdNieuw() && tekst(request.resource.data.naam, 120) && (!('soort' in request.resource.data) || tekst(request.resource.data.soort, 20))
         && existsAfter(/databases/$(db)/documents/orgs/$(request.resource.data.org)/devices/$(string(request.resource.data.device)));
-      allow update: if (recht(resource.data.org, 'pas') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam']) && tekst(request.resource.data.naam, 120))
+      allow update: if (recht(resource.data.org, 'pas') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam', 'gw']) && tijdAnders() && tekst(request.resource.data.naam, 120))
         // Er is een NFC-tag met deze link gekoppeld.
-        || (recht(resource.data.org, 'code') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nfc']) && request.resource.data.nfc == true)
+        || (recht(resource.data.org, 'code') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nfc', 'gw']) && tijdAnders() && request.resource.data.nfc == true)
         // Blokkeren en weer aanzetten: een apart recht. Met een geblokkeerde code komt er geen melding meer door.
-        || (recht(resource.data.org, 'blok') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blok']) && request.resource.data.blok is bool)
+        || (recht(resource.data.org, 'blok') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blok', 'gw']) && tijdAnders() && request.resource.data.blok is bool)
         // Een bewoner: alleen samen met een nieuwe melding, hooguit één per minuut per asset.
         || (!(resource.data.get('blok', false)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gezien', 'laatste']) && request.resource.data.gezien == request.time && request.resource.data.laatste is string
           && (!('gezien' in resource.data) || request.time > resource.data.gezien + duration.value(60, 's')) && !exists(melding(request.resource.data.laatste)) && getAfter(melding(request.resource.data.laatste)).data.bord == code);

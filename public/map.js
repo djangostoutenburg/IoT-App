@@ -2,6 +2,7 @@ import { icon, html, put, share, opDag } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
 import { leesVorm } from './shared/vorm.js';
 import { maaivakken } from './shared/maaien.js';
+import { DICHTBIJ, STANDEN, VER, bladeren, hoortBij, schaal, trossen, wx, wy } from './shared/trossen.js';
 import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 
@@ -54,9 +55,24 @@ export function vormLaag(v, stijl, meer) {
 const kleurVan = d => d.status === 'fris' ? '#6fae12' : d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
 const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: kleurVan(d), fillOpacity: 1 } : { color: kleurVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: d.status === 'fris' ? .6 : .3, opacity: .95 };
 
-const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 };
+const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 }, TROSKLEUR = ['var(--crit)', '#e08a10', 'var(--off)', 'var(--violet)', 'var(--cobalt)'];
+/** De maat van een vorm in wereldmaat, één keer uitgerekend per vorm. */
+const maten = new Map(), maatVan = d => {
+  const v = d.config?.vorm; if (!v) return 0; let g = maten.get(v); if (g !== undefined) return g;
+  const p = leesVorm(v)?.flatMap(q => q.ringen[0]) ?? []; let a = 1, b = 1, c = 0, e = 0; for (const [lat, lng] of p) { const x = wx(lng), y = wy(lat); a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); e = Math.max(e, y); }
+  g = p.length ? Math.hypot(c - a, e - b) : 0; if (maten.size > 60000) maten.clear(); maten.set(v, g); return g;
+};
+const kort = n => n < 10000 ? n.toLocaleString('nl-NL') : `${Math.floor(n / 1000)}k`, veel = (t, n) => `${n.toLocaleString('nl-NL')} ${n === 1 ? TYPES[t].label.toLowerCase() : TYPES[t].plural.toLowerCase()}`;
+/** Een bolletje: het aantal, met een rand die laat zien hoe het met de assets erin gaat. Is alles dezelfde soort, dan staat het icoon erbij. */
+function bolletje(t) {
+  let p = 0; const rand = t.s.map((v, i) => { const van = p; p += v / t.n * 100; return v && `${TROSKLEUR[i]} ${van.toFixed(1)}% ${p.toFixed(1)}%`; }).filter(Boolean).join(','), let_ = t.s[0] + t.s[1], maat = Math.round(Math.min(84, 44 + Math.log10(t.n) * 10));
+  return String(html`<span class="tros ${t.n > 99 && 'veel'}" style="--d:${maat}px;--rand:conic-gradient(${rand})"><span>${t.soort && icon(t.soort, 16)}<b>${kort(t.n)}</b></span>${let_ > 0 && let_ < t.n && html`<em class="${t.s[0] ? 'crit' : ''}">${kort(let_)}</em>`}</span>`);
+}
+/** Alle assets op de kaart. Tekent alleen wat in beeld is, en neemt samen wat te dicht op elkaar staat. Geeft een functie die de lijst zet; .kies(id) houdt één asset altijd los en groot. */
 export function markers(map, onClick) {
-  const have = new Map(), datums = L.layerGroup().addTo(map); let doek, straks; map.on('unload', () => cancelAnimationFrame(straks));
+  const have = new Map(), datums = L.layerGroup().addTo(map), rustig = matchMedia('(prefers-reduced-motion: reduce)'), muis = matchMedia('(hover: hover)').matches;
+  let doek, straks, lijst = [], waarde = false, boom = trossen([]), gekozen = null, nu = null, kader = null, waaier = null, los = false;
+  map.on('unload', () => { los = true; cancelAnimationFrame(straks); });
   /** Op elk grasveld dat groot genoeg in beeld is staat wanneer het gemaaid is. */
   function wanneer() {
     datums.clearLayers(); const z = map.getZoom(), b = map.getBounds(); let n = 0; if (z < 15 || map.rijdt) return;
@@ -69,7 +85,7 @@ export function markers(map, onClick) {
   map.on('moveend', wanneer);
   /** Is het vlak zelf goed te zien, dan is het icoon niet nodig. Het komt terug als je uitzoomt of de asset kiest. */
   const icoon = m => { let groot = false; if (m.vorm) { const b = m.vorm.getBounds(), z = map.getZoom(), a = map.project(b.getNorthWest(), z), c = map.project(b.getSouthEast(), z); groot = Math.hypot(c.x - a.x, c.y - a.y) > 26; } m.getElement()?.classList.toggle('metvorm', groot); };
-  map.on('zoomend', () => have.forEach(icoon));
+  map.on('zoomend', () => have.forEach(m => m.node.d && icoon(m)));
   /** De vorm ligt in een eigen laag onder de icoontjes. */
   const vorm = (m, d) => {
     const v = d.config?.vorm, vakken = v ? maaivakken(d) : [], k = v && v + kleurVan(d) + vakken.map(q => q.stand + '' + q.ts); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = m.vakken = null; if (!v) return;
@@ -79,26 +95,73 @@ export function markers(map, onClick) {
     else m.vorm = vormLaag(v, vormStijl(d), { renderer: doek });
     m.vorm?.addTo(map).on('click', () => onClick(d.id));
   };
-  return (list, showValue) => {
-    const ids = new Set(list.map(d => d.id));
-    for (const [id, m] of have) if (!ids.has(id)) { m.remove(); m.vorm?.remove(); have.delete(id); }
-    for (const d of list) {
-      const pct = !d.beurt && d.value !== undefined && METRICS[TYPES[d.type].primary].unit === '%', rond = pct && d.status !== 'offline' && showValue;
-      const content = String(html`<span class="ring ${d.status}" data-pin="${d.id}" style="--v:${share(d) * 100}%"><span>${rond ? html`${icon(d.type, 14)}${Math.round(d.value)}` : icon(d.type, 18)}</span>${showValue && !rond && !d.beurt && d.value !== undefined && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
-      let m = have.get(d.id);
-      if (!m) {
-        m = L.marker([d.lat, d.lng], { icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0] }) }).addTo(map).on('click', () => onClick(d.id));
-        have.set(d.id, m);
-      }
-      if (m.content !== content || m.name !== d.name) {
-        m.content = content; m.name = d.name;
-        m.setIcon(L.divIcon({ className: 'pinwrap', html: content, iconSize: [0, 0] })).setZIndexOffset(Z[d.status]);
-        const e = m.getElement(); if (e) { e.setAttribute('aria-label', d.name); e.title = d.name; }
-      }
-      m.setLatLng([d.lat, d.lng]); vorm(m, d); icoon(m);
-    }
-    cancelAnimationFrame(straks); straks = requestAnimationFrame(() => map._loaded && map.getPane('mapPane') && wanneer());
+  const niveau = () => Math.max(VER, Math.min(DICHTBIJ, Math.round(map.getZoom())));
+  const pinHtml = d => {
+    const pct = !d.beurt && d.value !== undefined && METRICS[TYPES[d.type].primary].unit === '%', rond = pct && d.status !== 'offline' && waarde;
+    return String(html`<span class="ring ${d.status}" data-pin="${d.id}" style="--v:${share(d) * 100}%"><span>${rond ? html`${icon(d.type, 14)}${Math.round(d.value)}` : icon(d.type, 18)}</span>${waarde && !rond && !d.beurt && d.value !== undefined && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
   };
+  /** Laat een pin of bolletje vanuit (of naar) een ander punt schuiven: zo valt een tros zichtbaar uit elkaar. */
+  const schuif = (m, dx, dy, terug) => {
+    const e = m.getElement()?.firstElementChild; if (!e?.animate) return null; const ver = { translate: `${dx}px ${dy}px`, scale: .35, opacity: 0 }, thuis = { translate: '0px 0px', scale: 1, opacity: 1 };
+    return e.animate(terug ? [thuis, ver] : [ver, { opacity: 1, offset: .35 }, thuis], { duration: terug ? 200 : 340, easing: terug ? 'ease-in' : 'cubic-bezier(.2,.9,.25,1.08)', fill: terug ? 'forwards' : 'none' });
+  };
+  function zet(t, plek) {
+    let m = have.get(t.id); const c = t.d ? pinHtml(t.d) : bolletje(t), naam = t.d ? t.d.name : `${t.n.toLocaleString('nl-NL')} assets, ${t.s[0] + t.s[1] ? `${(t.s[0] + t.s[1]).toLocaleString('nl-NL')} vragen aandacht` : 'alles in orde'}. Tik om in te zoomen`, ll = plek ?? (t.d ? [t.d.lat, t.d.lng] : map.unproject([t.x * schaal(20), t.y * schaal(20)], 20)), nieuw = !m;
+    if (!m) {
+      m = L.marker(ll, { icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0] }) }); m.on('click', () => m.node.d ? onClick(m.node.d.id) : opent(m.node)); m.addTo(map); have.set(t.id, m);
+      if (!t.d && muis) m.bindTooltip(() => uitleg(m.node), { direction: 'top', className: 'trostip', offset: [0, -30], opacity: 1 });
+    } else m.setLatLng(ll);
+    m.node = t;
+    if (m.content !== c || m.name !== naam) {
+      m.content = c; m.name = naam; m.setIcon(L.divIcon({ className: 'pinwrap', html: c, iconSize: [0, 0] })).setZIndexOffset(t.d ? Z[t.d.status] : 500);
+      const e = m.getElement(); if (e) { e.setAttribute('aria-label', naam); if (t.d) e.title = naam; }
+    }
+    if (t.d) { m.getElement()?.querySelector('.ring')?.classList.toggle('hot', t.d.id === gekozen); m.setZIndexOffset(t.d.id === gekozen ? 900 : Z[t.d.status]); vorm(m, t.d); icoon(m); }
+    return nieuw ? m : null;
+  }
+  const weg = (id, m) => { m.vorm?.remove(); m.remove(); if (have.get(id) === m) have.delete(id); };
+  /** Wat er in een bolletje zit, voor wie er met de muis op staat. */
+  function uitleg(t) {
+    const per = {}; for (const d of bladeren(t)) per[d.type] = (per[d.type] ?? 0) + 1; const l = Object.entries(per).sort((a, b) => b[1] - a[1]), NAAM = ['aan de beurt', 'bijna aan de beurt', 'zonder verbinding', 'nog nieuw', 'in orde'];
+    return String(html`<ul>${l.slice(0, 5).map(([k, n]) => html`<li>${icon(k, 17)}${veel(k, n)}</li>`)}${l.length > 5 && html`<li>en ${l.length - 5} andere soorten</li>`}</ul><p>${t.s.map((n, i) => n > 0 && html`<span><i style="background:${TROSKLEUR[i]}"></i>${n.toLocaleString('nl-NL')} ${NAAM[i]}</span>`)}</p>`);
+  }
+  /** Tik op een bolletje: vlieg erheen tot het uit elkaar valt. Staat alles op dezelfde plek, dan waaiert het uit. */
+  function opent(t) {
+    if (t.z >= DICHTBIJ || map.getZoom() >= DICHTBIJ) { waaier = waaier === t ? null : t; return teken(true); }
+    const l = bladeren(t), k = L.latLngBounds(l.map(d => [d.lat, d.lng])), z = Math.min(DICHTBIJ, Math.max(t.z + 1, Math.min(Math.round(map.getZoom()) + 3, map.getBoundsZoom(k, false, L.point(110, 150))))); // in stappen, zodat je de bolletjes uit elkaar ziet vallen
+    if (rustig.matches) map.setView(k.getCenter(), z, { animate: false }); else map.flyTo(k.getCenter(), z, { duration: Math.min(1.1, .4 + (z - map.getZoom()) * .1) });
+  }
+  /** Zet precies neer wat bij deze zoom in beeld hoort. */
+  function teken(alles) {
+    if (los || !map._loaded) return; const z = niveau(), p = schaal(map.getZoom()), b = map.getBounds(), x0 = wx(b.getWest()), x1 = wx(b.getEast()), y0 = wy(b.getNorth()), y1 = wy(b.getSouth());
+    if (!alles && nu === z && kader && x0 > kader[0] && x1 < kader[2] && y0 > kader[1] && y1 < kader[3]) return;
+    const rx = (x1 - x0) * .3, ry = (y1 - y0) * .3; kader = [x0 - rx, y0 - ry, x1 + rx, y1 + ry]; if (waaier && nu !== z) waaier = null;
+    const [a0, b0, a1, b1] = kader, ziet = (t, g = 0) => t.x + g > a0 && t.x - g < a1 && t.y + g > b0 && t.y - g < b1, zie = new Map(); let hier = false;
+    for (const t of boom[z].k) if (ziet(t)) { zie.set(t.id, t); hier ||= t.d?.id === gekozen; } for (const t of boom[z].los) if (ziet(t, t.g)) { zie.set(t.id, t); hier ||= t.d.id === gekozen; }
+    if (gekozen !== null && !hier) { const d = lijst.find(q => q.id === gekozen); if (d) { const t = { id: 'a' + d.id, d, x: wx(d.lng), y: wy(d.lat), n: 1, op: null }; if (ziet(t)) zie.set(t.id, t); } }
+    // Staat alles op dezelfde plek, dan komen de assets in een kring om het bolletje te staan.
+    const kring = new Map(); if (waaier && zie.has(waaier.id)) { const l = bladeren(waaier).slice(0, 40); l.forEach((d, i) => { const ring = Math.floor(i / 10), in_ = Math.min(10, l.length - ring * 10), h = i % 10 / in_ * 2 * Math.PI - Math.PI / 2 + ring * .3, r = 74 + ring * 58, t = { id: 'a' + d.id, d, op: waaier, x: waaier.x + Math.cos(h) * r / p, y: waaier.y + Math.sin(h) * r / p }; zie.set(t.id, t); kring.set(t.id, map.unproject([t.x * schaal(20), t.y * schaal(20)], 20)); }); }
+    const eerder = new Set([...have.values()].map(m => m.node)), dezelfde = nu !== null && !rustig.matches && !document.hidden, straks_ = new Set(zie.values()), beweeg = dezelfde && zie.size < 260 && (nu !== z || kring.size > 0);
+    for (const [id, m] of have) if (!zie.has(id)) {
+      const doel = beweeg && !krimp && nu > z && hoortBij(m.node, straks_);
+      if (doel) { have.delete(id); m.vorm?.remove(); m.off(); const g = schuif(m, (doel.x - m.node.x) * p, (doel.y - m.node.y) * p, true); if (g) g.onfinish = () => m.remove(); else m.remove(); } else weg(id, m);
+    }
+    for (const t of zie.values()) {
+      const m = zet(t, kring.get(t.id)); if (!m || !beweeg) continue;
+      const uit = (nu < z || kring.has(t.id)) && hoortBij(t, eerder); if (uit && uit !== t) schuif(m, (uit.x - t.x) * p, (uit.y - t.y) * p); else if (nu > z && t.kids) schuif(m, 0, 0);
+    }
+    nu = z; cancelAnimationFrame(straks); straks = requestAnimationFrame(() => !los && map._loaded && map.getPane('mapPane') && wanneer());
+  }
+  // Uitzoomen: de bolletjes krimpen terwijl ze naar elkaar toe gaan, en daarna staat het grotere bolletje er.
+  let krimp = false; const krimpt = aan => { krimp = aan; map.getPane('markerPane')?.classList.toggle('krimpt', aan); };
+  map.on('zoomanim', e => { if (!rustig.matches && Math.round(e.zoom) < nu) krimpt(true); });
+  map.on('zoom', () => { if (niveau() !== nu) teken(); }); map.on('move', () => teken()); map.on('zoomend moveend', () => { teken(); if (krimp) krimpt(false); }); map.on('click', () => { if (waaier) { waaier = null; teken(true); } });
+  const zetLijst = (list, showValue) => {
+    if (list.length !== lijst.length || list.some((d, i) => d !== lijst[i])) { lijst = [...list]; boom = trossen(lijst, maatVan); waaier = null; }
+    waarde = showValue; teken(true);
+  };
+  zetLijst.kies = id => { if (id === gekozen) return; gekozen = id; teken(true); };
+  return zetLijst;
 }
 
 /** De vorm van één asset, alleen om te laten zien. */

@@ -3,7 +3,7 @@ import { vakkenVan } from './shared/vorm.js';
 import { STAAT, dagenVan, gedaan, primair, taakVan } from './shared/beurt.js';
 import { bijVorm } from './shared/vorm.js';
 import { VOL } from './shared/schatting.js';
-import { html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, stand, cijfer, herkomst, statusNaam, taak, termijn, elke, nogDagen, ALGEMEEN } from './ui.js';
+import { meerRijen, rijen, html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, stand, cijfer, herkomst, statusNaam, taak, termijn, elke, nogDagen, ALGEMEEN } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
 import { pc } from './pc.js';
@@ -37,7 +37,7 @@ let S = null, P = null, view = null, map = null, openId = null, source = null, s
 // Kleine voorkeuren, bewaard in deze browser.
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('bor-' + k)) ?? {}; } catch { return {}; } }, set: (k, v) => { try { localStorage.setItem('bor-' + k, JSON.stringify(v)); } catch { /* dan alleen voor nu */ } } };
 const can = recht => heeft(S.me, recht); // zie shared/rechten.js
-const byId = id => S.all.find(d => d.id === Number(id));
+const byId = id => S.op.get(Number(id));
 const ORDER = { crit: 0, warn: 1, offline: 2, new: 3, ok: 4 };
 
 const wat = me => [me.role, me.rechten, me.zonder, verlopen(me.tot)].join(); // een andere rol: andere knoppen
@@ -45,14 +45,15 @@ async function load() {
   const seq = ++stateSeq, s = await api('GET', '/state');
   if (seq !== stateSeq) return;
   const gepland = verplaatst(s.devices, s.klussen ?? []);
+  const per = Map.groupBy ? Map.groupBy(s.alerts, a => a.device) : s.alerts.reduce((m, a) => m.set(a.device, [...m.get(a.device) ?? [], a]), new Map());
   for (const d of s.devices) {
     d.plan = gepland.get(d.id);
-    const a = s.alerts.filter(x => x.device === d.id);
+    const a = per.get(d.id) ?? [];
     d.value = d.last[primair(d)];
     d.status = d.value === undefined ? 'new' : a.some(x => x.severity === 'crit') ? 'crit' : a.length ? 'warn' : 'ok';
   }
-  for (const d of s.devices) { d.blok = !!s.geblokkeerd?.includes(d.id); d.nfc = !!s.nfc?.includes(d.id); }
-  s.all = s.devices; s.allAlerts = s.alerts;
+  const dicht = new Set(s.geblokkeerd), nfc = new Set(s.nfc); for (const d of s.devices) { d.blok = dicht.has(d.id); d.nfc = nfc.has(d.id); }
+  s.op = new Map(s.devices.map(d => [d.id, d])); s.all = s.devices; s.allAlerts = s.alerts;
   const anders = S && wat(S.me) !== wat(s.me); S = s; if (anders) setTimeout(() => { shell(); go(); net(); }); kleed(S.org); choose(P?.id ?? store.get('project').id);
 }
 /** Kiest het project waar alle schermen over gaan. */
@@ -61,7 +62,7 @@ function choose(id) {
   P = S.projects.find(p => p.id === id) ?? S.projects.reduce((a, b) => !a || b.id < a.id ? b : a, null) ?? NONE;
   S.at = { lat: P.lat, lng: P.lng };
   S.devices = S.all.filter(d => d.project === P.id);
-  S.alerts = S.allAlerts.filter(a => S.devices.some(d => d.id === a.device));
+  S.alerts = S.allAlerts.filter(a => S.op.get(a.device)?.project === P.id);
   store.set('project', { id: P.id });
 }
 function openProject(id) { if (id !== P.id) { choose(id); filter = null; } ['', 'kaart'].includes(location.hash.slice(1)) ? go() : location.hash = 'kaart'; }
@@ -118,7 +119,7 @@ function go() {
   if (!S) return;
   const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (!['apparaat', 'navigeer'].includes(name) || byId(id)) ? name : 'kaart';
   if ((v === 'apparaat' || v === 'navigeer') && byId(id).project !== P.id) choose(byId(id).project);
-  map?.stop().remove(); map = null; openId = v === 'apparaat' ? Number(id) : null; document.body.classList.remove('maxed');
+  map?.stop().remove(); map = null; rijen.n = 200; openId = v === 'apparaat' ? Number(id) : null; document.body.classList.remove('maxed');
   $('#view').className = 'v-' + v; $('#view').onchange = null; editing = false;
   $('#title').textContent = openId ? byId(openId).name : [...NAV, ...MEER].find(n => n[0] === v)?.[1] ?? P.name;
   document.body.dataset.scherm = v;
@@ -201,7 +202,7 @@ function overzicht(el) {
     renew($('#lead'), l.every(d => d.type === 'bin' && d.status === 'new') ? 'De app leert nog hoe snel je bakken vullen' : `${bad ? `${bad} van ${l.length} ${bad === 1 ? 'vraagt' : 'vragen'} aandacht` : 'Alles in orde'}${S.org.demo ? ' (simulatie)' : ''}`);
     meters.forEach(([t, m], i) => { const { v, d, n, ts } = reading(t, m);
       renew($('#b-m-' + i), html`${meter(t, m, d?.geschat ? Math.round(v / 5) * 5 : v, rulesFor(S.rules, t, d?.config, m), d?.geschat ? d.gemeld ? 'gemeld' : d.per_dag == null && d.ingevuld ? 'ingevuld' : 'geschat' : ts)}<p class="under">${d ? html`<button class="link" data-act="open" data-id="${d.id}">${d.name}</button>` : n ? `gemiddelde van ${n} plekken` : t === 'bin' ? 'de app leert nog' : 'nog geen meting'}</p>`); });
-    renew($('#alarms'), timeline(S.alerts.filter(a => l.some(d => d.id === a.device))));
+    renew($('#alarms'), timeline(S.alerts.filter(a => !filter || byId(a.device)?.type === filter)));
     draw(l, !!filter); groot.vul(l);
     if ($('#b-chart .empty')) chart(); // de historie komt soms later binnen
   }
@@ -212,7 +213,7 @@ function overzicht(el) {
   }
   $('#period').onchange = e => { B.range = e.target.value; keep.win = [0, 1]; renew($('#ptext'), periodText(B.range)); chart(); };
   $('#ftype').onchange = e => { filter = e.target.value || null; go(); };
-  $('#b-alarm').addEventListener('mouseover', e => { const id = e.target.closest('[data-id]')?.dataset.id; document.querySelectorAll('[data-pin]').forEach(p => p.classList.toggle('hot', p.dataset.pin === id)); });
+  $('#b-alarm').addEventListener('mouseover', e => { const id = e.target.closest('[data-id]')?.dataset.id; draw.kies(id ? Number(id) : null); });
   update(); chart();
   const worst = [...S.alerts].sort(byAlarm).map(a => byId(a.device)).find(d => list().includes(d));
   // Zo dichtbij dat de straatnamen leesbaar zijn; de knop rechtsboven toont alles.
@@ -240,15 +241,15 @@ const SORT = { status: (a, b) => ORDER[a.status] - ORDER[b.status], naam: (a, b)
 function apparaten(el) {
   put(el, html`<div class="tools"><p class="note" id="count"></p><input id="q" type="search" placeholder="Zoek op naam" aria-label="Zoek op naam" value="${q.text}">
       <select id="qt" aria-label="Soort"><option value="">Alle soorten</option>${present().map(t => html`<option value="${t}" ${q.soort === t && 'selected'}>${TYPES[t].plural}</option>`)}</select><select id="qs" aria-label="Status"><option value="">Elke status</option>${Object.entries(ALGEMEEN).map(([k, t]) => html`<option value="${k}" ${q.status === k && 'selected'}>${t}</option>`)}</select>${can('code') && html`<button class="btn quiet" data-act="stickers">${icon('qr', 18)}QR-stickers</button>`}<button class="btn quiet" data-act="exportlijst">Lijst als CSV</button><button class="btn quiet" data-act="export">Logboek als CSV</button></div>
-    <div class="panel"><table class="devices"><thead><tr>${[['naam', 'Naam', ''], ['soort', 'Soort', 'wide'], ['stand', 'Stand', ''], ['status', 'Status', ''], ['eta', 'Verwachting', 'wide'], ['gemeten', 'Laatst gedaan', 'wide']].map(([k, l, c]) => html`<th class="${c}" data-sort="${k}"><button data-act="sorteer" data-v="${k}">${l}${icon('caret', 13)}</button></th>`)}</tr></thead><tbody id="tb"></tbody></table></div>`);
+    <div class="panel"><table class="devices"><thead><tr>${[['naam', 'Naam', ''], ['soort', 'Soort', 'wide'], ['stand', 'Stand', ''], ['status', 'Status', ''], ['eta', 'Verwachting', 'wide'], ['gemeten', 'Laatst gedaan', 'wide']].map(([k, l, c]) => html`<th class="${c}" data-sort="${k}"><button data-act="sorteer" data-v="${k}">${l}${icon('caret', 13)}</button></th>`)}</tr></thead><tbody id="tb"></tbody></table><div id="tmeer"></div></div>`);
   const update = () => {
     $('#count').textContent = `${S.devices.length} ${S.devices.length === 1 ? 'asset' : 'assets'}`;
     if (q.soort && !present().includes(q.soort)) q.soort = '';
     const list = S.devices.filter(d => (!q.soort || d.type === q.soort) && (!q.status || d.status === q.status) && `${d.name} ${d.config.nummer ?? ''} ${d.config.merk ?? ''}`.toLowerCase().includes(q.text.toLowerCase()))
       .sort((a, b) => (q.om ? -1 : 1) * SORT[q.sort](a, b) || SORT.naam(a, b));
     el.querySelectorAll('[data-sort]').forEach(h => h.setAttribute('aria-sort', h.dataset.sort === q.sort ? q.om ? 'descending' : 'ascending' : 'none'));
-    put($('#tb'), list.length ? list.map(d => html`<tr><td><button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span>${d.name}</span></button></td><td class="wide">${TYPES[d.type].label}</td><td><span class="stand">${mini(d)}${cijfer(d) || '–'}</span></td><td>${badge(d.status, d)}</td><td class="wide">${d.status !== 'crit' && etaText(d) || '–'}</td><td class="wide">${d.geleegd ? ago(d.geleegd) : 'nog niet'}</td></tr>`)
-      : html`<tr><td colspan="6" class="empty">${S.devices.length ? 'Geen assets met deze filters.' : 'Nog geen assets geplaatst.'}</td></tr>`);
+    put($('#tb'), list.length ? list.slice(0, rijen.n).map(d => html`<tr><td><button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span>${d.name}</span></button></td><td class="wide">${TYPES[d.type].label}</td><td><span class="stand">${mini(d)}${cijfer(d) || '–'}</span></td><td>${badge(d.status, d)}</td><td class="wide">${d.status !== 'crit' && etaText(d) || '–'}</td><td class="wide">${d.geleegd ? ago(d.geleegd) : 'nog niet'}</td></tr>`)
+      : html`<tr><td colspan="6" class="empty">${S.devices.length ? 'Geen assets met deze filters.' : 'Nog geen assets geplaatst.'}</td></tr>`); put($('#tmeer'), meerRijen(list.length) || '');
   };
   $('#q').oninput = e => { q.text = e.target.value; update(); };
   $('#qt').onchange = e => { q.soort = e.target.value; update(); };
@@ -270,7 +271,7 @@ function meldingen(el) {
     ${!a.closed && (a.ack_by ? html`<span class="time">Opgepakt door ${a.ack_by}</span>` : can('werk') && html`<button class="btn small" data-act="ack" data-id="${a.id}">Oppakken</button>`)}</li>`; };
   const update = () => {
     const l = [...S.alerts].sort((a, b) => !!a.ack_by - !!b.ack_by || (b.severity === 'crit') - (a.severity === 'crit') || b.opened - a.opened);
-    put($('#open'), l.length ? html`<ul class="alerts">${l.map(item)}</ul>` : html`<p class="empty">Geen open meldingen.</p>`);
+    put($('#open'), l.length ? html`<ul class="alerts">${l.slice(0, rijen.n).map(item)}</ul>${meerRijen(l.length)}` : html`<p class="empty">Geen open meldingen.</p>`);
   };
   update();
   api('GET', '/alerts').then(h => $('#hist') && put($('#hist'), h.length ? html`<ul class="alerts">${h.map(item)}</ul>` : html`<p class="empty">Nog niets opgelost.</p>`)).catch(e => toast(e.message));
@@ -354,7 +355,7 @@ function apparaat(el) {
       ${bin || kaal ? html`<p>${herkomst(d)}</p>` : html`<dl>${metrics.map(m => html`<div><dt>${METRICS[m].label}</dt><dd>${fmt(m, d.last[m])}</dd></div>`)}</dl>`}
       ${S.alerts.filter(a => a.device === id).map(a => html`<p class="alarmline">${badge(a.severity, d)}<span>${alertText(a)}${a.ack_by && ', opgepakt door ' + a.ack_by}</span>${!a.ack_by && op && html`<button class="btn small" data-act="ack" data-id="${a.id}">Oppakken</button>`}</p>`)}`);
     if ($('#b-info')) renew($('#b-info'), groot.bakinfo(d));
-    draw(S.devices.filter(x => x.id === id || x.type === d.type), true);
+    draw(S.devices.filter(x => x.id === id || x.type === d.type), true); draw.kies(id);
   }
   if ($('#period')) $('#period').onchange = e => { D.range = e.target.value; keep.win = [0, 1]; renew($('#ptext'), periodText(D.range)); chart(); };
   if ($('#dm')) $('#dm').onchange = e => { D.metric = e.target.value; chart(); };
@@ -456,7 +457,7 @@ function csv(naam, koppen, rijen) {
   a.href = URL.createObjectURL(new Blob(['\ufeff' + [koppen, ...rijen].map(r => r.map(t).join(';')).join('\r\n')], { type: 'text/csv' }));
   a.download = `bor-iot-${naam}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
-$('#dialog').addEventListener('close', () => { W?.map?.remove(); W = null; });
+$('#dialog').addEventListener('close', e => { if (e.target.open) return; W?.map?.remove(); W = null; }); // het signaal komt iets later: staat er alweer een nieuw venster, dan blijft dat heel
 
 /* ---------- acties ---------- */
 const LATER = 'Bewaard. Wordt verstuurd zodra er internet is.';
@@ -487,10 +488,11 @@ const act = {
     const r = await api('POST', `/devices/${id}/visit`, vak ? { vak, heel } : vol == null ? {} : kijk ? { vol, kijk } : { vol }); if (!kijk && !vak) { doneNow.add(id); setTimeout(() => doneNow.delete(id), 3600e3); }
     toast(r.later ? LATER : vak ? `Genoteerd: ${d.name}, vak ${nr} gemaaid` : vol == null ? `Genoteerd: ${d.name}, ${(gedaan(d) ?? 'bezocht').toLowerCase()}` : `Genoteerd: ${d.name} ${kijk ? 'is' : 'was'} ${VOL[vol].toLowerCase()}`); if (!r.later || (CLOUD && !S.bewaard)) refresh(); else view?.update?.();
   },
+  meerrijen: () => { rijen.n += 300; view?.update?.(); },
   deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); $('#dialog').close(); toast('Verwijderd'); location.hash = 'kaart'; refresh(); },
   hooktest: async () => { await api('POST', '/org/webhook-test'); toast('Testbericht verstuurd'); },
   export: () => {
-    const l = (S.visits ?? []).map(v => ({ ...v, d: S.devices.find(d => d.id === v.device) })).filter(v => v.d).sort((a, b) => b.ts - a.ts); if (!l.length) return toast('Er is nog niets gedaan');
+    const l = (S.visits ?? []).map(v => ({ ...v, d: byId(v.device) })).filter(v => v.d?.project === P.id).sort((a, b) => b.ts - a.ts); if (!l.length) return toast('Er is nog niets gedaan');
     csv('logboek', ['naam', 'soort', 'wanneer', 'wat', 'hoe vol', 'door'], l.map(v => [v.d.name, TYPES[v.d.type].label, new Date(v.ts).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam' }).replace(',', ''), gedaan(v.d), v.vol == null ? '' : VOL[v.vol], v.by]));
   },
   reset: async () => {

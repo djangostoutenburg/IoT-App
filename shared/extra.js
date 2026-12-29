@@ -48,7 +48,7 @@ export const voortgang = (rit, visits) => { const klaar = rit.stops.filter(id =>
 export const GEBLOKKEERD = 'Deze code is geblokkeerd en werkt niet meer.';
 /** Wat er in de toestand bij komt. */
 export function extraStand(k, visits) {
-  const eigen = k.open('problemen'), bewoner = k.open('bewoners').flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
+  const eigen = k.open('problemen'), ids = new Set(k.open('bewoners').map(b => b.device)), plek = new Map(ids.size ? k.devices().filter(d => ids.has(d.id)).map(d => [d.id, d]) : []), bewoner = k.open('bewoners').flatMap(b => { const d = plek.get(b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
   return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), klussen: k.open('klussen'), visits: visits.filter(heelKlaar),
     borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])), geblokkeerd: k.open('borden').filter(b => b.blok).map(b => b.device), nfc: k.open('borden').filter(b => b.nfc).map(b => b.device) };
 }

@@ -25,7 +25,7 @@ const kop = t => html`<header><h2>${t}</h2><button class="iconbtn" data-act="wcl
 export function werk(x) {
   const dlg = $('#dialog'), hier = l => (l ?? []).filter(p => p.project === x.P.id); let N = null, camera = null, antwoord = null;
   const los = v => { const k = antwoord; antwoord = null; k?.(v); }, open = h => { los(); stopCamera(); put(dlg, h); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
-  dlg.addEventListener('close', () => { N?.map?.remove(); N = null; if (!dlg.open || !$('#svid')) stopCamera(); los(); });
+  dlg.addEventListener('close', () => { if (!dlg.open) { N?.map?.remove(); N = null; } if (!dlg.open || !$('#svid')) stopCamera(); los(); });
 
   /* ---------- geleegd ---------- */
   const VRAAG = { leeg: ['Hoe vol was de bak toen je hem leegde?', 'Daarna staat de bak weer op leeg. Een schatting is genoeg.'], kijk: ['Hoe vol is de bak nu?', 'De app zet de bak op deze stand en rekent vanaf hier verder.'] };

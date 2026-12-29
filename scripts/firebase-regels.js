@@ -56,6 +56,10 @@ assert.equal(await list(null, 'sensoren'), NEE, 'alle codes opvragen'); assert.e
 const actie = by => set(`orgs/${A}/acties/${id()}`, { visit: 1, by }, now('ts'));
 assert.equal(await commit(m.t, actie('Mo')), OK); assert.equal(await commit(m.t, actie('Sam')), NEE, 'namens een ander'); assert.equal(await commit(k.t, actie('Sam')), NEE);
 assert.equal(await commit(m.t, set(`orgs/${A}/projects/1`, { name: 'x' })), NEE); assert.equal(await commit(a.t, set(`orgs/${A}/projects/1`, { name: 'x' })), OK);
+// gw is altijd de tijd van de server, en een briefje over iets dat weg is maakt alleen wie mag verwijderen of blokkeren
+assert.equal(await commit(m.t, set(`orgs/${A}/devices/90`, { name: 'Tijd' }, now('gw'))), OK); assert.equal(await commit(m.t, set(`orgs/${A}/devices/91`, { name: 'Tijd', gw: 5 })), NEE, 'eigen tijd kiezen');
+assert.equal(await commit(a.t, set(`orgs/${A}/weg/d90`, {}, now('gw'))), OK); assert.equal(await commit(k.t, set(`orgs/${A}/weg/d1`, {}, now('gw'))), NEE); assert.equal(await commit(b.t, set(`orgs/${A}/weg/d1`, {}, now('gw'))), NEE); assert.equal(await commit(a.t, set(`orgs/${A}/weg/x1`, {}, now('gw'))), NEE);
+assert.equal(await get(k.t, `orgs/${A}/weg/d90`), OK); assert.equal(await get(b.t, `orgs/${A}/weg/d90`), NEE);
 for (const col of ['projects/1', 'devices/1']) { assert.equal(await get(k.t, `orgs/${A}/${col}`), OK); assert.equal(await get(b.t, `orgs/${A}/${col}`), NEE); }
 const leging = vol => set(`orgs/${A}/acties/${id()}`, { visit: 1, by: 'Mo', vol }, now('ts')); assert.equal(await commit(m.t, leging(75)), OK, 'hoe vol'); assert.equal(await commit(m.t, leging(60)), NEE); assert.equal(await commit(m.t, leging('vol')), NEE);
 const vakje = o => set(`orgs/${A}/acties/${id()}`, { visit: 1, by: 'Mo', ...o }, now('ts')); assert.equal(await commit(m.t, vakje({ vak: '1abc9z' })), OK, 'vak gemaaid'); assert.equal(await commit(m.t, vakje({ vak: '1abc9z', heel: true })), OK); assert.equal(await commit(m.t, vakje({ vak: '<b>' })), NEE); assert.equal(await commit(m.t, vakje({ heel: true })), NEE);

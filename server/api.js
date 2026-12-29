@@ -90,8 +90,8 @@ const bezoeken = (org, van = Infinity) => all('SELECT v.device, v.by, v.ts, v.vo
 /** Een bak zonder metende sensor rekent met zijn legingen, een andere asset met de tijd sinds de laatste beurt. */
 const schatbaar = d => (d.type === 'bin' || !!TYPES[d.type].taak) && !d.source && !(d.last_seen > Math.max(Date.now() - VERS, get('SELECT MAX(ts) AS ts FROM visits WHERE device = ?', d.id)?.ts ?? 0)); // wat iemand daarna aantikt, gaat voor
 function schat(org, k, lijst) {
-  const v = bezoeken(org), rules = all('SELECT * FROM rules WHERE org = ? AND enabled = 1', org), acks = k.open('acks');
-  return new Map(lijst.filter(schatbaar).map(d => { const r = d.type !== 'bin' ? bekijkBeurt(view(d), { bezoeken: v.filter(x => x.device === d.id) }) : bekijkBak(view(d), { legingen: v.filter(x => x.device === d.id), gemeld: volGemeld(k, d.id), rules }); return [d.id, { ...r, alerts: r.alerts.map(a => opgepakt(a, acks)) }]; }));
+  const v = bezoeken(org), rules = all('SELECT * FROM rules WHERE org = ? AND enabled = 1', org), acks = k.open('acks'), per = new Map(), vol = new Set([...k.open('problemen'), ...k.open('bewoners')].map(p => p.device)); for (const x of v) { const l = per.get(x.device); if (l) l.push(x); else per.set(x.device, [x]); }
+  return new Map(lijst.filter(schatbaar).map(d => { const r = d.type !== 'bin' ? bekijkBeurt(view(d), { bezoeken: per.get(d.id) ?? [] }) : bekijkBak(view(d), { legingen: per.get(d.id) ?? [], gemeld: vol.has(d.id) ? volGemeld(k, d.id) : [], rules }); return [d.id, { ...r, alerts: r.alerts.map(a => opgepakt(a, acks)) }]; }));
 }
 const bord = code => get("SELECT z.*, o.name org_naam, o.stijl, d.type FROM zaken z JOIN orgs o ON o.id = z.org JOIN devices d ON d.id = json_extract(z.data, '$.device') WHERE z.soort = 'borden' AND z.id = ?", leesBord(code) ?? '') ?? need(false, 'Deze code is niet meer in gebruik', 404);
 /** Voor wie de sticker scant. */

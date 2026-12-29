@@ -340,3 +340,14 @@ textarea{font:inherit;color:inherit;width:100%;padding:11px 13px;border:1px soli
 .poster canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .9s}.poster canvas.aan{opacity:1}.film.weg{opacity:0;transform:scale(1.08);transition:opacity .75s,transform .85s cubic-bezier(.3,0,.6,1);pointer-events:none}
 .login.vertrekt .entry{opacity:0;transform:translateY(40px) scale(.97);transition:opacity .4s,transform .5s cubic-bezier(.5,0,.8,.4);pointer-events:none}
 .filmlicht{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,#081c2800 45%,#081c284d 100%),linear-gradient(135deg,#ffd47a4d,#ffd47a08 45%,#0c2a4d33)}.poster .filmlicht{opacity:0;transition:opacity .9s}.poster .filmlicht.aan{opacity:1}
+
+/* ---------- bolletjes: assets die dicht op elkaar staan ---------- */
+.tros{position:absolute;width:var(--d);height:var(--d);margin:calc(var(--d)/-2) 0 0 calc(var(--d)/-2);border-radius:50%;background:var(--rand);display:grid;place-items:center;box-shadow:0 0 0 3px #fff,0 0 0 9px color-mix(in srgb,var(--cobalt) 20%,transparent),0 6px 16px -2px #0b2a1a66;cursor:pointer;transition:transform .16s}
+.tros.veel{box-shadow:0 0 0 3px #fff,0 0 0 9px color-mix(in srgb,var(--cobalt) 26%,transparent),0 0 0 16px color-mix(in srgb,var(--cobalt) 12%,transparent),0 8px 20px -2px #0b2a1a70}
+.tros>span{width:calc(100% - 11px);height:calc(100% - 11px);border-radius:50%;background:#fff;color:#0f3d22;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}.tros b{font-size:calc(9px + var(--d)*.115);font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.tros .icon{color:var(--cobalt);margin-bottom:1px}
+.tros em{position:absolute;top:-7px;right:-9px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;border:2px solid #fff;background:#b45f00;color:#fff;font:700 11.5px/18px inherit;font-style:normal;font-size:11.5px;line-height:18px;text-align:center}.tros em.crit{background:var(--crit)}
+@media(hover:hover){.pinwrap:hover>.tros{transform:scale(1.07)}}.pinwrap:active>.tros{transform:scale(.95)}
+.trostip{width:max-content;white-space:nowrap;border:0;border-radius:14px;padding:11px 14px;box-shadow:0 10px 30px -8px #0b2a1a80;color:var(--ink);font-size:13.5px}.trostip ul{list-style:none;margin:0;padding:0;display:grid;gap:5px}.trostip li{display:flex;gap:7px;align-items:center}.trostip li .icon{color:var(--cobalt)}.trostip p{margin:8px 0 0;padding-top:8px;border-top:1px solid #0b2a1a1c;display:grid;gap:4px;font-size:12.5px}.trostip p span{display:flex;gap:7px;align-items:center}.trostip p i{width:9px;height:9px;border-radius:50%}
+.krimpt .tros,.krimpt .ring:not(.hot){transition:scale .24s ease-in,opacity .24s ease-in;scale:.3;opacity:0}
+@media(prefers-reduced-motion:reduce){.tros{transition:none}}
+.meerrijen{display:flex;justify-content:center;padding:14px}

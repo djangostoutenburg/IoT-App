@@ -74,6 +74,12 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 
 De stad op het inlogscherm is getekend door `scripts/tekening.py`; `node scripts/platen.cjs` maakt er kant-en-klare plaatjes van, zodat het toestel niets hoeft uit te rekenen. `public/film.js` laat daar een karretje doorheen rijden: achter het inlogscherm het eerste deel, één keer, en na het inloggen gaat dezelfde rit verder over het hele scherm. De app wordt pas opgebouwd als de film klaar is, en houdt het toestel het niet bij, dan wordt het beeld vanzelf iets minder fijn. Wie bewegende beelden heeft uitgezet, ziet alleen de stilstaande tekening.
 
+### Kaart met veel assets
+
+Assets die dicht bij elkaar staan, vormen samen een bolletje met het aantal. De rand laat zien hoeveel er in orde, nieuw of aan de beurt zijn, het rode getal hoeveel er aandacht vragen. Zoom in en het bolletje valt uit elkaar; tik erop en de kaart vliegt ernaartoe. Assets op precies dezelfde plek waaieren uit. De indeling staat in `shared/trossen.js`, het tekenen in `public/map.js`. Alleen wat in beeld is wordt getekend.
+
+Bij Firebase bewaart het toestel de assets zelf en haalt het alleen op wat veranderd is (veld `gw`, de tijd van de server). Voor iets dat is verwijderd blijft een tijdje een briefje achter in `weg`, zodat andere toestellen het ook weghalen. Eens per week wordt alles opnieuw opgehaald. Uitloggen wist de bewaarde gegevens. Een ronde heeft hooguit 80 stops: de dichtstbijzijnde.
+
 ### Planning
 
 De beurten komen uit de assets zelf (`shared/beurt.js`, `shared/schatting.js`). `shared/plan.js` verdeelt ze over de dagen en voegt toe wat in `klussen` staat: een beurt die is verplaatst of toegewezen (zonder titel), een losse klus (met titel), of per project wie welk soort werk of welke asset altijd doet (`vast`). Een verplaatste beurt vervalt zodra het werk is gedaan; daarna telt het vaste ritme weer. Plannen mag wie het recht `ronde` heeft, afvinken iedereen met `werk`.

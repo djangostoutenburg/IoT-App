@@ -41,6 +41,20 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "borden",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "org",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "gw",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

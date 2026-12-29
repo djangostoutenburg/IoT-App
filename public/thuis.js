@@ -65,7 +65,7 @@ export function thuis(x) {
     function toon() {
       const d = gekozen && x.S.devices.find(y => y.id === gekozen);
       renew($('#tkaart'), d ? kaartje(d) : ''); el.classList.toggle('gekozen', !!d);
-      document.querySelectorAll('[data-pin]').forEach(p => p.classList.toggle('hot', Number(p.dataset.pin) === gekozen));
+      draw.kies(gekozen ?? null);
     }
     function update() {
       if (!!x.S.devices.length !== !!n || x.P.id !== project) return x.go();

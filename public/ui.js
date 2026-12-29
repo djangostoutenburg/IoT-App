@@ -160,3 +160,7 @@ export function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 4000);
 }
+
+/** Lange lijsten staan in stukken op het scherm: eerst 200, met een knop voor de rest. */
+export const rijen = { n: 200 };
+export const meerRijen = totaal => totaal > rijen.n && html`<div class="meerrijen"><button class="btn quiet" data-act="meerrijen">Toon meer, nog ${(totaal - rijen.n).toLocaleString('nl-NL')}</button></div>`;

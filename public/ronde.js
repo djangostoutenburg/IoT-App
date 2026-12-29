@@ -8,6 +8,8 @@ import { km, volgorde } from './shared/route.js';
 import { VERVOER, bijWeg, tijden, zoekRoute } from './shared/weg.js';
 import { duur, net, vervoer } from './navi.js';
 
+/** Zoveel stops passen er in één ronde. */
+const MAX = 80;
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function rondrit(x) {
   let plek = null, nu = null; // plek: waar de ronde begint, met soort 'ik', 'kaart' of 'project'
@@ -22,7 +24,8 @@ export function rondrit(x) {
     const map = x.map = makeMap($('#map'), S); let laag, wekker;
     map.on('unload', () => { n.dood = true; clearTimeout(wekker); });
     const alle = () => x.S.devices.filter(d => !d.config.public && (dag ? d.beurt?.dagen ? R.type === 'alles' || R.type === 's-' + d.type : R.type === 'alles' && d.type === 'bin' && d.value !== undefined : d.type === R.type && !d.beurt && d.value !== undefined)), gedaan = d => x.doneNow.has(d.id);
-    const nodig = () => R.keuze ? alle().filter(d => R.keuze.includes(d.id)) : alle().filter(d => dag ? aanBeurt(d, R.dagen) : bin ? d.value >= R.bin : d.value <= R.tree);
+    /** Wat er moet gebeuren. Is dat meer dan in één ronde past, dan het dichtstbijzijnde. */
+    const nodig = () => { const l = R.keuze ? alle().filter(d => R.keuze.includes(d.id)) : alle().filter(d => dag ? aanBeurt(d, R.dagen) : bin ? d.value >= R.bin : d.value <= R.tree); n.meer = R.keuze || l.length <= MAX ? 0 : l.length; return n.meer ? (plek ? l.map(d => [km(plek, d), d]).sort((a, b) => a[0] - b[0]).map(y => y[1]) : l).slice(0, MAX) : l; };
 
     /** Rekent opnieuw als de stops of het begin veranderd zijn. */
     function plan() {
@@ -71,7 +74,7 @@ export function rondrit(x) {
         ${n.los.length > 0 && html`<p class="nfout">Geen weg gevonden bij ${n.los.map(d => d.name).join(', ')}. Die zit niet in de ronde. Staat de plek goed op de kaart?</p>`}
         ${u && html`<dl class="figs"><div><dt>Stops</dt><dd>${n.stops.length}<small> van ${over.length}</small></dd></div><div><dt>Afstand</dt><dd>${nl(u.m / 1000, 1)}<small> km</small></dd></div><div><dt>Reistijd</dt><dd class="klein">${duur(u.sec)}</dd></div></dl>
           <button class="btn rstart" data-act="rrijd">${icon('nav', 20)}Start de ronde</button>${x.can('werk|ronde') && html`<button class="btn quiet rgeef" data-act="ritgeef">${icon('mensen', 19)}Zet uit voor een collega</button>`}`}
-        <div class="rvan">${start && html`<p class="note">${start}${u ? `, ${{ auto: 'met de auto', fiets: 'op de fiets', lopen: 'lopend' }[vervoer()] ?? VERVOER.auto}` : ''}.</p>`}
+        ${n.meer > 0 && html`<p class="note">Er zijn ${nl(n.meer)} assets aan de beurt. Dit is een ronde langs de ${MAX} die het dichtst bij je begin staan.</p>`}<div class="rvan">${start && html`<p class="note">${start}${u ? `, ${{ auto: 'met de auto', fiets: 'op de fiets', lopen: 'lopend' }[vervoer()] ?? VERVOER.auto}` : ''}.</p>`}
         <div class="acts"><button class="btn quiet small" data-act="rkies" aria-pressed="${n.kies}">${n.kies ? `${x.tel() ? 'Tik' : 'Klik'} nu op de kaart` : 'Kies ander begin'}</button>${plek && plek.soort !== 'ik' && html`<button class="btn quiet small" data-act="rplek">${icon('target', 17)}Mijn locatie</button>`}</div></div>
         <ol class="stops">${(n.stops.length ? n.stops.filter(d => l.includes(d) || x.S.devices.some(y => y.id === d.id)) : l.filter(d => !gedaan(d))).map(d => x.S.devices.find(y => y.id === d.id) ?? d).filter(d => !gedaan(d)).map(rij)}${klaar.map(rij)}</ol>`);
       if (hoog) $('.stops', $('#rb'))?.scrollTo(0, hoog); // blijf op dezelfde plek bij een nieuwe meting

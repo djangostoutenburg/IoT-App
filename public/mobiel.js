@@ -2,7 +2,7 @@
 import { TYPES, METRICS, KINDS, fmt, heeftCode, rulesFor } from './shared/types.js';
 import { maaibaar } from './shared/maaien.js';
 import { gedaan } from './shared/beurt.js';
-import { html, put, renew, $, icon, badge, ago, nl, bak, stand, cijfer, herkomst, statusNaam, feiten, ALGEMEEN } from './ui.js';
+import { meerRijen, rijen, html, put, renew, $, icon, badge, ago, nl, bak, stand, cijfer, herkomst, statusNaam, feiten, ALGEMEEN } from './ui.js';
 import { plot } from './chart.js';
 
 export const TEL = matchMedia('(max-width:800px), (max-height:500px) and (pointer:coarse)');
@@ -107,7 +107,7 @@ export function telefoon(x) {
       const standen = Object.keys(ORDE).filter(tel), naam = s => soort === 'bin' ? statusNaam(s) : ALGEMEEN[s];
       renew($('#mchips'), standen.length > 1 && html`<button data-act="mkies" data-v="" aria-pressed="${!kies}">Alle ${all.length}</button>${standen.map(s => html`<button data-act="mkies" data-v="${s}" aria-pressed="${kies === s}">${naam(s)} ${tel(s)}</button>`)}`);
       const l = all.filter(d => (!kies || d.status === kies) && d.name.toLowerCase().includes(zoek.toLowerCase())).sort((a, b) => ORDE[a.status] - ORDE[b.status] || (b.value ?? -1) - (a.value ?? -1));
-      renew($('#mlijst'), l.length ? l.map(rij) : html`<li class="empty">Geen asset met die naam.</li>`);
+      renew($('#mlijst'), l.length ? html`${l.slice(0, rijen.n).map(rij)}${l.length > rijen.n && html`<li>${meerRijen(l.length)}</li>`}` : html`<li class="empty">Geen asset met die naam.</li>`);
     };
     if ($('#mzoek')) $('#mzoek').oninput = e => { zoek = e.target.value; update(); }; else zoek = '';
     update();
