@@ -35,16 +35,18 @@ const table = [
   ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); const d = dev(id), vak = b?.vak ?? null; if (vak !== null && !vakkenVan(d.config.vorm).some(v => v.k === vak)) throw new Error('Dit vak hoort niet meer bij het veld'); (visits[id] ??= []).unshift({ by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) d.config.laatst = Date.now(); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
   ['PATCH', /^\/devices\/(\d+)$/, (id, b) => { const d = dev(id); Object.assign(d, b, { config: conf(d.type, { ...d.config, ...b.config }) }); return ok; }],
   ['DELETE', /^\/devices\/(\d+)$/, id => { S.devices = S.devices.filter(d => d.id !== +id); delete visits[id]; zaken.borden = lijst('borden').filter(x => x.device !== +id); return ok; }],
-  ...(DEMO ? [['POST', /^\/projects$/], ['PUT', /^\/projects\/\d+$/], ['DELETE', /^\/projects\/\d+$/]].map(([m, re]) => [m, re, () => { throw new Error('In de demo is er één vast voorbeeldproject'); }]) : []),
   ['POST', /^\/projects$/, b => { const id = next++; S.projects.push({ id, ...b }); return { id }; }],
   ['PUT', /^\/projects\/(\d+)$/, (id, b) => { Object.assign(S.projects.find(p => p.id === +id), b); return ok; }],
   ['DELETE', /^\/projects\/(\d+)$/, id => { S.projects = S.projects.filter(p => p.id !== +id); return ok; }],
   ['POST', /^\/devices$/, b => { need(isAsset(b.type), 'Kies wat je wilt plaatsen'); const config = conf(b.type, b.config ?? {}), id = next++, bord = heeftCode(b.type) ? nieuwBord() : undefined; S.devices.push({ id, ...b, config }); if (bord) (zaken.borden ??= []).push({ id: bord, device: id, naam: b.name, soort: b.type }); return { id, bord }; }],
   ['PUT', /^\/rules\/(\d+)$/, (id, b) => { if (b.value !== undefined && !Number.isFinite(b.value)) throw new Error('Vul een getal in'); Object.assign(S.rules.find(x => x.id === +id), b); ping(); return ok; }],
 ];
+/** In de demo kun je kijken, werk afvinken, plannen, melden en een asset plaatsen. Aanpassen, verwijderen, stickers en beheer niet. */
+const DEMO_MAG = /^\/(devices(\/\d+\/visit)?$|alerts\/|problemen|ritten|klussen|planning|verdeling)/;
 window.borPreview = {
   kaart, demo: !!DEMO, live: f => { ping = f; },
   api: async (method, path, body) => {
+    if (DEMO && method !== 'GET' && !DEMO_MAG.test(path)) throw new Error('Dit kan niet in de demo');
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) { const r = await fn(...x.slice(1), body); if (method !== 'GET') save(); return r; } }
     const [pad, vraag] = path.split('?'), e = await extraRoute(kast, method, pad, structuredClone(body), new URLSearchParams(vraag)) ?? await teamRoute(teamkast, method, pad, structuredClone(body)); if (e) { if (method !== 'GET') { save(); ping(); } return e.uit; }
     throw new Error('Dit werkt pas als de app op een server staat');

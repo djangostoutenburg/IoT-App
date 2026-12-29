@@ -572,7 +572,7 @@ const kosten = () => import('./kosten.js').then(k => k.kosten(api)).catch(e => t
 /** De balk die in de demo altijd zegt dat het om voorbeelden gaat. */
 function demobalk() {
   document.body.classList.add('demo'); const b = document.createElement('div'); b.id = 'demobalk'; document.body.append(b);
-  put(b, html`<span>Demo<i> met verzonnen gegevens</i></span><a href="inloggen#prijs">Wat kost het?</a><a href="inloggen">Inloggen</a>`);
+  put(b, html`<span>Demo<i> met verzonnen gegevens</i></span><a href="inloggen#prijs">Wat kost het?</a><a href="inloggen">${icon('back', 18)}Terug naar inloggen</a>`);
 }
 function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;

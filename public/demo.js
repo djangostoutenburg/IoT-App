@@ -29,7 +29,7 @@ const van = (type, n) => devices.filter(d => d.type === type)[n], probleem = (d,
 const burger = (d, soort, tekst, uren, extra) => ({ id: id++, soort, tekst, device: d.id, bord: borden.find(b => b.device === d.id)?.id, ts: Math.round(nu - uren * 36e5), status: 'open', ...extra });
 const klaar = (d, soort, tekst, dagen) => probleem(d, soort, tekst, dagen * 24, { status: 'klaar', klaar_by: uit(TEAM).name, klaar_ts: nu - (dagen - 1) * DAG });
 const dag = n => plusDag(dagVan(nu), n), KLUS = (d, titel, wanneer, wie) => ({ id: id++, titel, project: 1, device: d.id, dag: wanneer, notitie: '', voor: wie?.id ?? '', voor_naam: wie?.name ?? '', by: 'Bezoeker', ts: nu - DAG, status: 'open' });
-const me = { id: 0, name: 'Bezoeker', email: 'demo@voorbeeld.invalid', role: 'beheerder', rechten: ALLES, hoofd: false, tot: 0, zonder: ['project', 'stijl'], org: 0 }, org = { name: 'Voorbeeldgemeente', plan: 'team', extra: {}, zonder: [], vanaf: 0, tot: 0, demo: false, has_token: false, webhook_url: null };
+const me = { id: 0, name: 'Bezoeker', email: 'demo@voorbeeld.invalid', role: 'beheerder', rechten: ALLES, hoofd: false, tot: 0, zonder: ['project', 'stijl', 'pas', 'weg', 'code', 'blok', 'regels'], org: 0 }, org = { name: 'Voorbeeldgemeente', plan: 'team', extra: {}, zonder: [], vanaf: 0, tot: 0, demo: false, has_token: false, webhook_url: null };
 let regel = 1;
 window.borDemo = {
   state: { me, org: { ...org, limiet: limiet(org) }, tiles: 'pdok', projects: [], devices: [], alerts: [], problemen: [], ritten: [], klussen: [], visits: [], borden: {}, geblokkeerd: [], nfc: [], rules: Object.entries(TYPES).flatMap(([type, t]) => t.rules.map(r => ({ id: regel++, type, ...r, enabled: 1 }))) },
