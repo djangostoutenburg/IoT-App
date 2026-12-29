@@ -1,10 +1,11 @@
-"""Tekent de stad van het inlogscherm (public/poster.svg) en die van de film na het inloggen (public/film.svg en film-voor.svg).
+"""Tekent de stad van het inlogscherm (public/poster.svg) en die van de film: public/film.svg is wat stilstaat, film-delen.svg zijn de
+losse onderdelen (bomen, auto's, boten) en film-delen.js zegt waar ze staan, zodat film.js alles in de goede volgorde kan tekenen.
 
     python3 scripts/tekening.py public
 
 Wereld in meters: x loopt naar rechtsonder, y naar linksonder, z omhoog."""
 import random,math,sys
-R=random.Random(7);S=14.6;OX,OY=985,455;W,H=1920,1200;FX=-460;C=.866
+R=random.Random(7);S=14.6;OX,OY=985,455;W,H=1920,1200;FX=-1500;C=.866
 o=[];A=o.append
 def P(x,y,z=0):return OX+(x-y)*C*S,OY+(x+y)*.5*S-z*S
 def f(v):return f'{v:.1f}'.rstrip('0').rstrip('.')
@@ -13,7 +14,7 @@ def poly(l,c,e=''):A(f'<polygon points="{pts([P(*p) for p in l])}" fill="{c}"{e}
 def zicht(x,y,m=90):
     a,b=P(x,y);return FX-m<a<W+m and -m<b<H+230
 def meng(c,d,t):
-    q=lambda h:[int(h[i:i+2],16) for i in(1,3,5)];return '#'+''.join(f'{round(a+(b-a)*t):02x}' for a,b in zip(q(c),q(d)))
+    q=lambda h:[int((h if len(h)>4 else '#'+''.join(k*2 for k in h[1:]))[i:i+2],16) for i in(1,3,5)];return '#'+''.join(f'{round(a+(b-a)*t):02x}' for a,b in zip(q(c),q(d)))
 donker=lambda c,t=.3:meng(c,'#1b2b4a',t);licht=lambda c,t=.25:meng(c,'#fff3d6',t)
 GM=f'matrix({f(C*S)} {f(.5*S)} {f(-C*S)} {f(.5*S)} {OX} {OY})'
 def grond():A(f'<g transform="{GM}">')
@@ -40,7 +41,7 @@ def gevel(x,y):a,b=P(x,y);A(f'<g transform="matrix({f(C*S)} {f(.5*S)} 0 {S} {f(a
 def zij(x,y):a,b=P(x,y);A(f'<g transform="matrix({f(C*S)} {f(-.5*S)} 0 {S} {f(a)} {f(b)})">')
 RAAM=['#2c4a6e','#33557d','#2c4a6e','#ffd98a','#ffc867']
 def raam(u,z,w=1.05,h=1.75):
-    g(u-.13,-z-h-.13,w+.26,h+.26,'#fffaf0');g(u,-z-h,w,h,R.choice(RAAM));g(u+w/2-.05,-z-h,.1,h,'#fffaf0');g(u,-z-h*.62,w,.1,'#fffaf0');g(u-.2,-z+.1,w+.4,.14,'#00000030')
+    g(u-.13,-z-h-.13,w+.26,h+.26,'#fffaf0');g(u,-z-h,w,h,R.choice(RAAM));A(f'<path d="M{f(u)} {f(-z-h*.45)}V{f(-z-h)}H{f(u+w*.7)}z" fill="#fff" opacity=".16"/>');g(u+w/2-.05,-z-h,.1,h,'#fffaf0');g(u,-z-h*.62,w,.1,'#fffaf0');g(u-.2,-z+.1,w+.4,.14,'#00000030')
 STEEN=['#b5482f','#8f3b2c','#d9774a','#e6b15a','#5d3a35','#c65b3c','#efe0c2','#44566c','#a8513a','#dd8f5a']
 DAK=['#4a5568','#c4512f','#3e4a5e','#b0472b']
 vorige=[None]
@@ -50,6 +51,8 @@ def pand(x,y,w,d,ver,soort,c,k):
     poly([(x+w,y-d,0),(x+w,y,0),(x+w,y,h),(x+w,y-d,h)],donker(c,.38))
     poly([(x,y-d,h),(xc,y-d,h+r),(xc,y,h+r),(x,y,h)],licht(dak,.12))
     poly([(x+w,y-d,h),(xc,y-d,h+r),(xc,y,h+r),(x+w,y,h)],donker(dak,.2))
+    for j in range(1,7):
+        t=j/7;p1,p2=P(x+w-(w/2)*t,y-d,h+r*t),P(x+w-(w/2)*t,y,h+r*t);A(f'<path d="M{f(p1[0])} {f(p1[1])}L{f(p2[0])} {f(p2[1])}" stroke="#0c1a30" stroke-opacity=".2" stroke-width="1.200"/>')
     # dakkapel en schoorsteen
     if R.random()<.6:doos(xc+.3,y-d*.62,.9,.9,h+r*.55,r*.7,donker('#b5482f',.1))
     gevel(x,y);t=h+r
@@ -70,12 +73,21 @@ def pand(x,y,w,d,ver,soort,c,k):
         for i in range(n):raam(st*(i+.5)-ww/2,v*2.95+.55,ww,1.8)
     if soort!='lijst' or 1:raam(w/2-.45,h+.45,.9,1.15) if soort!='lijst' else [raam(st*(i+.5)-ww/2,h+.05,ww,1.1) for i in range(n)]
     g(0,-.55,w,.55,'#00000030');g(0,-3.1,w,.13,'#fff6e3')
+    if soort!='lijst':g(w/2-.09,-h-r*.98,.18,.5,'#3a2a22')
+    winkel=R.random()<.45
     dk=R.choice(['#0b3d1e','#1c3f6e','#7a2320','#20303c']);du=R.choice([0,n-1])
     for i in range(n):
         u=st*(i+.5)-ww/2
         if i==du:g(u-.13,-2.75,ww+.26,2.75,'#fffaf0');g(u,-2.6,ww,2.05,dk);g(u,-2.62,ww,.42,'#ffd98a');g(u-.25,-.5,ww+.5,.5,'#cfc7b8')
-        else:raam(u,.75,ww,1.85)
+        else:
+            raam(u,.75,ww,1.85)
+            if not winkel and R.random()<.7:g(u-.1,-.72,ww+.2,.28,'#7a4a2c');[A(f'<circle cx="{f(u+j*ww/4)}" cy="-.8" r=".17" fill="{R.choice(["#ff7d8f","#ffd257","#fff","#e4574a"])}"/>') for j in range(5)]
     einde()
+    if winkel:
+        kl=R.choice(['#127a38','#c4281c','#1779e0','#d98a1a']);n=8;a0,a1=x+.35,x+w-.35;q=(a1-a0)/n
+        poly([(a0+.3,y+1.300,0),(a1+.3,y+1.300,0),(a1,y,0),(a0,y,0)],'#12324a',' opacity=".25"')
+        for j in range(n):
+            c0='#fffaf0' if j%2 else kl;u0,u1=a0+j*q,a0+(j+1)*q;poly([(u0,y,3.050),(u1,y,3.050),(u1,y+1.250,2.450),(u0,y+1.250,2.450)],c0);poly([(u0,y+1.250,2.450),(u1,y+1.250,2.450),(u1,y+1.250,2.150),(u0,y+1.250,2.150)],donker(c0,.16))
 def rijhuis(x,y,n,c,k):
     w,d,h,r=5.4,9,5.8,3.4
     for i in range(n):
@@ -95,13 +107,30 @@ def rijhuis(x,y,n,c,k):
         elif q<.8:opdak(1.4,2.7,.32,.66,'#fffaf0');opdak(1.55,2.55,.36,.62,'#a9d1ee')
         doos(a+w-1.1,y-d/2-.5,.9,.9,h+r-.5,1.5,donker(c,.1))
         gevel(a,y);g(0,-h,w,h,c);g(0,-h,w,h,'url(#lucht)');g(0,-h-.05,w,.3,'#fff6e3');raam(.7,3.4,1.4,1.5);raam(3.1,3.4,1.4,1.5);raam(.6,.75,2.1,1.75);g(3.3,-2.45,1.3,2.45,'#fffaf0');g(3.43,-2.3,1.04,2.3,R.choice(['#0b3d1e','#1779e0','#d2602a','#20303c']));einde()
-GR=[('#1b6b3c','#2a8f4c','#5fb865'),('#23783f','#36a056','#79c56b'),('#15603a','#22824a','#4bab5c'),('#3c7f35','#5aa43f','#9ccb57')]
+GR=[('#1b6b3c','#2a8f4c','#5fb865'),('#23783f','#36a056','#79c56b'),('#15603a','#22824a','#4bab5c'),('#3c7f35','#5aa43f','#9ccb57'),('#b9567c','#e48aa9','#ffd0dc')]
+BOMEN,DELEN,VEL=[],[],{}
+speel=maaier=None
+def alleen_poster(fn,*a):
+    n=len(schaduw);A('<!--p-->');fn(*a);A('<!--/p-->');schaduw[n:]=['<!--p-->'+q+'<!--/p-->' for q in schaduw[n:]]
+def vel(naam,fn,a,links=60,boven=110,rechts=80,onder=40):
+    if naam in VEL:return
+    st=R.getstate();n,k=len(o),len(schaduw);fn(0,0,*a);VEL[naam]=(''.join(o[n:]),links,boven,rechts,onder);del o[n:],schaduw[k:];R.setstate(st)
+def D(fn,x,y,*a):
+    if not zicht(x,y,120):return
+    if fn in(boom,struik):
+        if fn is struik:a=(a[0]*.7,a[0],1,0)
+        elif len(a)<3:a=(*a,R.choice([0,0,1,1,2,3,3,4]))
+        BOMEN.append([round(v,2) for v in(x,y,*a[:3])]);k=fn;fn=boom
+        n=len(schaduw);A('<!--p-->');fn(x,y,*a);A('<!--/p-->');return
+    if fn in(mens,fietser,auto,boot,maaier):return alleen_poster(fn,x,y,*a)
+    naam=fn.__name__+''.join('_'+str(v).strip('#') for v in a);vel(naam,fn,a,*((110,110,130,110) if fn.__name__=='speel' else (100,60,60,90) if fn.__name__=='container' else ()))
+    DELEN.append([naam,round(x,2),round(y,2)]);A('<!--p-->');fn(x,y,*a);A('<!--/p-->')
 def boom(x,y,h=6,r=2.4,i=None,s=1):
     if not zicht(x,y):return
     if s:schrond(x,y,r,h)
     i=R.randrange(4) if i is None else i
     a,b=P(x,y);k,u=r*S/40,h*S
-    A(f'<path d="M{f(a)} {f(b)}V{f(b-u)}" stroke="#6b4630" stroke-width="{f(max(3.5,r*2.9))}" stroke-linecap="round"/><use href="#b{i}" transform="translate({f(a)} {f(b-u)}) scale({f(k*1.02) if 0 else round(k,3)})"/>')
+    A(f'<path d="M{f(a)} {f(b)}V{f(b-u)}" stroke="#5b3a28" stroke-width="{f(max(3.5,r*2.9))}" stroke-linecap="round"/><use href="#b{i}" transform="translate({f(a)} {f(b-u)}) scale({f(k*1.02) if 0 else round(k,3)})"/>')
 def struik(x,y,r=.7,i=1):boom(x,y,r*.7,r,i,0)
 def lamp(x,y):
     if not zicht(x,y):return
@@ -141,20 +170,22 @@ A('''<defs>
 <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#14508f"/><stop offset=".35" stop-color="#1f74c9"/><stop offset="1" stop-color="#4aa3ea"/></linearGradient><linearGradient id="zon" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd27a" stop-opacity=".34"/><stop offset=".45" stop-color="#ffd27a" stop-opacity="0"/><stop offset="1" stop-color="#0c2a4d" stop-opacity=".26"/></linearGradient>''')
 for i,(d,m,l) in enumerate(GR):
     rr=random.Random(i+3);bl=[(-20,4,24),(18,8,25),(0,-14,27),(-8,16,22),(12,-6,24)]
-    A(f'<g id="b{i}">'+''.join(f'<circle cx="{x+3}" cy="{y+4}" r="{r}" fill="{d}"/>' for x,y,r in bl)+''.join(f'<circle cx="{x-2}" cy="{y-3}" r="{r-4}" fill="{m}"/>' for x,y,r in bl)+''.join(f'<circle cx="{x-7}" cy="{y-9}" r="{r*.42:.1f}" fill="{l}" opacity=".75"/>' for x,y,r in bl[:3])+''.join(f'<circle cx="{rr.uniform(-28,26):.0f}" cy="{rr.uniform(-28,22):.0f}" r="{rr.uniform(2,4):.1f}" fill="{l}" opacity=".6"/>' for _ in range(9))+'</g>')
+    dot=lambda n,x0,x1,y0,y1,a,b,c,op:''.join(f'<ellipse cx="{x:.0f}" cy="{y:.0f}" rx="{q:.1f}" ry="{q*.72:.1f}" transform="rotate({rr.uniform(-50,10):.0f} {x:.0f} {y:.0f})"/>' for x,y,q in ((rr.uniform(x0,x1),rr.uniform(y0,y1),rr.uniform(a,b)) for _ in range(n)) if x*x/1.35+(y-1)**2<34**2).join((f'<g fill="{c}" opacity="{op}">','</g>'))
+    A(f'<radialGradient id="k{i}" cx=".32" cy=".24" r=".9"><stop stop-color="{l}"/><stop offset=".42" stop-color="{m}"/><stop offset="1" stop-color="{d}"/></radialGradient>')
+    A(f'<g id="b{i}">'+''.join(f'<circle cx="{x+3}" cy="{y+4}" r="{q}" fill="{donker(d,.2)}"/>' for x,y,q in bl)+''.join(f'<circle cx="{x}" cy="{y}" r="{q-1}" fill="{d}"/>' for x,y,q in bl)+''.join(f'<circle cx="{x-1.500}" cy="{y-2}" r="{q-3}" fill="url(#k{i})"/>' for x,y,q in bl)+dot(26,-38,40,-4,36,2,4,donker(d,.15),.45)+dot(34,-40,30,-40,22,1.800,4.200,l,.7)+dot(12,-30,8,-38,-8,1.500,3,'#fffbe0',.5)+'</g>')
 A('</defs>')
 KADE,WEG,FIETS,GRAS='#e9dcc3','#8b95a1','#c9543f','#79bb62'
 # --- grond noord en water
-grond();g(-110,-120,240,120,'#86bd6c');g(-110,-7,240,7,KADE)
+grond();g(-150,-120,290,120,'#86bd6c');g(-150,-7,290,7,KADE)
 for i in range(-90,110,2):g(i,-7,.06,7,'#cdbd9f')
-for y in(-32,-57,-82):g(-110,y,240,1.8,KADE);g(-110,y+1.8,240,4.6,WEG);pad(f'M-110 {y+4.1}H130','#fff',.16,' stroke-dasharray="2 1.700" opacity=".8"');g(-110,y+6.4,240,1.2,KADE)
-g(6,-120,14,120,KADE);g(8,-120,10,120,WEG);g(8,-120,1.6,120,FIETS);g(16.4,-120,1.6,120,FIETS);pad('M13 -120V0','#fff',.18,' stroke-dasharray="2 1.700"');A('<!--s1-->');e2=' stroke-linecap="round"';pad('M13 -90V-4','#fff',1.25);pad('M13 -90V-4','#0b3d1e',.85);pad('M13 -90V-4','#ffd257',.42,' stroke-dasharray=".01 1.900"'+e2);einde()
+for y in(-32,-57,-82):g(-150,y,290,1.8,KADE);g(-150,y+1.8,290,4.6,WEG);pad(f'M-110 {y+4.1}H140','#fff',.16,' stroke-dasharray="2 1.700" opacity=".8"');g(-150,y+6.4,290,1.2,KADE)
+g(6,-120,14,120,KADE);g(8,-120,10,120,WEG);g(8,-120,1.6,120,FIETS);g(16.4,-120,1.6,120,FIETS);pad('M13 -120V0','#fff',.18,' stroke-dasharray="2 1.700"');A('<!--s1-->');e2=' stroke-linecap="round"';pad('M11.3 -90V-4','#fff',1.25);pad('M11.3 -90V-4','#0b3d1e',.85);pad('M11.3 -90V-4','#ffd257',.42,' stroke-dasharray=".01 1.900"'+e2);einde()
 A(f'<g transform="translate(0 {f(1.6*S)})">');grond();A('<rect x="-110" y="0" width="240" height="16" fill="url(#water)"/>')
 for i in range(90):
     x,y=R.uniform(-100,80),R.uniform(1,12.5);A(f'<rect x="{f(x)}" y="{f(y)}" width="{f(R.uniform(1,5))}" height=".14" rx=".07" fill="#fff" opacity="{f(R.uniform(.2,.6))}"'+('')+'/>')
 for i in range(-100,80,3):g(i+R.uniform(0,1),0,R.uniform(.5,1.4),R.uniform(2,5),R.choice(['#ffd98a','#e08a5a','#fff0c9']),' opacity=".2"')
 einde();A('</g>')
-poly([(-110,0,0),(130,0,0),(130,0,-1.7),(-110,0,-1.7)],'#a5674a');poly([(-110,0,0),(130,0,0),(130,0,-.35),(-110,0,-.35)],'#f2e7d0')
+poly([(-150,0,0),(130,0,0),(130,0,-1.7),(-150,0,-1.7)],'#a5674a');poly([(-150,0,0),(130,0,0),(130,0,-.35),(-150,0,-.35)],'#f2e7d0')
 # --- noordelijke rijen
 def bomenrij(y,x0,x1,st,h,r):
     x=x0
@@ -167,45 +198,65 @@ for y,kl in((-84,'#c65b3c'),(-59,'#d9a05c')):
 rijhuis(-66,-34,13,'#e2c08d','#b94c2d');rijhuis(22,-34,14,'#b5583b','#46536a');bomenrij(-24.4,-60,100,8.500 if 0 else 8,4.2,1.9);bomenrij(-21,-60,100,6,2.5,1.5)
 # --- grachtenpanden
 SO=['trap','hals','lijst','klok','punt','trap','klok','hals','lijst'];i=0
-for x0,x1 in((-92,5.6),(20.5,92)):
+for x0,x1 in((-120,5.6),(20.5,92)):
     x=x0
     while x<x1-4:
         w=R.uniform(4.9,6.5);w=x1-x if x1-x-w<4.6 else w;c=STEEN[(i*3+i//10)%10];kan=zicht(x,-7,230)
         if kan:pand(x,-7,w,11.5,R.choice([3,3,4]) if w<6.4 else 3,SO[i%9],c,R.choice(DAK))
         x+=w;i+=1
-for x in range(-90,90,1):
-    if x%8==3 and not 3<x<23:boom(x,-2.6,4.6,1.75)
-    if x%16==7 and not 3<x<23:lamp(x,-.8)
-for x in(-31,-14,30,39):auto(x,-2.5,R.choice(['#fffaf0','#1779e0','#d2602a','#20303c','#ffb21a']))
-mens(-24,-4.8,'#ffb21a');mens(-22.8,-4.6,'#1779e0');mens(1,-4.6,'#d2602a');mens(25,-4,'#fffaf0');bak(3.4,-2.2,'#c4281c')
+for x in range(-126,90,1):
+    if x%8==3 and not 3<x<23:D(boom,x,-2.6,4.6,1.75)
+    if x%16==7 and not 3<x<23:D(lamp,x,-.8)
+for x in(-31,-14,30,39):auto(x,-4.6 if 0 else -2.5,R.choice(['#fffaf0','#1779e0','#d2602a','#ffb21a']))
+for q in((-24,-4.4,'#ffb21a'),(-22.8,-4.2,'#1779e0'),(1,-4.4,'#d2602a'),(25,-4,'#fffaf0')):D(mens,*q)
+D(bak,3.4,-2.2,'#c4281c')
 # --- water: boten achter de brug en brug
-boot(-26,2,'#127a38','#fffaf0','v1');boot(-9,8,'#fffaf0','#ffb21a','v2',0);boot(34,7,'#c4281c','#fffaf0','v1')
+BOTEN=(('#127a38','#fffaf0','v1'),('#fffaf0','#ffb21a','v2',0),('#c4281c','#fffaf0','v1'))
+for q,a in zip(((-26,2),(-9,8),(34,7)),BOTEN):D(boot,*q,*a)
+for n,a in enumerate(BOTEN):vel(f'boot{n}',boot,a,40,40,160,130)
 zb=lambda y:2.3*math.sin(math.pi*max(0,min(1,(y+4)/21)))
 ys=[-4+i*21/24 for i in range(25)];X0,X1=6.6,19.4
 def dek(a,b,c,dz=0):poly([(a,y,zb(y)+dz) for y in ys]+[(b,y,zb(y)+dz) for y in ys[::-1]],c)
 # --- zuidelijke grond (over de rand van het water)
-grond();g(-110,13,240,140,GRAS);g(-110,13,240,4,KADE);g(-110,17,240,1.8,FIETS);g(-110,18.8,240,6.4,WEG);g(-110,25.2,240,1.6,KADE);pad('M-110 22H130','#fff',.18,' stroke-dasharray="2 1.700"')
+grond();g(-150,13,290,140,GRAS);g(-150,13,290,4,KADE);g(-150,17,290,1.8,FIETS);g(-150,18.8,290,6.4,WEG);g(-150,25.2,290,1.6,KADE);pad('M-110 22H140','#fff',.18,' stroke-dasharray="2 1.700"')
 for i in range(-90,110,2):g(i,13,.06,4,'#cdbd9f')
 g(8,17,10,120,WEG);g(6.6,26.8,1.4,120,KADE);g(18,26.8,1.4,120,KADE);g(8,26.8,1.6,120,FIETS);g(16.4,26.8,1.6,120,FIETS);pad('M13 27V140','#fff',.18,' stroke-dasharray="2 1.700"')
 for i in range(6):g(8.6+i*1.55,25.4,.85,1.6,'#fff')
 # park links van de weg
-g(-110,26.8,116.6,120,'#8ac96b')
+g(-150,26.8,116.6,120,'#8ac96b')
 for i in range(12):g(-30.4+i*1.5,54,.75 if 1 else 0,17,'#a4d97f')
-P1='M6.6 41C-4 41-6 36-15 37S-27 46-38 45-56 38-80 40';P2='M-15 37C-14 46-12 50-13 60S-8 82-10 110'
-for d in(P1,P2):pad(d,'#dcc9a0',3.1);pad(d,'#f2e6ca',2.6)
+P1='M6.6 41C-4 41-6 36-15 37S-27 46-38 45-56 38-80 40';P2='M-15 37C-14 46-12 50-13 60S-8 76-24 80S-48 82-58 81';P3='M-38 45C-49 44-58 52-58 66V88'
+for i in range(150):
+    x,y,q=R.uniform(-125,60),R.uniform(28,125),R.uniform(1.500,5)
+    if zicht(x,y,60) and not 3<x<24:A(f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(q*1.300)}" ry="{f(q)}" fill="{R.choice(["#a6db82","#7dbd60","#9bd379"])}" opacity=".35"/>')
+g(-54,54,15,16.5,'#8fd070');[g(-54+i*1.500,54,.75,16.5,'#b4e591') for i in range(10)]
+g(-82,56,17,12,'#e8743b');g(-81,57,15,10,'#2d7fd6');A('<g fill="none" stroke="#fff" stroke-width=".22"><rect x="-80.500" y="57.500" width="14" height="9"/><path d="M-73.500 57.500v9"/><circle cx="-73.500" cy="62" r="1.700"/><path d="M-80.500 60h2v4h-2M-66.500 60h-2v4h2"/></g>')
+g(-150,96.500 if 0 else 47.500,64,6,WEG);g(-150,46,64,1.500,KADE);g(-150,53.5,64,1.500,KADE);g(-150,71,64,1.500,KADE);g(-150,72.500,64,6,WEG);g(-150,78.500,64,1.500,KADE)
+g(-42,93,70,1.500,KADE);g(-46,94.500,76,6,WEG);g(-44,100.500,74,1.500,KADE);pad('M-44 97.500H20','#fff',.18,' stroke-dasharray="2 1.700"')
+for d in(P1,P2,P3):pad(d,'#dcc9a0',3.1);pad(d,'#f2e6ca',2.6)
+A('<circle cx="-58" cy="98" r="11.500" fill="#d8c6a2"/><circle cx="-58" cy="98" r="11" fill="#efe3c8"/>');[A(f'<circle cx="-58" cy="98" r="{q}" fill="none" stroke="#d3c09a" stroke-width=".12"/>') for q in(9.5,8,6.5,5)];[A(f'<path d="M-58 98L{f(-58+11*math.cos(q*math.pi/12))} {f(98+11*math.sin(q*math.pi/12))}" stroke="#d3c09a" stroke-width=".08"/>') for q in range(24)]
+for bx,by,bw,bh in((-46.500,42.500 if 0 else 36,5,1.300),(-53.500,73,6,1.300),(3.200,30,1.300,7),(-26,43.500,5,1.200)):
+    g(bx-.15,by-.15,bw+.3,bh+.3,'#7a5a3a');g(bx,by,bw,bh,'#5d8f45')
+    for _ in range(int(bw*bh*7)):A(f'<circle cx="{f(R.uniform(bx+.15,bx+bw-.15))}" cy="{f(R.uniform(by+.15,by+bh-.15))}" r=".2" fill="{R.choice(["#ff6f86","#ffd257","#fff","#b57be0","#ff9a4d"])}"/>')
 A('<ellipse cx="-29" cy="34" rx="0" ry="0"/><path d="M-36 29.500c3-1.800 9-1.600 12 .200s2.500 5-1 6.300-8 .200-11 0-5-4.500 0-6.500z" fill="#2f86d8" stroke="#dff0c4" stroke-width=".7"/><path d="M-33 31.500h4M-30 33.500h5" stroke="#fff" stroke-width=".16" opacity=".6"/>')
 A('<circle cx="-3" cy="51" r="6.600" fill="#dcb56c"/><circle cx="-3" cy="51" r="6.200" fill="#f3d394"/>')
 g(20.500 if 0 else 19.4,26.8,100,100,'#82c166')
-for i in range(420):
-    x,y=R.uniform(-95,60),R.uniform(28,95)
+for i in range(700):
+    x,y=R.uniform(-125,60),R.uniform(28,125)
     if zicht(x,y,0) and not 5<x<21:A(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(R.uniform(.1,.2))}" fill="{R.choice(["#fff","#ffe27a","#5fa84f","#5fa84f","#ffb7c4"])}"/>')
 A('<!--s2-->');n2=len(o)
-rt='M13 -90V-4M13 17V41H6.600C-4 41-6 36-15 37C-14 46-12 50-13 60V62'
-pad('M13 17V41H6.600C-4 41-6 36-15 37S-27 46-38 45','#fff',1.25,' stroke-linecap="round" stroke-linejoin="round"');pad('M13 17V41H6.600C-4 41-6 36-15 37S-27 46-38 45','#0b3d1e',.85,' stroke-linecap="round" stroke-linejoin="round"');pad('M13 17V41H6.600C-4 41-6 36-15 37S-27 46-38 45','#ffd257',.42,' stroke-dasharray=".01 1.900" stroke-linecap="round"');einde()
+rt='M11.3 -90V-4M11.3 17V41H6.600C-4 41-6 36-15 37C-14 46-12 50-13 60V62'
+pad('M11.3 17V41H6.600C-4 41-6 36-15 37C-24 38-27 46-38 45C-49 44-58 52-58 66V86','#fff',1.25,' stroke-linecap="round" stroke-linejoin="round"');pad('M11.3 17V41H6.600C-4 41-6 36-15 37C-24 38-27 46-38 45C-49 44-58 52-58 66V86','#0b3d1e',.85,' stroke-linecap="round" stroke-linejoin="round"');pad('M11.3 17V41H6.600C-4 41-6 36-15 37C-24 38-27 46-38 45C-49 44-58 52-58 66V86','#ffd257',.42,' stroke-dasharray=".01 1.900" stroke-linecap="round"');einde()
+for y0,n,kl,k in((46,8,'#d9a05c','#b94c2d'),(71,8,'#c65b3c','#46536a')):rijhuis(-128.200,y0,n,kl,k)
+doos(-81.300,60.200,.15,.15,0,1.700,'#fff');doos(-81.300,63.800,.15,.15,0,1.700,'#fff');doos(-81.300,60.200,.15,3.700,1.700,.15,'#fff');doos(-66,60.200,.15,.15,0,1.700,'#fff');doos(-66,63.800,.15,.15,0,1.700,'#fff');doos(-66,60.200,.15,3.700,1.700,.15,'#fff')
+rijhuis(-42,93,10,'#e2c08d','#c4512f');rijhuis(-110,132,17,'#b5583b','#4a5568')
+def ring(q,z0,z1,c,t):
+    b=[(-58+q*math.cos(a*math.pi/18),98+q*math.sin(a*math.pi/18)) for a in range(36)];v=[b[a%36] for a in range(-9,10)];v=[b[a%36] for a in range(-5,15)];poly([(x,y,z0) for x,y in v]+[(x,y,z1) for x,y in v[::-1]],c);poly([(x,y,z1) for x,y in b],t)
+ring(4.200,0,.7,'#c9b68f','#f2e7d0');ring(3.700,.7,.7,'#2f86d8','#3f97e2');ring(1.400,.7,1.600,'#c9b68f','#f2e7d0');ring(1.100,1.600,1.600,'#5db4ee','#5db4ee');ring(.4,1.600,2.600,'#c9b68f','#f2e7d0')
 # brug
 poly([(X0,y,zb(y)) for y in ys]+[(X1,y,zb(y)) for y in ys[::-1]],KADE);dek(8,18,WEG);dek(8,9.6,FIETS);dek(16.4,18,FIETS)
-for w,c in((.62,'#fff'),(.42,'#0b3d1e')):dek(13-w,13+w,c)
-q=[P(13,y,zb(y)) for y in ys];A(f'<polyline points="{pts(q)}" fill="none" stroke="#ffd257" stroke-width="5.500" stroke-linecap="round" stroke-dasharray=".1 23"/>')
+for w,c in((.62,'#fff'),(.42,'#0b3d1e')):dek(11.3-w,11.3+w,c)
+q=[P(11.3,y,zb(y)) for y in ys];A(f'<polyline points="{pts(q)}" fill="none" stroke="#ffd257" stroke-width="5.500" stroke-linecap="round" stroke-dasharray=".1 23"/>')
 zy=[y for y in ys if -.1<=y<=13.1];zy=[0]+zy+[13]
 poly([(X1,y,zb(y)) for y in ys]+[(X1,17,0),(X1,13,-1.6),(X1,0,-1.6),(X1,-4,0)],'#9a5b42')
 for a,b in((1,6),(7,12)):
@@ -218,23 +269,35 @@ for xx in(X1,):
 a,b=P(9,6.5,2.3);
 def hoog(fn,x,y,z,*r):
     A(f'<g transform="translate(0 {f(-z*S)})">');fn(x,y,*r);A('</g>')
-k=len(schaduw);hoog(fietser,17.2,5,2.25,'#1779e0');hoog(mens,18.7,9,2.1,'#ffb21a');hoog(auto,14.2,9.5,1.6,'#127a38',0);del schaduw[k:]
+k=len(schaduw);A('<!--p-->');hoog(fietser,17.2,5,2.25,'#1779e0');hoog(mens,18.7,9,2.1,'#ffb21a');hoog(auto,14.2,9.5,1.6,'#1779e0',0);A('<!--/p-->');del schaduw[k:]
 # --- zuid: kade en straat
-for x in range(-104,90):
-    if x%8==1 and not 3<x<23:boom(x,14.6,4.4,1.7)
-    if x%16==13 and not 3<x<23:lamp(x,16.4)
-fietser(-20,17.9,'#d2602a');fietser(-17.6,17.9,'#ffb21a');fietser(31,17.9,'#127a38')
-auto(-34,19.4,'#ffb21a');auto(-8,22.7,'#fffaf0');auto(28,22.6,'#1779e0');auto(47,19.4,'#d2602a')
+for x in range(-126,90):
+    if x%8==1 and not 3<x<23:D(boom,x,14.6,4.4,1.7)
+    if x%16==13 and not 3<x<23:D(lamp,x,16.4)
+for q in((-20,17.9,'#d2602a'),(-17.6,17.9,'#ffb21a'),(31,17.9,'#127a38')):D(fietser,*q)
+for q in((-34,19.4,'#ffb21a'),(-8,22.7,'#fffaf0'),(28,22.6,'#1779e0'),(47,19.4,'#d2602a')):D(auto,*q)
+for c in('#ffb21a','#fffaf0','#1779e0','#d2602a','#c4281c'):
+    for l in(1,0):vel(f'auto_{c[1:]}_{l}',auto,(c,l),70,50,90,80)
+def maaier(x,y):
+    sch(x,y,1.7,2.6,1.4);doos(x-.3,y+1.9,2.3,1,.15,.35,'#20303c');doos(x,y,1.7,2.5,.4,.75,'#d2602a');doos(x+.35,y+.2,1,.35,1.15,.8,'#20303c');A(f'<g transform="translate(0 {-.75*S})">');k=len(schaduw);mens(x+.8,y+1,'#ffb21a');del schaduw[k:];A('</g>')
+vel('maaier',maaier,(),60,60,60,60)
 # --- park, van achter naar voren
 park=[]
 def z(k,fn,*a):park.append((k,fn,a))
-for x,y,h,r in((-53,30,6,2.8),(-47,31.500,5,2.2),(-41,29.5,6,2.6),(-20,29.5,6,2.6),(-14.5,31,5,2.1),(-9,29.6,6,2.5),(-3.500,32,5,2.2),(2.5,29.6,5.5,2.3),(2.4,36,4.5,1.9),(-22,40.5,5,2.2),(-9,42.5,4.5,2),(-44,41,5,2.3),(-40,49,6,2.8),(-34.500,50.5,5,2.2),(-47,50,6,2.7),(-33.5,60,6,2.7),(-34.500,67,5,2.3),(-40,58,5,2.4),(-7.5,65,6,2.7),(3.5,65,5.5,2.4),(-1,69,6,2.7),(-18,74,6,2.7),(-26,75,5,2.4),(-5,76,5,2.4),(24,30,6,2.6),(29,34,5,2.3),(35,30,6,2.7),(42,33,5,2.3),(24,39,5.5,2.4),(31,42,6,2.7),(39,41,5,2.3),(24,48,6,2.6),(30,52,5,2.3),(48,30,6,2.7),(24,57,5.5,2.4)):z(x+y,boom,x,y,h,r)
-for x,y,h,r in((-60,33,6,2.7),(-66,29.5,5,2.3),(-72,32,6,2.6),(-55,37,5,2.2),(-62,45,6,2.7),(-54,48,5,2.3),(-68,41,5.5,2.4),(-74,38,5,2.2),(-52,55,6,2.7),(-46,63,5,2.3),(-58,53,5.5,2.4)):z(x+y,boom,x,y,h,r)
+for x,y,h,r in((-53,30,6,2.8),(-47,31.500,5,2.2),(-41,29.5,6,2.6),(-20,29.5,6,2.6),(-14.5,31,5,2.1),(-9,29.6,6,2.5),(-3.500,32,5,2.2),(2.5,29.6,5.5,2.3),(2.4,36,4.5,1.9),(-22,40.5,5,2.2),(-9,42.5,4.5,2),(-44,41,5,2.3),(-40,49,6,2.8),(-33.5,60,6,2.7),(-34.500,67,5,2.3),(-7.5,65,6,2.7),(3.5,65,5.5,2.4),(-1,69,6,2.7),(-18,74,6,2.7),(-26,75,5,2.4),(-5,76,5,2.4),(24,30,6,2.6),(29,34,5,2.3),(35,30,6,2.7),(42,33,5,2.3),(24,39,5.5,2.4),(31,42,6,2.7),(39,41,5,2.3),(24,48,6,2.6),(30,52,5,2.3),(48,30,6,2.7),(24,57,5.5,2.4)):z(x+y,boom,x,y,h,r)
+for x,y,h,r in((-60,33,6,2.7),(-66,29.5,5,2.3),(-72,32,6,2.6),(-55,37,5,2.2),(-62,45,6,2.7),(-68,41,5.5,2.4),(-74,38,5,2.2),(-83,57,6,2.7),(-85,64,5,2.3),(-78,52,6,2.6),(-70,51,5,2.2),(-83,71,6,2.7),(-76,72,5,2.3),(-70,72,5.5,2.4),(-37,57,5,2.2),(-37,72,6,2.7),(-44,76,5,2.3),(-50,77,5,2.2),(-31,77,5.5,2.5),(-73,84,6,2.7),(-68,79,5,2.2),(-46,86,5,2.3),(-74,96,6,2.7),(-72,106,5,2.4),(-82,90,5,2.3),(-84,102,6,2.7),(-46,108,5,2.3),(-62,118,6,2.7),(-52,120,5,2.3),(-90,112,6,2.6)):z(x+y,boom,x,y,h,r)
+for x,y in((-61,47),(-49,53),(-62.500,56),(-53.500,71),(-62,81),(-52.500,84),(-66,69.5),(-45,90)):z(x+y,struik,x,y,R.uniform(.7,1.1))
+def container(x,y):
+    for i,c in enumerate(('#127a38','#1779e0','#d98a1a')):
+        doos(x,y+i*2.100,1.500,1.500,0,.18,'#9aa4ab');doos(x+.2,y+.2+i*2.100,1.100,1.100,.18,1.500,c);doos(x+.35,y+.35+i*2.100,.8,.8,1.680,.32,donker(c,.3));gevel(x+.2,y+1.300+i*2.100);g(.25,-1.400,.6,.3,'#0a1c14');einde();sch(x,y+i*2.100,1.500,1.500,1.700)
+z(-63+76,container,-63.2,72.4)
+for x,y in((-61,62),(-50,46.300),(-67,92),(-49,101)):z(x+y,lamp,x,y)
+for x,y in((-52.500,66),(-66.500,97),(-53,104)):z(x+y,bankje,x,y)
 for x,y in((-37,31),(-23,35.8),(-36,36.5),(-22.3,31.5),(-10,46),(-10.500,54),(4.5,51),(-7,58)):z(x+y,struik,x,y,R.uniform(.7,1.1))
-z(-19+35,bankje,-19.5,34.6);z(-5+38,bak,1.5,42.6);z(-12+44,bankje,-31,47.2);z(0,lambda:0)
+z(-19+35,bankje,-19.5,34.6);z(-5+38,bak,1.5,42.6);z(-12+44,bankje,-31,47.2);
 for x,y in((-10,35.4),(-24.500,41.4),(-15.300,49),(-11,67)):z(x+y,lamp,x,y)
-def speel():
-    x,y=-5.5,48.5;sch(x,y,2.2,2.2,3.5)
+def speel(x,y):
+    sch(x,y,2.2,2.2,3.5)
     for a,b in((0,0),(2,0),(0,2),(2,2)):doos(x+a,y+b,.2,.2,0,3.2,'#1779e0')
     doos(x,y,2.2,2.2,1.7,.2,'#ffb21a');poly([(x-.3,y+2.5,3.2),(x+2.5,y+2.5,3.2),(x+1.1,y+1.1,4.6)],'#c4281c');poly([(x+2.5,y-.3,3.2),(x+2.5,y+2.5,3.2),(x+1.1,y+1.1,4.6)],donker('#c4281c'))
     poly([(x+2.2,y+.5,1.85),(x+2.2,y+1.7,1.85),(x+5.6,y+1.7,.25),(x+5.6,y+.5,.25)],'#ffd257');poly([(x+2.2,y+1.7,1.85),(x+2.2,y+1.7,2.3),(x+5.6,y+1.7,.7),(x+5.6,y+1.7,.25)],'#e09a1a')
@@ -244,18 +307,10 @@ def speel():
     a,b=P(x,y+5.2,2.7),P(x+3.4,y+5.2,2.7);A(f'<path d="M{f(a[0])} {f(a[1])}L{f(b[0])} {f(b[1])}" stroke="#127a38" stroke-width="4.500" stroke-linecap="round"/>')
     for u in(1,2.4):
         a,b=P(x+u,y+5.2,2.7),P(x+u,y+5.2,.7);A(f'<path d="M{f(a[0]-3)} {f(a[1])}V{f(b[1])}h7V{f(a[1]+3)}" fill="none" stroke="#20303c" stroke-width="1.500"/>');doos(x+u-.35,y+5,.7,.4,.6,.12,'#d2602a')
-z(46,speel);z(50,mens,1.4,52.4,'#d2602a');z(49,mens,-1.6,54.8,'#1779e0')
-def maaier():
-    x,y=-20.5,60;sch(x,y,1.7,2.6,1.4);doos(x-.3,y+1.9,2.3,1,.15,.35,'#20303c');doos(x,y,1.7,2.5,.4,.75,'#d2602a');doos(x+.35,y+.2,1,.35,1.15,.8,'#20303c');A(f'<g transform="translate(0 {-.75*S})">');k=len(schaduw);mens(x+.8,y+1,'#ffb21a');del schaduw[k:];A('</g>')
-z(41,maaier);z(21,mens,-11.8,40.4,'#1779e0');z(20,mens,-10.4,40.6,'#c4281c');z(8,mens,-37,45.3,'#ffb21a');z(24,fietser,-1,40.2,'#d2602a')
-VOOR=((-9,42.5),(1.5,42.6),(-40,49),(-34.5,50.5),(-10.4,40.6),(-11.8,40.4),(-44,41))
-for k,fn,a in sorted(park,key=lambda t:t[0]):
-    m='v' if a[:2] in VOOR else 'p' if fn is fietser or a[:2] in ((-22,40.5),(-37,45.3)) else ''
-    if m:A(f'<!--{m}-->')
-    n=len(schaduw);fn(*a)
-    if m:A(f'<!--/{m}-->')
-    if m=='p':schaduw[n:]=['<!--p-->'+q+'<!--/p-->' for q in schaduw[n:]]
-n=len(schaduw);A('<!--p-->');auto(10.3,33,'#c4281c',0);A('<!--/p-->');schaduw[n:]=['<!--p-->'+q+'<!--/p-->' for q in schaduw[n:]];auto(14.2,47,'#fffaf0',0);auto(10.3,58,'#1779e0',0)
+z(46,speel,-5.5,48.5);z(50,mens,1.4,52.4,'#d2602a');z(49,mens,-1.6,54.8,'#1779e0')
+z(41,maaier,-20.5,60);z(21,mens,-11.8,40.4,'#1779e0');z(20,mens,-10.4,40.6,'#c4281c');z(8,mens,-37,45.3,'#ffb21a');z(24,fietser,-1,40.2,'#d2602a')
+for k,fn,a in sorted(park,key=lambda t:t[0]):D(fn,*a)
+for q in((14.6,47,'#fffaf0',0),(10.3,58,'#1779e0',0),(14.6,31,'#c4281c',0)):D(auto,*q)
 # pinnen
 A('<!--p-->')
 G='#127a38'
@@ -270,8 +325,17 @@ for q in schaduw:
 s=s.replace('<!--s1-->',sg+''.join(n)+'</g>').replace('<!--s2-->',sg+''.join(zd)+'</g>')
 MAP=sys.argv[1];kop=f'viewBox="0 0 {W} {H}"';schoon=lambda t:re.sub('<!--.*?-->','',t)
 open(MAP+'/poster.svg','w').write(schoon(s))
-film=re.sub('<!--p-->.*?<!--/p-->','',s,flags=re.S)
+film=re.sub('<!--p-->.*?<!--/p-->','',s,flags=re.S);film=re.sub('<rect x="[^"]*" width="[^"]*" height="[^"]*" fill="url\\(#zon\\)"/>','',film)
 open(MAP+'/film.svg','w').write(schoon(film).replace(kop,f'width="{W-FX}" height="{H}" viewBox="{FX} 0 {W-FX} {H}"'))
-# wat voor het karretje langs staat, los en doorzichtig: x -260..500, y 330..830
-defs=s[s.index('<defs>'):s.index('</defs>')+7]
-open(MAP+'/film-voor.svg','w').write('<svg xmlns="http://www.w3.org/2000/svg" width="760" height="500" viewBox="-260 330 760 500">'+defs+schoon(''.join(re.findall('<!--v-->(.*?)<!--/v-->',film,flags=re.S)))+'</svg>')
+import json
+for i in range(5):VEL[f'boom{i}']=(f'<use href="#b{i}" transform="translate({OX} {OY})"/>',56,56,56,56)
+defs=s[s.index('<defs>'):s.index('</defs>')+7];x=y=hoogst=0;meta={};q=[]
+for naam,(t,l,b,rr,on) in VEL.items():
+    b0,h0=l+rr,b+on
+    if x+b0>1000:x,y,hoogst=0,y+hoogst,0
+    meta[naam]=[x,y,b0,h0,l,b];q.append(f'<svg x="{x}" y="{y}" width="{b0}" height="{h0}"><g transform="translate({l-OX} {b-OY})">{schoon(t)}</g></svg>');x+=b0;hoogst=max(hoogst,h0)
+hoog=y+hoogst
+open(MAP+'/film-delen.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="{hoog}" viewBox="0 0 1000 {hoog}">{defs}{"".join(q)}</svg>')
+j=lambda v:json.dumps(v,separators=(',',':'))
+open(MAP+'/film-delen.js','w').write('// Gemaakt door scripts/tekening.py: waar de losse onderdelen op het vel staan [x, y, breed, hoog, voet x, voet y] en waar ze in de stad staan.\n'
+    f'export const VEL = {j(meta)}, VELHOOG = {hoog};\n/** [x, y, hoogte, straal, soort] */\nexport const BOMEN = {j(BOMEN)};\n/** [onderdeel, x, y] */\nexport const DELEN = {j(DELEN)};\n')

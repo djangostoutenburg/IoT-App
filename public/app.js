@@ -562,7 +562,7 @@ let pub = {};
 /** Net ingelogd: eerst de film, terwijl de app erachter alvast klaargaat. Zonder film of als hij mislukt gewoon meteen de app. */
 async function binnen() {
   const film = await import('./film.js').catch(() => null); if (!film || film.stil()) return start();
-  $('.login')?.classList.add('vertrekt'); film.speel(); await new Promise(r => setTimeout(r, 650)); start();
+  $('.login')?.classList.add('vertrekt'); film.speel(true); await new Promise(r => setTimeout(r, 650)); start();
 }
 function login(mode = 'login') {
   source?.close?.(); map?.remove(); map = null; openId = null; view = null;

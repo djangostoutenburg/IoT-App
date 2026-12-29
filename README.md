@@ -72,7 +72,7 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 
 ### Inlogscherm en film
 
-De stad op het inlogscherm is getekend door `scripts/tekening.py` (`python3 scripts/tekening.py public`). `public/film.js` laat daar een karretje doorheen rijden: achter het inlogscherm eindeloos, en na het inloggen één keer over het hele scherm. Wie bewegende beelden heeft uitgezet, ziet alleen de stilstaande tekening.
+De stad op het inlogscherm is getekend door `scripts/tekening.py` (`python3 scripts/tekening.py public`). `public/film.js` laat daar een karretje doorheen rijden: achter het inlogscherm het eerste deel, één keer, en na het inloggen gaat dezelfde rit verder over het hele scherm. Wie bewegende beelden heeft uitgezet, ziet alleen de stilstaande tekening.
 
 ### Planning
 
