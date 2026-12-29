@@ -51,7 +51,7 @@ window.borPreview = {
     const vrij = S.devices.filter(d => d.type === 'bin' && !lijst('bewoners').some(b => b.device === d.id && b.status !== 'klaar')).map(d => ({ d, v: bekijk(d).d.value ?? 0 })).sort((a, b) => a.v - b.v), { d } = vrij[Math.floor(Math.random() * Math.min(5, vrij.length))] ?? {};
     need(d, 'Alle bakken zijn al gemeld'); (zaken.bewoners ??= []).push({ id: next++, soort: 'vol', tekst: 'Er past niets meer bij', device: d.id, bord: lijst('borden').find(b => b.device === d.id)?.id, ts: Date.now(), status: 'open' }); ping(); return d.name;
   },
-  kaart, demo: !!DEMO, vrij: VRIJ, rondleiding: !!DEMO && !VRIJ, live: f => { ping = f; },
+  kaart, demo: !!DEMO, vrij: VRIJ, auto: VRIJ ? DEMO.auto : null, rondleiding: !!DEMO && !VRIJ, live: f => { ping = f; },
   api: async (method, path, body) => {
     if (DEMO && !VRIJ && method !== 'GET' && !DEMO_MAG.test(path)) throw new Error('Dit kan niet in de demo');
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) { const r = await fn(...x.slice(1), body); if (method !== 'GET') save(); return r; } }

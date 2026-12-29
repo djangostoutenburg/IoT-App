@@ -518,7 +518,7 @@ const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { re
 const straat = werk({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, R, api, can, byId, refresh, rijd: ids => navi.ronde(ids), stops: () => ronde.stops(), opKaart: id => home.act.opkaart({ dataset: { id } }), visit: e => act.visit(e) });
 const plan = planner({ get S() { return S; }, get P() { return P; }, get view() { return view; }, tel: () => TEL.matches, R, api, can, byId, load, go, visit: e => act.visit(e), open: openDevice, opKaart: id => home.act.opkaart({ dataset: { id } }) });
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
-const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
+const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, auto: PRE?.auto, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
 const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, ritten: () => straat.ritten(), open: openDevice, rijd: ids => navi.ronde(ids) });
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load });
 const telOp = (k, n) => { tellers[k] = n; tellen(); };
@@ -614,7 +614,7 @@ async function start(vooraf) {
   }
   if (!PRE?.demo) gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
   if (PRE?.demo) history.replaceState(null, '', '#kaart');
-  shell(); go(); if (PRE?.vrij) demobalk({ PRE, act }); else if (PRE?.demo) import('./uitleg.js').then(u => u.uitleg({ get S() { return S; }, act }));
+  shell(); go(); if (PRE?.vrij) demobalk({ PRE, act, R, get S() { return S; }, ronde: ids => navi.ronde(ids) }); else if (PRE?.demo) import('./uitleg.js').then(u => u.uitleg({ get S() { return S; }, act }));
   if (!S.bewaard) live(); post.start(); hulp.start(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
 }
 /** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */

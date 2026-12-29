@@ -80,7 +80,7 @@ export function navigatie(x) {
     }
     function verder() {
       const k = komt()[0]; n.bak = null; if (k !== undefined) return naar(k, true);
-      if (n.draait) draaiUit(); n.beurt++; n.fase = 'af'; [wit, witKop, weg, wegKop, voet].forEach(y => y.setLatLngs([])); lijn = null; later.clearLayers(); n.vooruit = (n.vooruit ?? 0) + 1; n.tip = ookVol()[0]; klaar(); window.speechSynthesis?.cancel(); if (!rit.length && !n.tip) return sluit(); if (rit.length) spreek('De ronde is klaar'); pins(); toon();
+      if (n.draait) draaiUit(); n.beurt++; n.fase = 'af'; rijd(); [wit, witKop, weg, wegKop, voet].forEach(y => y.setLatLngs([])); lijn = null; later.clearLayers(); n.vooruit = (n.vooruit ?? 0) + 1; n.tip = ookVol()[0]; klaar(); window.speechSynthesis?.cancel(); if (!rit.length && !n.tip) return sluit(); if (rit.length) spreek('De ronde is klaar'); pins(); toon();
     }
     async function leeg(i) {
       const d = x.byId(i), r = d.type === 'bin' ? await x.vraag(i) : {}, vol = r?.vol; if (!r || n.dood || klaarMet(d)) return; af.set(i, 'leeg');
@@ -205,15 +205,16 @@ export function navigatie(x) {
     /* ---------- rekenen ---------- */
     async function reken(stil) {
       const beurt = ++n.beurt; laatst = Date.now();
-      if (!stil) { n.fase = 'reken'; n.route = null; toon(); }
+      if (!stil) { n.fase = 'reken'; n.route = null; rijd(); toon(); }
       try {
         const r = await zoekRoute(net, n.plek, doel, n.wat);
         if (n.dood || beurt !== n.beurt) return;
         n.route = r; n.langs = 0; n.los = 0; n.gezegd.clear(); teken();
-        if (stil) { spreek('Nieuwe route. ' + r.stappen[0].tekst); meet(); voed(); } else { n.fase = 'kijk'; vooruit(); if (direct && !n.vast) n.start(); else { toon(); heel(); } direct = false; }
+        if (stil) { spreek('Nieuwe route. ' + r.stappen[0].tekst); meet(); voed(); rijd(); } else { n.fase = 'kijk'; vooruit(); if (direct && !n.vast) n.start(); else { toon(); heel(); } direct = false; }
       } catch (e) { if (n.dood || beurt !== n.beurt) return; if (stil) return toast('Nieuwe route lukt nu niet, we proberen het zo weer'); fout(e instanceof TypeError ? 'De wegenkaart is niet bereikbaar. Controleer je verbinding.' : e.message); }
       toon();
     }
+    const rijd = () => x.auto?.rijd(n.fase === 'rijden' && !n.dood ? n.route.punten : null, n.wat); // alleen in de demo: daar rijdt een nagedane auto de route
     const fout = (t, tik = false) => { n.fase = 'fout'; n.fout = t; n.tik = tik; toon(); };
     function start(p) { n.plek = p; n.nu = null; zetIk(null); reken(); }
 
@@ -233,7 +234,7 @@ export function navigatie(x) {
       n.dichtbij = recht < 25;
       const tegen = meting?.v > 3 && meting.koers !== null && n.koers !== null && o.ver > 12 && Math.abs(((meting.koers - n.koers + 540) % 360 + 360) % 360 - 180) > 60; // je bent een andere straat ingereden
       if (o.ver <= marge && !tegen) { n.langs = o.langs; n.los = 0; } else n.los++;
-      if (n.dichtbij || o.ver <= marge && rest() < (n.wat === 'auto' ? 25 : 12)) { n.fase = 'er'; draaiUit(); spreek(r.voet > 25 && !n.dichtbij ? `Loop de laatste ${zeg(r.voet)} naar ${doel.name}` : 'Je bent er'); klaar(); return; }
+      if (n.dichtbij || o.ver <= marge && rest() < (n.wat === 'auto' ? 25 : 12)) { n.fase = 'er'; rijd(); draaiUit(); spreek(r.voet > 25 && !n.dichtbij ? `Loop de laatste ${zeg(r.voet)} naar ${doel.name}` : 'Je bent er'); klaar(); return; }
       if (n.los >= 3 && Date.now() - laatst > 6000) { reken(true); return; }
       if (n.los) return;
       const s = volgende(), ver = s.op - n.langs, [ruim, dicht] = VOORAF[n.wat], nr = r.stappen.indexOf(s);
@@ -261,13 +262,13 @@ export function navigatie(x) {
     const wakker = async () => { if (n.fase === 'rijden' && document.visibilityState === 'visible') waker = await navigator.wakeLock?.request('screen').catch(() => null); };
     document.addEventListener('visibilitychange', wakker);
     function klaar() { waker?.release?.(); waker = null; }
-    map.on('unload', () => { n.dood = true; cancelAnimationFrame(beeld); meetlat.disconnect(); clearTimeout(n.grof); if (wacht !== null) navigator.geolocation.clearWatch(wacht); klaar(); document.removeEventListener('visibilitychange', wakker); window.speechSynthesis?.cancel(); });
+    map.on('unload', () => { n.dood = true; rijd(); cancelAnimationFrame(beeld); meetlat.disconnect(); clearTimeout(n.grof); if (wacht !== null) navigator.geolocation.clearWatch(wacht); klaar(); document.removeEventListener('visibilitychange', wakker); window.speechSynthesis?.cancel(); });
 
     Object.assign(n, {
       leeg, sla, eerst(i) { af.delete(i); if (rit.length && !rit.includes(i)) rit.splice(Math.max(0, rit.indexOf(id)) + (af.has(id) ? 1 : 0), 0, i); naar(i, true); }, dicht() { n.bak = null; toon(); },
       allemaal() { const l = [doel, ...ookVol().slice(0, 24)]; af.clear(); rit = [id, ...volgorde(l.map(a => l.map(b => km(a, b)))).map(k => l[k].id)]; pins(); toon(); vooruit(); heel(); },
       start() { n.fase = 'rijden'; n.volg = true; n.lijst = n.info = false; const [een, twee] = n.route.stappen, snel = twee.soort !== 'doel' && twee.op < VOORAF[n.wat][0];
-        if (snel) n.gezegd.add('1v').add('1n'); spreek((rit.length > 1 ? `${af.size ? 'Volgende stop' : 'Eerste stop'}: ${doel.name}. ` : '') + een.tekst + (snel ? `. Over ${zeg(twee.op)}: ${twee.tekst}` : '')); meet(); if (n.fase === 'rijden') { wakker(); toon(); n.nu = null; n.eigenZ = null; rij.begin(n.koers); rij.route(lijn); kop = null; meting = { v: null, koers: null, t: performance.now() }; voed(); zetIk(n.koers); volgMij(); rol(); } else toon(); },
+        if (snel) n.gezegd.add('1v').add('1n'); spreek((rit.length > 1 ? `${af.size ? 'Volgende stop' : 'Eerste stop'}: ${doel.name}. ` : '') + een.tekst + (snel ? `. Over ${zeg(twee.op)}: ${twee.tekst}` : '')); meet(); if (n.fase === 'rijden') { wakker(); toon(); n.nu = null; n.eigenZ = null; rij.begin(n.koers); rij.route(lijn); kop = null; meting = { v: null, koers: null, t: performance.now() }; voed(); zetIk(n.koers); volgMij(); rol(); rijd(); } else toon(); },
       draai() { meedraaien = !meedraaien; schrijf('bor-draai', meedraaien ? 'aan' : 'uit'); n.volg = true; if (!meedraaien) draaiUit(); toon(); },
       kies(v) { n.wat = v; schrijf(KEUS, v); n.plek ? reken() : toon(); },
       opnieuw() { n.plek && !n.vast ? reken() : zoekPlek(); }, midden() { n.volg = true; n.eigenZ = null; if (!meedraaien) volgMij(); toon(); }, toon,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { baan, kijkhoogte, rijder } from '../shared/rijden.js';
+import { baan, bestuurder, kijkhoogte, rijder } from '../shared/rijden.js';
 import { meter } from '../shared/weg.js';
 
 // Eerst 700 meter naar het noorden, dan rechtsaf.
@@ -33,4 +33,11 @@ test('rijden: van de route af en terug zonder sprong, stil is stil, en zonder sn
 test('rijden: zoomt in bij een bocht en uit op de snelweg', () => {
   assert.equal(kijkhoogte('auto', 28, undefined, 16), 15); assert.equal(kijkhoogte('auto', 8), 17); assert.equal(kijkhoogte('auto', 13), 16); assert.equal(kijkhoogte('auto', 13, 50, 16), 17);
   assert.deepEqual([kijkhoogte('auto', 10.5, undefined, 17), kijkhoogte('auto', 10.5, undefined, 16)], [17, 16], 'springt niet heen en weer');
+});
+
+test('de auto in de demo: remt voor de bocht, springt niet en komt aan', () => {
+  const b = bestuurder(weg.punten), l = [b.nu()]; for (let i = 0; i < 4000 && !l.at(-1).klaar; i++) l.push(b.stap(.1));
+  assert.ok(l.at(-1).klaar); assert.ok(l.length / 10 < 200, `${l.length / 10} seconden`); assert.ok(Math.max(...l.map(x => x.v)) <= 12.5); assert.ok(Math.max(...passen(l)) < 1.4);
+  const hoek = l.reduce((a, x) => Math.abs(x.s - weg.op[2]) < Math.abs(a.s - weg.op[2]) ? x : a); assert.ok(hoek.v < 6, `door de bocht met ${hoek.v}`);
+  const c = bestuurder(weg.punten); c.vooruit(); assert.ok(Math.abs(c.nu().s - (weg.lang - 130)) < 1);
 });

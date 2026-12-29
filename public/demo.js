@@ -1,5 +1,6 @@
 // De demo op /demo: de echte app met verzonnen gegevens. Alles staat alleen in het geheugen. Ververs je de pagina, dan begint hij opnieuw.
 import { PLEKKEN } from './demo-plekken.js';
+import { demoauto } from './demorit.js';
 import { limiet } from './shared/abonnement.js';
 import { nieuwBord } from './shared/extra.js';
 import { dagVan, plusDag } from './shared/plan.js';
@@ -30,8 +31,7 @@ const devices = PLEKKEN.map(([type, lat, lng, vorm]) => {
   const g = devices.find(d => d.type === 'gras'); if (g) vakkenVan(g.config.vorm).forEach((v, i, l) => i < l.length * .6 && visits[g.id].unshift({ by: TEAM[1].name, ts: nu - 3 * 36e5, vak: v.k }));
 }
 // De demo vraagt niet waar je bent: je staat zogenaamd in de voorbeeldwijk, zodat rondes en navigatie werken.
-const hier = f => f({ coords: { latitude: PLEK[0], longitude: PLEK[1], accuracy: 8, speed: 0, heading: null }, timestamp: Date.now() });
-Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: f => { setTimeout(hier, 50, f); }, watchPosition: f => { setTimeout(hier, 50, f); return 1; }, clearWatch() {} } });
+const AUTO = demoauto(PLEK); Object.defineProperty(navigator, 'geolocation', { configurable: true, value: AUTO.gps });
 const van = (type, n) => devices.filter(d => d.type === type)[n], probleem = (d, soort, tekst, uren, extra) => ({ id: id++, soort, tekst, project: 1, device: d.id, lat: d.lat, lng: d.lng, foto: false, by: uit(TEAM).name, ts: nu - uren * 36e5, status: 'open', ...extra });
 const burger = (d, soort, tekst, uren, extra) => ({ id: id++, soort, tekst, device: d.id, bord: borden.find(b => b.device === d.id)?.id, ts: Math.round(nu - uren * 36e5), status: 'open', ...extra });
 const klaar = (d, soort, tekst, dagen) => probleem(d, soort, tekst, dagen * 24, { status: 'klaar', klaar_by: uit(TEAM).name, klaar_ts: nu - (dagen - 1) * DAG });
@@ -39,7 +39,7 @@ const WIE = sessionStorage.getItem('bor-demo') === 'vrij' ? 'Sam (voorbeeld)' : 
 const VRIJ = sessionStorage.getItem('bor-demo') === 'vrij', me = { id: 0, name: VRIJ ? 'Sam (voorbeeld)' : 'Bezoeker', email: 'demo@voorbeeld.invalid', role: 'beheerder', rechten: ALLES, hoofd: false, tot: 0, zonder: VRIJ ? [] : ['project', 'stijl', 'pas', 'weg', 'code', 'blok', 'regels'], org: 0 }, org = { name: 'Voorbeeldgemeente', plan: 'team', extra: {}, zonder: [], vanaf: 0, tot: 0, demo: false, has_token: false, webhook_url: null };
 let regel = 1;
 window.borDemo = {
-  vrij: VRIJ, // het hoofdaccount geeft zelf een demo: alles werkt, zonder rondleiding
+  auto: AUTO, vrij: VRIJ, // het hoofdaccount geeft zelf een demo: alles werkt, zonder rondleiding
   state: { me, org: { ...org, limiet: limiet(org) }, tiles: 'pdok', projects: [], devices: [], alerts: [], problemen: [], ritten: [], klussen: [], visits: [], borden: {}, geblokkeerd: [], nfc: [], rules: Object.entries(TYPES).flatMap(([type, t]) => t.rules.map(r => ({ id: regel++, type, ...r, enabled: 1 }))) },
   keep: {
     next: 5000, team: TEAM, devices, visits, projects: [{ id: 1, kind: 'wijk', name: 'Voorbeeldwijk', lat: PLEK[0], lng: PLEK[1], zoom: 15 }],
