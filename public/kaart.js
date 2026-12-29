@@ -134,7 +134,7 @@ export const Names = L.Renderer.extend({
   _destroyContainer() { this.run = 0; this._container.remove(); delete this._container; },
   _update() {
     if (this._map._animatingZoom && this._bounds) return;
-    this.options.padding = this._map.draai === undefined ? .25 : .1; // een gedraaide kaart is al groter dan het scherm
+    this.options.padding = this._map.draai === undefined ? .25 : .07; // een gedraaide kaart is al groter dan het scherm
     L.Renderer.prototype._update.call(this); // bepaalt het gebied
     const map = this._map, z = map.getZoom(), run = this.run = (this.run || 0) + 1, b = this._bounds, size = b.getSize(), o = map.getPixelOrigin().add(b.min), x1 = o.x + size.x, y1 = o.y + size.y;
     if (this.z !== z) { this.z = z; this._container.width = 0; } // namen van het vorige niveau staan verkeerd
@@ -142,7 +142,7 @@ export const Names = L.Renderer.extend({
     const pick = (l, layers, fb) => area(this.get, z, l, o.x, o.y, x1, y1, fb).then(ts => ts.flatMap(q => q.t.labels.filter(a => layers.includes(a.layer)).map(a => ({ ...a, q }))));
     Promise.all([pick(lv, ['annotaties'], true), z >= 14 ? pick(nl, ['straatnamen', 'straten'], false) : [], z >= 8 ? pick(water, ['waterlabellijn'], false) : []]).then(all => {
       if (run !== this.run || !this._container) return;
-      const groot = map.schaal ?? 1, el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1) * groot, Math.sqrt((map.rijdt ? 9e6 : 14e6) / (size.x * size.y))); // iPhones weigeren een groter doek
+      const groot = map.schaal ?? 1, el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1) * groot, Math.sqrt(14e6 / (size.x * size.y))); // iPhones weigeren een groter doek
       el.width = size.x * dpr; el.height = size.y * dpr; el.style.width = size.x + 'px'; el.style.height = size.y + 'px';
       L.DomUtil.setPosition(el, b.min);
       const ctx = el.getContext('2d'); ctx.setTransform(dpr / groot, 0, 0, dpr / groot, 0, 0);

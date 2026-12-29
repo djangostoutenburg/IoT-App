@@ -61,9 +61,11 @@ export function rijder() {
   };
 }
 
-/** Hoe ver ingezoomd: dichtbij in de stad en bij een bocht, verder weg als je hard rijdt. */
-export function kijkhoogte(wat, v, bocht = Infinity) {
-  if (wat === 'lopen') return 18.4;
-  const rustig = wat === 'fiets' ? 18 : 17.7 - 1.5 * Math.max(0, Math.min(1, (v * 3.6 - 20) / 80)), dicht = wat === 'fiets' ? 18.4 : 17.95;
-  return v > 24 ? rustig : rustig + (dicht - rustig) * Math.max(0, Math.min(1, (190 - bocht) / 120));
+/** Hoe ver ingezoomd: dichterbij in de straat en bij een bocht, verder weg als je harder rijdt. Altijd een heel niveau, want alleen dan is de kaart niet opgerekt en dus scherp.
+    nu: het niveau van dit moment, zodat de kaart niet heen en weer springt rond een grens. */
+export function kijkhoogte(wat, v, bocht = Infinity, nu = 17) {
+  if (wat !== 'auto') return wat === 'lopen' ? 18 : 17;
+  const kmu = v * 3.6;
+  if (kmu > (nu <= 15 ? 80 : 90)) return 15;
+  return kmu < (nu >= 17 ? 42 : 34) || bocht < (nu >= 17 ? 230 : 160) ? 17 : 16;
 }

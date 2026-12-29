@@ -143,7 +143,7 @@ export function navigatie(x) {
       map.setView(hier(), map.getZoom(), { animate: false }); n.bij = null;
     }
     function draaiAan() {
-      if (n.draait) return; n.draait = true; n.hoek ??= 0; map.draai = 0; n.getekend = 0; n.scheef = null; n.Z = null; n.eigenZ = null; n.basis = n.wat === 'auto' ? 17 : 18;
+      if (n.draait) return; n.draait = true; n.hoek ??= 0; map.draai = 0; n.getekend = 0; n.scheef = null; n.Z = null; n.eigenZ = null; n.basis = n.wat === 'lopen' ? 18 : 17; n.namenG = 1;
       map.stop(); map.setView(hier(), n.basis, { animate: false }); GREEP.forEach(g => map[g]?.disable()); maat(); vlak.classList.add('draait');
     }
     function draaiUit() {
@@ -176,15 +176,15 @@ export function navigatie(x) {
     function camera(r, p, dt, t) {
       const k = r.koers ?? -n.hoek; n.scheef ??= ((n.hoek + k + 540) % 360 + 360) % 360 - 180; n.scheef *= Math.exp(-dt / .35);
       const d = ((n.scheef - k - n.hoek + 540) % 360 + 360) % 360 - 180; n.hoek += d;
-      const s = r.s === null ? null : n.route.stappen.find(y => y.op > r.s), Z = n.eigenZ ?? kijkhoogte(n.wat, r.v, s && s.soort !== 'doel' ? s.op - r.s : undefined);
-      n.Z = n.Z === null ? Math.max(n.basis, Z) : n.Z + (Z - n.Z) * (1 - Math.exp(-dt / 1.1));
-      const basis = n.Z < n.basis ? Math.floor(n.Z) : n.Z > n.basis + 1.08 ? Math.floor(n.Z) : n.basis;
+      const s = r.s === null ? null : n.route.stappen.find(y => y.op > r.s), Z = n.eigenZ ?? kijkhoogte(n.wat, r.v, s && s.soort !== 'doel' ? s.op - r.s : undefined, n.basis);
+      n.Z = n.Z === null ? Math.max(n.basis, Z) : n.Z + (Z - n.Z) * (1 - Math.exp(-dt / .6)); if (Math.abs(Z - n.Z) < .015) n.Z = Z;
+      const basis = n.Z < n.basis - .05 ? Math.floor(n.Z) : n.Z >= n.basis + .97 ? Math.floor(n.Z + .03) : n.basis;
       if (basis !== n.basis && !map._animatingZoom) { n.basis = basis; n.zelf = true; map.setView(p, basis, { animate: false }); n.zelf = false; n.bij = null; }
       const groot = map.schaal = Math.max(1, 2 ** (n.Z - n.basis)), m = map.getSize();
       vlak.style.transform = `rotate(${n.hoek.toFixed(2)}deg) scale(${groot.toFixed(4)})`; map.draai = n.hoek * Math.PI / 180;
       if (!(Math.abs(n.hoek - n.gezet) < .4 && Math.abs(groot - n.gezetG) < .01)) { n.gezet = n.hoek; n.gezetG = groot; el.style.setProperty('--draai', n.hoek.toFixed(1) + 'deg'); el.style.setProperty('--klein', (1 / groot).toFixed(3)); } // houdt pinnen rechtop en even groot
       schuif(p, m.x / 2, m.y / 2, t);
-      const scheef = Math.abs(n.hoek - n.getekend); if (scheef > 14 && !(t - n.namenT < 350) || scheef > 4 && !(t - n.namenT < 1200)) { n.getekend = n.hoek; n.namenT = t; map.fire('draai'); }
+      const scheef = Math.abs(n.hoek - n.getekend); if (scheef > 14 && !(t - n.namenT < 350) || (scheef > 4 || Math.abs(groot - n.namenG) > .04) && !(t - n.namenT < 800)) { n.getekend = n.hoek; n.namenG = groot; n.namenT = t; map.fire('draai'); }
     }
     map.on('zoomend', () => { if (n.draait && !n.zelf && map.getZoom() !== n.basis) { const d = map.getZoom() - n.basis; n.basis += d; n.eigenZ = n.Z += d; n.bij = null; } }); // zelf + of - gedrukt: dan blijft het zo
     // Slepen zet de kaart weer recht, zodat je vrij kunt rondkijken.
@@ -194,7 +194,7 @@ export function navigatie(x) {
     const naast = () => { const r = ruimte(); return [x.tel() ? 0 : (r.paddingTopLeft[0] - r.paddingBottomRight[0]) / 2, x.tel() ? (r.paddingBottomRight[1] - 150) / 2 : 0]; };
     /** Zet je plek recht en op de juiste hoogte in beeld. Onderweg neemt lus het daarna over. */
     function volgMij() {
-      const z = n.wat === 'auto' ? 17 : 18, [dx, dy] = naast(); if (map.getSize().x) map.setView(map.unproject(map.project(hier(), z).add([-dx, dy]), z), z, { animate: false }); n.bij = null;
+      const z = n.wat === 'lopen' ? 18 : 17, [dx, dy] = naast(); if (map.getSize().x) map.setView(map.unproject(map.project(hier(), z).add([-dx, dy]), z), z, { animate: false }); n.bij = null;
     }
 
     /* ---------- rekenen ---------- */

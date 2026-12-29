@@ -31,5 +31,6 @@ test('rijden: van de route af en terug zonder sprong, stil is stil, en zonder sn
   const z = rijder(); z.route(weg); const l = rit(z, 20, 10, f => ({ ...f, v: null })); assert.ok(Math.abs(l.at(-1).v - 10) < .5); assert.ok(Math.abs(l.at(-1).s - 200) < 5);
 });
 test('rijden: zoomt in bij een bocht en uit op de snelweg', () => {
-  assert.ok(kijkhoogte('auto', 28) < 16.5); assert.ok(kijkhoogte('auto', 8) > 17.2); assert.ok(kijkhoogte('auto', 13, 50) > kijkhoogte('auto', 13));
+  assert.equal(kijkhoogte('auto', 28, undefined, 16), 15); assert.equal(kijkhoogte('auto', 8), 17); assert.equal(kijkhoogte('auto', 13), 16); assert.equal(kijkhoogte('auto', 13, 50, 16), 17);
+  assert.deepEqual([kijkhoogte('auto', 10.5, undefined, 17), kijkhoogte('auto', 10.5, undefined, 16)], [17, 16], 'springt niet heen en weer');
 });
