@@ -6,7 +6,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
 import { LEER, berichtBewoner, berichtKlus, berichtOchtend, berichtRit, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
-import { planVandaag } from './shared/plan.js';
+import { planVandaag, werkVoor } from './shared/plan.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
 const db = getFirestore(), geheim = db.doc('geheim/push');
@@ -56,7 +56,11 @@ export const ochtend = onSchedule({ schedule: '0 7 * * *', timeZone: 'Europe/Ams
   for (const o of (await db.collection('orgs').get()).docs) {
     if ((await o.ref.collection('push').limit(1).get()).empty) continue; // niemand krijgt meldingen
     const vol = q => q.where('status', '==', 'open').where('soort', '==', 'vol').get(), [d, l, kl, p, b] = await Promise.all([o.ref.collection('devices').get(), o.ref.collection('acties').where('ts', '>', Timestamp.fromMillis(nu - LEER)).get(), o.ref.collection('klussen').where('status', '==', 'open').get(), vol(o.ref.collection('problemen')), vol(db.collection('bewoners').where('org', '==', o.id))]);
-    const assets = d.docs.map(y => ({ ...y.data(), id: Number(y.id) })), acties = l.docs.map(ms), plan = planVandaag(assets, kl.docs.map(ms), acties, nu), eigen = assets.filter(y => !plan.elders.has(y.id)), beurten = [...plan.extra, ...beurtenVandaag(eigen, acties, nu)], bakken = volleBakken(eigen, acties, [...p.docs, ...b.docs].map(ms), regels(o.data().rules), nu);
-    if (bakken.length || beurten.length) await stuur(o.id, berichtOchtend(bakken, beurten));
+    const alle = d.docs.map(y => ({ ...y.data(), id: Number(y.id) })), acties = l.docs.map(ms), klussen = kl.docs.map(ms), gemeld = [...p.docs, ...b.docs].map(ms), wetten = regels(o.data().rules), leden = (await db.collection('users').where('org', '==', o.id).get()).docs;
+    for (const u of leden) { // een beheerder ziet al het werk, een ander alleen het eigen werk en wat nog niet is verdeeld
+      const mijn = u.data().role === 'beheerder' ? { assets: alle, klussen } : werkVoor(u.id, alle, klussen), plan = planVandaag(mijn.assets, mijn.klussen, acties, nu), eigen = mijn.assets.filter(y => !plan.elders.has(y.id));
+      const beurten = [...plan.extra, ...beurtenVandaag(eigen, acties, nu)], bakken = volleBakken(eigen, acties, gemeld, wetten, nu);
+      if (bakken.length || beurten.length) await stuur(o.id, berichtOchtend(bakken, beurten), s => s.uid === u.id);
+    }
   }
 });

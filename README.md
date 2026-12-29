@@ -72,7 +72,7 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 
 ### Planning
 
-De beurten komen uit de assets zelf (`shared/beurt.js`, `shared/schatting.js`). `shared/plan.js` verdeelt ze over de dagen en voegt toe wat in `klussen` staat: een beurt die is verplaatst of toegewezen (zonder titel), of een losse klus (met titel). Een verplaatste beurt vervalt zodra het werk is gedaan; daarna telt het vaste ritme weer. Plannen mag wie het recht `ronde` heeft, afvinken iedereen met `werk`.
+De beurten komen uit de assets zelf (`shared/beurt.js`, `shared/schatting.js`). `shared/plan.js` verdeelt ze over de dagen en voegt toe wat in `klussen` staat: een beurt die is verplaatst of toegewezen (zonder titel), een losse klus (met titel), of per project wie welk soort werk of welke asset altijd doet (`vast`). Een verplaatste beurt vervalt zodra het werk is gedaan; daarna telt het vaste ritme weer. Plannen mag wie het recht `ronde` heeft, afvinken iedereen met `werk`.
 
 ### Pushberichten
 

@@ -84,10 +84,10 @@ service cloud.firestore {
         allow update: if (recht(org, 'werk') || recht(org, 'ronde')) && afgerond();
         allow delete: if recht(org, 'weg');
       }
-      // De planning: een beurt die is verplaatst of toegewezen (zonder titel), of een losse klus. Afvinken mag iedereen die buiten werkt.
+      // De planning: een beurt die is verplaatst of toegewezen (zonder titel), een losse klus, of wie welk werk altijd doet (vast). Afvinken mag iedereen die buiten werkt.
       match /klussen/{id} {
         allow read: if lid(org);
-        allow create: if recht(org, 'ronde') && vers() && request.resource.data.keys().hasOnly(['titel', 'notitie', 'device', 'project', 'dag', 'voor', 'voor_naam', 'by', 'ts', 'status']) && request.resource.data.status == 'open' && klus();
+        allow create: if recht(org, 'ronde') && vers() && request.resource.data.keys().hasOnly(['titel', 'notitie', 'device', 'project', 'dag', 'voor', 'voor_naam', 'by', 'ts', 'status', 'vast']) && request.resource.data.get('vast', {}) is map && request.resource.data.get('vast', {}).size() <= 5000 && request.resource.data.status == 'open' && klus();
         allow update: if (recht(org, 'ronde') && resource.data.status == 'open' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['titel', 'notitie', 'device', 'dag', 'voor', 'voor_naam']) && klus()) || ((recht(org, 'werk') || recht(org, 'ronde')) && afgerond());
         allow delete: if recht(org, 'ronde') || recht(org, 'weg');
         function klus() { let k = request.resource.data; return k.titel is string && k.titel.size() <= 80 && k.notitie is string && k.notitie.size() <= 300 && k.dag is string && k.dag.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && k.voor is string && k.voor.size() <= 128 && k.voor_naam is string && k.voor_naam.size() <= 120; }
