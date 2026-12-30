@@ -1,0 +1,20 @@
+rules_version = '2';
+// De foto's: orgs/<bedrijf>/fotos/<nummer>. Dezelfde rechten als in firestore.rules; wie wat mag staat bij de gebruiker in Firestore.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function ik() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    function eigen(org) { return request.auth != null && ik().org == org && ik().get('uit', false) == false && ik().get('dicht', false) == false; }
+    function loopt() { return ik().get('tot', 0) == 0 || ik().get('tot', 0) > request.time.toMillis(); }
+    function recht(org, r) { return eigen(org) && loopt() && (ik().role == 'beheerder' || r in ik().get('rechten', ik().role == 'medewerker' ? ['werk', 'meld', 'ticket'] : [])); }
+    // Meekijken door het hoofdaccount, zolang de klant dat goedvindt. Een regel mag hooguit twee documenten lezen: daarom eerst dit, en dan pas eigen().
+    function hoofd() { return request.auth != null && hashing.sha256(request.auth.token.email.lower()).toHexString().lower() == '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'; }
+    function hulp(org) { return firestore.get(/databases/(default)/documents/hulp/$(org)).data; }
+    function gever(org) { return firestore.get(/databases/(default)/documents/users/$(hulp(org).uid)).data; }
+    function helpt(org) { return hoofd() && firestore.exists(/databases/(default)/documents/hulp/$(org)) && hulp(org).tot > request.time.toMillis() && gever(org).org == org && gever(org).get('uit', false) == false && gever(org).get('dicht', false) == false; }
+    match /orgs/{org}/fotos/{id} {
+      allow get: if helpt(org) || eigen(org);
+      allow create: if resource == null && (recht(org, 'meld') || recht(org, 'werk')) && id.matches('^[0-9]{1,17}[vn]?$') && request.resource.contentType == 'image/jpeg' && request.resource.size > 0 && request.resource.size <= 400000;
+      allow delete: if recht(org, 'weg');
+    }
+  }
+}

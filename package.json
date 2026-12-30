@@ -17,7 +17,7 @@
     "stations": "node scripts/stations.js",
     "test": "node --disable-warning=ExperimentalWarning --test",
     "firebase": "node scripts/online.js",
-    "test:firebase": "npx -y firebase-tools@16 emulators:exec --project bor-iot --only auth,firestore \"node scripts/firebase-regels.js\"",
+    "test:firebase": "npx -y firebase-tools@16 emulators:exec --project bor-iot --only auth,firestore,storage \"node scripts/firebase-regels.js\"",
     "firebase:push": "node scripts/push.js && npm --prefix functions install --no-audit --no-fund && npx -y firebase-tools@16 deploy --only functions"
   }
 }

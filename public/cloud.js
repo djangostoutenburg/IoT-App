@@ -1,5 +1,6 @@
 // De app op Firebase: inloggen via Authentication, gegevens in Firestore. Biedt app.js dezelfde aanroepen als de eigen server.
 import * as F from './vendor/firebase.js';
+import { fotokast } from './fotokast.js';
 import { interesseVan } from './shared/interesse.js';
 import { antwoordVan, beantwoordbaar, voorKlant } from './shared/offerte.js';
 import { TARIEF, openbaar } from './shared/prijs.js';
@@ -16,7 +17,7 @@ import { GEENHULP, geldig, hulpMag, hulpRechten, hulpTekst } from './shared/hulp
 import { LEER, VERS, bekijkBak, isVol } from './shared/schatting.js';
 import { duid, meldingen, opgepakt, vakken, verwacht } from './shared/toets.js';
 
-const app = F.initializeApp(FIREBASE), auth = F.getAuth(app), db = F.getFirestore(app);
+const app = F.initializeApp(FIREBASE), auth = F.getAuth(app), db = F.getFirestore(app), bestanden = fotokast({ bak: FIREBASE.storageBucket, sleutel: () => auth.currentUser.getIdToken() });
 if (location.hostname === '127.0.0.1') { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 const DAG = 864e5, BEWAAR = 30 * DAG, ok = { ok: true };
 const need = (goed, msg) => { if (!goed) throw new Error(msg); return true; };
@@ -214,12 +215,13 @@ const kistje = () => ({
   open: soort => L[soort], klaar: async soort => uit(await wacht(F.getDocs(F.query(...bron(soort), F.orderBy('klaar_ts', 'desc'), F.limit(50))))),
   tussen: async (soort, van, tot) => uit(await wacht(F.getDocs(F.query(...bron(soort), F.where('ts', '>=', F.Timestamp.fromMillis(van)), F.where('ts', '<', F.Timestamp.fromMillis(tot)))))),
   zet: async (soort, id, o) => {
+    if (soort === 'fotos' && await bestanden.zet(L.org, id, o.data)) return;
     try { await wacht(F.setDoc(plekVan(soort, id), { ...vul(o), ...(soort === 'borden' && { org: L.org, ...TIJD() }) })); if (soort === 'borden') meteen('b', id, { ...o, org: L.org }); } // al aangekomen bij een eerdere poging? dan is het goed
     catch (e) { if (e.code !== 'permission-denied' || !['fotos', 'problemen'].includes(soort) || !(await F.getDoc(plekVan(soort, id))).exists()) throw e; }
   },
   wijzig: async (soort, id, o) => { await wacht(F.updateDoc(plekVan(soort, id), { ...vul(o), ...(soort === 'borden' && TIJD()) })); if (soort === 'borden') meteen('b', id, o); },
-  weg: async (soort, id) => { if (soort !== 'borden') return wacht(F.deleteDoc(plekVan(soort, id))); const batch = F.writeBatch(db); batch.delete(plekVan(soort, id)); briefje(batch, 'b', id); await wacht(batch.commit()); meteen('b', id); },
-  foto: async id => { const s = await wacht(F.getDoc(docIn('fotos', id))); need(s.exists(), 'Deze foto is er niet meer'); return s.data().data; },
+  weg: async (soort, id) => { if (soort === 'fotos') await bestanden.weg(L.org, id); if (soort !== 'borden') return wacht(F.deleteDoc(plekVan(soort, id))); const batch = F.writeBatch(db); batch.delete(plekVan(soort, id)); briefje(batch, 'b', id); await wacht(batch.commit()); meteen('b', id); },
+  foto: async id => { const f = await bestanden.haal(L.org, id); if (f) return f; const s = await wacht(F.getDoc(docIn('fotos', id))); need(s.exists(), 'Deze foto is er niet meer'); return s.data().data; },
   bestellingen: async alle => (await wacht(F.getDocs(alle ? F.collection(db, 'bestellingen') : F.query(F.collection(db, 'bestellingen'), F.where('org', '==', L.org))))).docs.map(d => ({ ...d.data(), id: d.id, ts: ms(d.data().ts) ?? Date.now() })), bestelling: async id => (await wacht(F.getDoc(F.doc(db, 'bestellingen', id)))).data() ?? null,
   maakBestelling: (id, o) => wacht(F.setDoc(F.doc(db, 'bestellingen', id), { ...o, org: L.org, ts: F.serverTimestamp() })), wijzigBestelling: (id, o) => wacht(F.updateDoc(F.doc(db, 'bestellingen', id), o)), orgnaam: () => L.info.name,
   plaatprijs: async () => (await wacht(F.getDoc(F.doc(db, 'openbaar', 'prijzen')))).data()?.plaatje ?? TARIEF.plaatje, kosteninstel: async () => (await wacht(F.getDoc(docIn('instel', 'kosten')))).data() ?? null, zetKosteninstel: o => wacht(F.setDoc(docIn('instel', 'kosten'), o)),

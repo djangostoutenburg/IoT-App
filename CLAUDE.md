@@ -36,7 +36,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | E-factuur (UBL, Peppol BIS 3.0), vanzelf herinneren | `facturen.js`, `gebruikers.js` (`factuurVak`) | `efactuur.js`, `herinner…` in `factuur.js` |
 | 3D-plaatjes bestellen, printen, op de rekening | `plaatjes.js`, `printBestelling` in `beheer.js` | `bestel.js`, taak `bestel` in `factuurwerk.js` |
 | Klanten die afhaken | `gebruikers.js` (`haaktAf`) | `gebruik.js`, `functions/gebruik.js` (één keer per dag; ruimt ook oude foto's op) |
-| Foto's voor en na | `fotos.js` | `foto.js` (`<bezoek of klus>v` en `…n` in `fotos`) |
+| Foto's voor en na | `fotos.js` | `foto.js` (`<bezoek of klus>v` en `…n` in `fotos`); op Firebase in de bestandsopslag via `public/fotokast.js` en `storage.rules`, met de database als vangnet |
 | Kosten per asset | `assetkosten.js` | `assetkosten.js` |
 | Groot scherm voor een tv, verkoopblad | `grootscherm.js`, `verkoopblad.js` | |
 | Mail van het hoofdaccount | `mail.js` | `mail.js` |
