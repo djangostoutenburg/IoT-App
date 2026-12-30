@@ -52,6 +52,22 @@ export function vormLaag(v, stijl, meer) {
   const lagen = [V.length && L.polygon(V.map(d => d.ringen), o('V')), l.length && L.polyline(l.map(d => d.ringen[0]), o('L')), ...van('P').map(d => L.circleMarker(d.ringen[0][0], o('P')))].filter(Boolean);
   return lagen.length > 1 ? L.featureGroup(lagen) : lagen[0];
 }
+/** Een laag die per tegel op een doekje tekent. Vlot, ook met duizenden vlakken, maar je kunt er niet op tikken. verf(c, plek, tegel) tekent; plek is { x, y, z }. */
+export function kleurlaag(pane, verf, opties) {
+  const Laag = L.GridLayer.extend({ createTile(plek) { const t = document.createElement('canvas'), r = Math.min(2, devicePixelRatio || 1); t.width = t.height = 256 * r; const c = t.getContext('2d'); c.scale(r, r); c.lineJoin = c.lineCap = 'round'; verf(c, plek, t); return t; } });
+  const l = new Laag({ pane, updateWhenZooming: false, keepBuffer: 1, ...opties }); l.on('add', () => { l.getContainer().style.pointerEvents = 'none'; }); return l;
+}
+/** Tekent een vorm op zo'n doekje. Wat kleiner is dan een stipje, wordt een stipje. */
+export function verfVorm(c, v, { x, y, z }, kleur, dekking = .45) {
+  const p = schaal(z), lijn = z > 15 ? 3 : 2;
+  for (const d of leesVorm(v) ?? []) {
+    let a = 1e9, b = 1e9, e = -1e9, f = -1e9; c.beginPath();
+    for (const r of d.ringen) { let px = 1e9, py = 1e9; r.forEach(([lat, lng], i) => { const u = wx(lng) * p - x * 256, w = wy(lat) * p - y * 256; a = Math.min(a, u); e = Math.max(e, u); b = Math.min(b, w); f = Math.max(f, w); if (!i) c.moveTo(u, w); else if (Math.abs(u - px) + Math.abs(w - py) > .7 || i === r.length - 1) c.lineTo(u, w); else return; px = u; py = w; }); if (d.soort === 'V') c.closePath(); }
+    if (a > 260 || b > 260 || e < -4 || f < -4) continue; c.fillStyle = c.strokeStyle = kleur;
+    if (d.soort === 'P' || (e - a < 2 && f - b < 2)) { c.fillRect((a + e) / 2 - 1.2, (b + f) / 2 - 1.2, 2.4, 2.4); continue; }
+    if (d.soort === 'V') { c.globalAlpha = dekking; c.fill('evenodd'); c.globalAlpha = 1; c.lineWidth = z > 15 ? 1.4 : .7; } else c.lineWidth = lijn; c.stroke();
+  }
+}
 const kleurVan = d => d.status === 'fris' ? '#6fae12' : d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
 const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: kleurVan(d), fillOpacity: 1 } : { color: kleurVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: d.status === 'fris' ? .6 : .3, opacity: .95 };
 
@@ -95,6 +111,18 @@ export function markers(map, onClick) {
     else m.vorm = vormLaag(v, vormStijl(d), { renderer: doek });
     m.vorm?.addTo(map).on('click', () => onClick(d.id));
   };
+  /* Zit een vlak in een bolletje, dan blijft het toch gekleurd op de kaart staan. */
+  let onder = null, onderWas = ''; const losOp = new Map(); // per zoom: wat al een eigen vorm op de kaart heeft
+  const metVorm = () => lijst.filter(d => d.config?.vorm);
+  function kleurOnder(anders) {
+    const l = metVorm(), k = l.map(d => `${d.id}${kleurVan(d)}${d.config.vorm.length}${maaivakken(d).map(q => q.stand).join('')}${d.config.vorm.slice(0, 24)}`).join(); if (k === onderWas && !(anders && onder)) return; onderWas = k; losOp.clear(); if (!l.length) { onder?.remove(); onder = null; return; }
+    if (onder) return onder.redraw(); if (!map.getPane('vormonder')) map.createPane('vormonder').style.zIndex = 385;
+    onder = kleurlaag('vormonder', (c, plek) => {
+      const z = Math.min(DICHTBIJ, Math.max(VER, plek.z)), p = schaal(plek.z); if (!losOp.has(z)) losOp.set(z, new Set([...boom[z].k, ...boom[z].los].filter(t => t.d).map(t => t.d.id))); const los_ = losOp.get(z);
+      for (const d of metVorm()) { if (los_.has(d.id)) continue; const g = maatVan(d) * p + 4, u = wx(d.lng) * p - plek.x * 256, w = wy(d.lat) * p - plek.y * 256; if (u + g < 0 || w + g < 0 || u - g > 256 || w - g > 256) continue;
+        const vakken = maaivakken(d); if (!vakken.length) { verfVorm(c, d.config.vorm, plek, kleurVan(d)); continue; } for (const q of vakken) verfVorm(c, q.vorm, plek, kleurVan({ ...d, status: q.stand ?? d.status })); const rest = d.config.vorm.split('!').filter(q => q[0] !== 'V').join('!'); if (rest) verfVorm(c, rest, plek, kleurVan(d)); }
+    }, { minZoom: 11 }).addTo(map);
+  }
   const niveau = () => Math.max(VER, Math.min(DICHTBIJ, Math.round(map.getZoom())));
   const pinHtml = d => {
     const pct = !d.beurt && d.value !== undefined && METRICS[TYPES[d.type].primary].unit === '%', rond = pct && d.status !== 'offline' && waarde;
@@ -157,8 +185,8 @@ export function markers(map, onClick) {
   map.on('zoomanim', e => { if (!rustig.matches && Math.round(e.zoom) < nu) krimpt(true); });
   map.on('zoom', () => { if (niveau() !== nu) teken(); }); map.on('move', () => teken()); map.on('zoomend moveend', () => { teken(); if (krimp) krimpt(false); }); map.on('click', () => { if (waaier) { waaier = null; teken(true); } });
   const zetLijst = (list, showValue) => {
-    if (list.length !== lijst.length || list.some((d, i) => d !== lijst[i])) { lijst = [...list]; boom = trossen(lijst, maatVan); waaier = null; }
-    waarde = showValue; teken(true);
+    const anders = list.length !== lijst.length || list.some((d, i) => d !== lijst[i]); if (anders) { lijst = [...list]; boom = trossen(lijst, maatVan); waaier = null; losOp.clear(); }
+    kleurOnder(anders); waarde = showValue; teken(true);
   };
   zetLijst.kies = id => { if (id === gekozen) return; gekozen = id; teken(true); };
   return zetLijst;

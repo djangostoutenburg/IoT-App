@@ -3,9 +3,10 @@ import { TYPES, GROEPEN } from './shared/types.js';
 import { BGT, DELEN, VAK, VLAK, bgtIds, adresVan, adressen, objecten, punt } from './shared/bgt.js';
 import { inGebied, samen, vormVan } from './shared/vorm.js';
 import { html, put, renew, $, icon, toast } from './ui.js';
-import { vormLaag } from './map.js';
+import { kleurlaag, verfVorm, vormLaag } from './map.js';
+import { schaal, wx, wy } from './shared/trossen.js';
 
-const L = window.L, VANAF = 17, MAX = 300, RUIM = 30, vakken = new Map(); // al opgehaalde vakken
+const L = window.L, VANAF = 17, KLEUR = 14, TEGELIJK = 8, MAX = 300, RUIM = 30, vakken = new Map(); // al opgehaalde vakken
 const st = { aan: false, soort: 'bin', kies: new Map(), bezig: false, gebied: null }; // blijft staan als de kaart tussendoor opnieuw wordt getekend
 
 async function haal(soort, x, y) {
@@ -20,7 +21,7 @@ async function haal(soort, x, y) {
   return [...uit.values()];
 }
 const vak = (soort, x, y) => {
-  const k = `${soort}/${x}/${y}`; if (!vakken.has(k)) { const p = haal(soort, x, y); vakken.set(k, p); p.catch(() => vakken.delete(k)); if (vakken.size > 200) vakken.delete(vakken.keys().next().value); }
+  const k = `${soort}/${x}/${y}`; if (!vakken.has(k)) { const p = haal(soort, x, y); vakken.set(k, p); p.catch(() => vakken.delete(k)); if (vakken.size > 500) vakken.delete(vakken.keys().next().value); }
   return vakken.get(k);
 };
 const gezocht = new Set();
@@ -92,14 +93,15 @@ export function bgt(map, el, x, laatZien = () => {}) {
       return renew($('#bknop', paneel), html`<button type="button" class="btn" data-b="klaar" ${k < 3 && 'disabled'}>${icon('check', 18)}Kies wat erin ligt</button>${k > 0 && html`<button type="button" class="btn quiet" data-b="terug">Hoek terug</button>`}<button type="button" class="btn quiet" data-b="stop">Stop</button>`);
     }
     const t = TYPES[st.soort], n = st.kies.size, dichtbij = map.getZoom() >= VANAF, hier = dichtbij ? inBeeld() : [], over = hier.filter(o => !st.kies.has(o.id)).length;
-    $('#bstand', paneel).textContent = st.bezig ? `Bezig met toevoegen…${st.klaar ? ` ${st.klaar} klaar` : ''}` : st.zoekt ? 'Zoeken in je gebied…' : n && (st.gebied || !dichtbij) ? `${n} gekozen. ${x.tel() ? 'Tik' : 'Klik'} er een aan om hem weg te laten.` : !dichtbij ? `Zoom in om de ${t.plural.toLowerCase()} te zien.` : fout ? navigator.onLine ? 'De BGT is nu niet bereikbaar. Probeer het zo opnieuw.' : 'De BGT werkt alleen met internet.'
+    $('#bstand', paneel).textContent = st.bezig ? `Bezig met toevoegen…${st.klaar ? ` ${st.klaar} klaar` : ''}` : st.zoekt ? 'Zoeken in je gebied…' : n && (st.gebied || !dichtbij) ? `${n} gekozen. ${x.tel() ? 'Tik' : 'Klik'} er een aan om hem weg te laten.` : !dichtbij && !ver() ? `Zoom in om de ${t.plural.toLowerCase()} te zien.` : fout ? navigator.onLine ? 'De BGT is nu niet bereikbaar. Probeer het zo opnieuw.' : 'De BGT werkt alleen met internet.'
+      : !dichtbij ? bezig || rij.length ? 'De kaart wordt ingekleurd…' : `Paars: hier liggen ${t.plural.toLowerCase()} volgens de BGT. ${x.tel() ? 'Tik' : 'Klik'} op een plek om erheen te gaan en te kiezen.`
       : laadt ? 'Laden…' : hier.length ? `${hier.length} in beeld. ${x.tel() ? 'Tik' : 'Klik'} op een ${VLAK.includes(st.soort) ? 'vlak of lijn' : 'puntje'}.` : lijst.toegevoegd ? 'Alles wat hier in de BGT staat, zit al in de app.' : `Geen ${t.plural.toLowerCase()} gevonden in dit gebied. Niet elke gemeente zet deze soort in de BGT.`;
-    renew($('#bknop', paneel), !dichtbij && !n && !st.gebied ? html`<button type="button" class="btn" data-b="zoom">${icon('search', 18)}Zoom in</button>${map.getZoom() > 13 && tekenknop()}`
+    renew($('#bknop', paneel), !dichtbij && !n && !st.gebied ? html`<button type="button" class="btn" data-b="zoom">${icon('search', 18)}Zoom in</button>${fout && html`<button type="button" class="btn quiet" data-b="weer">Opnieuw</button>`}${map.getZoom() > 13 && tekenknop()}`
       : fout && !n ? html`<button type="button" class="btn quiet" data-b="weer">Opnieuw</button>`
       : html`${n > 0 && html`<button type="button" class="btn" data-b="toe" ${st.bezig && 'disabled'}>${icon('plus', 18)}Voeg ${n} ${n > 1 ? 'los ' : ''}toe</button>${(n > 1 || bestaand().length > 0) && html`<button type="button" class="btn" data-b="samen" ${st.bezig && 'disabled'}>${icon('koppel', 18)}${n > 1 ? 'Samen als 1' : 'Bij bestaande'}</button>`}<button type="button" class="btn quiet" data-b="niets" ${st.bezig && 'disabled'}>Wis keuze</button>`}${st.gebied ? html`${!n && !st.zoekt && html`<button type="button" class="btn" data-b="ingebied">Kies ${t.plural.toLowerCase()} in gebied</button>${VLAK.includes(st.soort) && html`<button type="button" class="btn quiet" data-b="zelf" ${st.bezig && 'disabled'}>Maak zelf 1 ${t.label.toLowerCase()} van dit gebied</button>`}`}<button type="button" class="btn quiet" data-b="gebiedweg" ${st.bezig && 'disabled'}>Gebied weg</button>` : html`${over > 0 && n < MAX && html`<button type="button" class="btn quiet" data-b="alles" ${st.bezig && 'disabled'}>Kies alles in beeld</button>`}${tekenknop()}`}`);
   }
   /** Alleen wat nog niet in de app zit. */
-  const nieuw = l => { const mijn = x.S.all ?? x.S.devices, ids = new Set(mijn.flatMap(bgtIds)), zelfde = mijn.filter(d => d.type === st.soort && !d.config.bgt); return l.filter(o => !ids.has(o.id) && !zelfde.some(d => vlakbij(d, o))); };
+  let al = null; const nieuw = l => { const mijn = x.S.all ?? x.S.devices; if (al?.mijn !== mijn || al.soort !== st.soort) al = { mijn, soort: st.soort, ids: new Set(mijn.flatMap(bgtIds)), zelfde: mijn.filter(d => d.type === st.soort && !d.config.bgt) }; const { ids, zelfde } = al; return l.filter(o => !ids.has(o.id) && !zelfde.some(d => vlakbij(d, o))); };
   function teken(l) {
     const ids = new Set((x.S.all ?? x.S.devices).flatMap(bgtIds)); lijst = nieuw(l); lijst.toegevoegd = l.length > lijst.length;
     for (const id of [...st.kies.keys()]) if (ids.has(id)) st.kies.delete(id);
@@ -108,10 +110,23 @@ export function bgt(map, el, x, laatZien = () => {}) {
     for (const o of alles) { const m = stippen.get(o.id); if (m) m.wissel(); else stippen.set(o.id, maak(o).addTo(map).on('click', () => tik(o))); }
     knoppen();
   }
+  /* ---------- uitgezoomd: alleen inkleuren, een paar vakken tegelijk ---------- */
+  let rij = [], bezig = 0; const ver = () => map.getZoom() >= KLEUR && map.getZoom() < VANAF;
+  function verder_() {
+    rij = rij.filter(r => !r.tegel.dood && r.soort === st.soort); if (fout || weg) rij = [];
+    while (bezig < TEGELIJK && rij.length) { const r = rij.shift(); bezig++; vak(r.soort, r.x, r.y).then(l => { if (!weg && !r.tegel.dood && r.soort === st.soort) r.verf(l); }, () => { fout = true; }).finally(() => { bezig--; verder_(); if (ver() && !bezig) knoppen(); }); }
+  }
+  const kleur = kleurlaag('bgt', (c, plek, tegel) => {
+    const n = 2 ** (VAK - plek.z), soort = st.soort, had = new Set(), p = schaal(plek.z), r = plek.z > 15 ? 3 : plek.z > 14 ? 1.8 : 1.1;
+    const verf = l => { for (const o of nieuw(l)) { if (had.has(o.id)) continue; had.add(o.id); if (o.vorm) { verfVorm(c, o.vorm, plek, '#6d3fd1', .5); continue; } c.fillStyle = '#6d3fd1'; c.beginPath(); c.arc(wx(o.lng) * p - plek.x * 256, wy(o.lat) * p - plek.y * 256, r, 0, 7); c.fill(); } };
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) rij.push({ soort, x: plek.x * n + i, y: plek.y * n + j, tegel, verf }); verder_();
+  }, { minZoom: KLEUR, maxZoom: VAK }); kleur.on('tileunload', e => { e.tile.dood = true; });
+  const herkleur = () => { rij = []; if (map.hasLayer(kleur)) kleur.redraw(); };
+  map.on('click', e => { if (st.aan && !tekent && ver()) map.setView(e.latlng, x.tel() ? 18 : VANAF); });
   let ruw = [];
   async function laad() {
-    if (!st.aan || weg) return; const nr = ++beurt; fout = false;
-    if (map.getZoom() < VANAF) { laadt = false; ruw = []; return teken([]); }
+    if (!st.aan || weg) return; const nr = ++beurt, weer = fout; fout = false;
+    if (map.getZoom() < VANAF) { laadt = false; ruw = []; if (weer) herkleur(); return teken([]); }
     const b = map.getBounds(), a = map.project(b.getNorthWest(), VAK).divideBy(256).floor(), c = map.project(b.getSouthEast(), VAK).divideBy(256).floor(), wil = [];
     for (let i = a.x; i <= c.x; i++) for (let j = a.y; j <= c.y; j++) wil.push(vak(st.soort, i, j));
     laadt = true; knoppen();
@@ -163,10 +178,10 @@ export function bgt(map, el, x, laatZien = () => {}) {
   }
   function open(aan = !st.aan) {
     st.aan = aan; paneel.hidden = !aan; laag.style.display = aan ? '' : 'none'; // anders vangt dit doek de tikken op de assets eronder
-    el.classList.toggle('bgtaan', aan); if (!aan) { beurt++; st.kies.clear(); if (tekent) tekenen(false); st.gebied = null; toonGebied(); ruw = []; teken([]); return; } toonGebied();
-    $('#bsoort', paneel).value = st.soort; laad();
+    el.classList.toggle('bgtaan', aan); if (!aan) { beurt++; rij = []; kleur.remove(); st.kies.clear(); if (tekent) tekenen(false); st.gebied = null; toonGebied(); ruw = []; teken([]); return; } toonGebied();
+    $('#bsoort', paneel).value = st.soort; kleur.addTo(map); laad();
   }
-  $('#bsoort', paneel).onchange = e => { st.soort = e.target.value; ruw = []; teken([]); laad(); };
+  $('#bsoort', paneel).onchange = e => { st.soort = e.target.value; ruw = []; teken([]); herkleur(); laad(); };
   $('#bdicht', paneel).onclick = () => open(false);
   $('#bknop', paneel).onclick = e => {
     const b = e.target.closest('[data-b]')?.dataset.b; if (b === 'zoom') map.setZoom(x.tel() ? 18 : VANAF); if (b === 'weer') laad(); if (b === 'teken') tekenen(true); if (b === 'stop') tekenen(false); if (b === 'klaar') klaar(); if (b === 'terug') { tekent.pop(); toonGebied(); knoppen(); } if (b === 'ingebied') kiesGebied(); if (b === 'zelf') zelf(); if (b === 'gebiedweg') { st.gebied = null; toonGebied(); knoppen(); } if (b === 'toe') voegToe(); if (b === 'samen') koppel(); if (b === 'niets') { st.kies.clear(); teken(ruw); }
@@ -175,5 +190,5 @@ export function bgt(map, el, x, laatZien = () => {}) {
   map.on('moveend', laad); map.on('unload', () => { weg = true; beurt++; if (!st.bezig) { st.aan = false; st.gebied = null; st.kies.clear(); } else st.plek = [map.getCenter(), map.getZoom()]; });
   /** Na het tekenen van de kaart: verder waar je was als er net assets zijn toegevoegd. */
   const verder = () => { if (!st.aan) return; if (st.plek) { map.setView(...st.plek, { animate: false }); st.plek = null; } open(true); };
-  return { open, verder, update: () => st.aan && !weg && teken(ruw), aan: () => st.aan };
+  return { open, verder, update: () => { if (!st.aan || weg) return; const was = al?.ids.size; nieuw([]); if (was !== al.ids.size) herkleur(); teken(ruw); }, aan: () => st.aan };
 }
