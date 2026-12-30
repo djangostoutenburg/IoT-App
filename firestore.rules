@@ -2,13 +2,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     function ik() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
-    function lid(org) { return request.auth != null && ik().org == org && ik().get('uit', false) == false && ik().get('dicht', false) == false; }
-    function beheert(org) { return lid(org) && ik().role == 'beheerder'; }
+    function eigen(org) { return request.auth != null && ik().org == org && ik().get('uit', false) == false && ik().get('dicht', false) == false; }
+    // Meekijken: een klant gaf het hoofdaccount tijdelijk toegang. Zie shared/hulp.js. Verlopen of ingetrokken werkt meteen niet meer.
+    function hulpdoc(org) { return get(/databases/$(db)/documents/hulp/$(org)).data; }
+    function gever(org) { return get(/databases/$(db)/documents/users/$(hulpdoc(org).uid)).data; }
+    function helpt(org) { return hoofd() && exists(/databases/$(db)/documents/hulp/$(org)) && hulpdoc(org).tot > request.time.toMillis() && gever(org).org == org && gever(org).get('uit', false) == false && gever(org).get('dicht', false) == false; }
+    function helptmet(org, r) { return helpt(org) && hulpdoc(org).doen && !(r in ['weg', 'export', 'blok', 'stijl', 'ticket']) && (gever(org).get('tot', 0) == 0 || gever(org).get('tot', 0) > request.time.toMillis()) && (gever(org).role == 'beheerder' || r in gever(org).get('rechten', [])); }
+    function zelf(org, uid) { return uid == request.auth.uid || (helpt(org) && uid == hulpdoc(org).uid); }
+    function lid(org) { return eigen(org) || helpt(org); }
+    function beheert(org) { return eigen(org) && ik().role == 'beheerder'; }
     // Na de einddatum van het abonnement kan iedereen alleen nog kijken.
     function loopt() { return ik().get('tot', 0) == 0 || ik().get('tot', 0) > request.time.toMillis(); }
     function heeftdeel(org, d) { return !(d in get(/databases/$(db)/documents/orgs/$(org)).data.get('zonder', [])); }
     // Wat een rol mag staat bij de gebruiker zelf; de beheerder past dat aan. Zie shared/rechten.js.
-    function recht(org, r) { return lid(org) && loopt() && (ik().role == 'beheerder' || r in ik().get('rechten', ik().role == 'medewerker' ? ['werk', 'meld', 'ticket'] : [])); }
+    function recht(org, r) { return mijnrecht(org, r) || helptmet(org, r); }
+    function mijnrecht(org, r) { return eigen(org) && loopt() && (ik().role == 'beheerder' || r in ik().get('rechten', ik().role == 'medewerker' ? ['werk', 'meld', 'ticket'] : [])); }
     // Het hoofdaccount van BOR-IoT, herkend aan de sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan.
     function hoofdmail(m) { return hashing.sha256(m.lower()).toHexString().lower() == '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'; }
     function hoofd() { return request.auth != null && hoofdmail(request.auth.token.email); }
@@ -46,7 +54,8 @@ service cloud.firestore {
 
       match /projects/{id} {
         allow read: if lid(org);
-        allow write: if recht(org, 'project');
+        allow create, update: if recht(org, 'project');
+        allow delete: if mijnrecht(org, 'project');
       }
       match /devices/{id} {
         allow read: if lid(org);
@@ -90,10 +99,10 @@ service cloud.firestore {
       match /ritten/{id} {
         allow read: if lid(org);
         allow create: if (recht(org, 'vrij') || recht(org, 'ronde')) && vers() && request.resource.data.keys().hasOnly(['naam', 'project', 'stops', 'dag', 'voor', 'voor_naam', 'by', 'ts', 'status']) && tekst(request.resource.data.naam, 80)
-          && request.resource.data.stops is list && request.resource.data.stops.size() <= 100 && request.resource.data.status == 'open' && (request.resource.data.voor == request.auth.uid || recht(org, 'ronde')) && dag();
-        allow update: if ((recht(org, 'vrij') || recht(org, 'ronde') || (recht(org, 'werk') && resource.data.voor == request.auth.uid)) && afgerond())
+          && request.resource.data.stops is list && request.resource.data.stops.size() <= 100 && request.resource.data.status == 'open' && (zelf(org, request.resource.data.voor) || recht(org, 'ronde')) && dag();
+        allow update: if ((recht(org, 'vrij') || recht(org, 'ronde') || (recht(org, 'werk') && zelf(org, resource.data.voor))) && afgerond())
           || (recht(org, 'ronde') && resource.data.status == 'open' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam', 'dag', 'voor', 'voor_naam']) && tekst(request.resource.data.naam, 80) && tekst(request.resource.data.voor_naam, 120) && tekst(request.resource.data.voor, 128) && dag());
-        allow delete: if recht(org, 'weg') || recht(org, 'ronde') || (recht(org, 'vrij') && resource.data.voor == request.auth.uid);
+        allow delete: if mijnrecht(org, 'weg') || mijnrecht(org, 'ronde') || (mijnrecht(org, 'vrij') && resource.data.voor == request.auth.uid);
         function dag() { let r = request.resource.data; return !('dag' in r) || (r.dag is string && r.dag.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')); }
       }
       // De planning: een beurt die is verplaatst of toegewezen (zonder titel), een losse klus, of wie welk werk altijd doet (vast). Afvinken mag iedereen die buiten werkt.
@@ -101,15 +110,15 @@ service cloud.firestore {
         allow read: if lid(org);
         allow create: if recht(org, 'ronde') && vers() && request.resource.data.keys().hasOnly(['titel', 'notitie', 'device', 'project', 'dag', 'voor', 'voor_naam', 'by', 'ts', 'status', 'vast']) && request.resource.data.get('vast', {}) is map && request.resource.data.get('vast', {}).size() <= 5000 && request.resource.data.status == 'open' && klus();
         allow update: if (recht(org, 'ronde') && resource.data.status == 'open' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['titel', 'notitie', 'device', 'dag', 'voor', 'voor_naam']) && klus()) || ((recht(org, 'werk') || recht(org, 'ronde')) && afgerond());
-        allow delete: if recht(org, 'ronde') || recht(org, 'weg');
+        allow delete: if mijnrecht(org, 'ronde') || mijnrecht(org, 'weg');
         function klus() { let k = request.resource.data; return k.titel is string && k.titel.size() <= 80 && k.notitie is string && k.notitie.size() <= 300 && k.dag is string && k.dag.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && k.voor is string && k.voor.size() <= 128 && k.voor_naam is string && k.voor_naam.size() <= 120; }
       }
       // Toestellen die pushberichten krijgen. Iedereen ziet alleen zijn eigen toestellen.
       match /push/{id} {
-        allow get: if lid(org) && (resource == null || resource.data.uid == request.auth.uid);
-        allow create, update: if lid(org) && (resource == null || resource.data.uid == request.auth.uid) && request.resource.data.uid == request.auth.uid && request.resource.data.ts == request.time
+        allow get: if eigen(org) && (resource == null || resource.data.uid == request.auth.uid);
+        allow create, update: if eigen(org) && (resource == null || resource.data.uid == request.auth.uid) && request.resource.data.uid == request.auth.uid && request.resource.data.ts == request.time
           && request.resource.data.keys().hasOnly(['uid', 'endpoint', 'p256dh', 'auth', 'wat', 'ts']) && tekst(request.resource.data.endpoint, 1000) && tekst(request.resource.data.p256dh, 200) && tekst(request.resource.data.auth, 100) && request.resource.data.wat in ['dringend', 'alles'];
-        allow delete: if lid(org) && resource.data.uid == request.auth.uid;
+        allow delete: if eigen(org) && resource.data.uid == request.auth.uid;
       }
       function vers() { return request.resource.data.by == ik().name && request.resource.data.ts == request.time; }
     }
@@ -144,21 +153,52 @@ service cloud.firestore {
     }
     // Tickets: een gebruiker vraagt hulp, het hoofdaccount antwoordt. Een gebruiker ziet alleen de eigen tickets; niemand verandert wat er al staat.
     match /tickets/{id} {
-      function mijn() { return request.auth != null && resource.data.uid == request.auth.uid && lid(resource.data.org); }
+      function mijn() { return request.auth != null && resource.data.uid == request.auth.uid && eigen(resource.data.org); }
       function bericht(b, van) { return b.keys().hasOnly(['van', 'naam', 'tekst', 'ts']) && b.van == van && b.naam == ik().name && tekst(b.tekst, 2000) && b.ts is int; }
       function erbij(van) {
         let oud = resource.data.berichten; let nieuw = request.resource.data.berichten;
         return nieuw == oud || (nieuw.size() == oud.size() + 1 && nieuw.size() <= 100 && nieuw[0:oud.size()] == oud && bericht(nieuw[oud.size()], van));
       }
+      // De belafspraak: alleen op een tijd die in dezelfde keer op dit ticket is gezet.
+      function belgoed() {
+        let n = request.resource.data.get('bel', null);
+        return n == resource.data.get('bel', null) || n == null || (n.keys().hasOnly(['ts', 'tel']) && n.ts is int && tekst(n.tel, 30) && getAfter(/databases/$(db)/documents/momenten/$(string(n.ts))).data.ticket == id);
+      }
+      // Het logboek van het meekijken: er komt alleen iets bij.
+      function loggoed() {
+        let oud = resource.data.get('log', []); let nieuw = request.resource.data.get('log', []);
+        return nieuw == oud || (nieuw.size() == oud.size() + 1 && nieuw.size() <= 300 && (oud.size() == 0 || nieuw[0:oud.size()] == oud) && nieuw[oud.size()].keys().hasOnly(['ts', 'wat']) && tekst(nieuw[oud.size()].wat, 200));
+      }
       allow read: if hoofd() || mijn();
-      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && lid(request.resource.data.org) && request.resource.data.keys().hasOnly(['soort', 'titel', 'tel', 'toestel', 'berichten', 'uid', 'org', 'orgnaam', 'naam', 'email', 'status', 'gelezen', 'ts', 'laatst'])
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && eigen(request.resource.data.org) && request.resource.data.keys().hasOnly(['soort', 'titel', 'tel', 'toestel', 'berichten', 'uid', 'org', 'orgnaam', 'naam', 'email', 'status', 'gelezen', 'ts', 'laatst'])
         && request.resource.data.soort in ['storing', 'vraag', 'idee', 'abonnement'] && tekst(request.resource.data.titel, 120) && request.resource.data.tel is string && request.resource.data.tel.size() <= 30 && request.resource.data.toestel is string && request.resource.data.toestel.size() <= 200
         && request.resource.data.naam == ik().name && request.resource.data.email == ik().email && request.resource.data.orgnaam == get(/databases/$(db)/documents/orgs/$(request.resource.data.org)).data.name
         && request.resource.data.status == 'open' && request.resource.data.gelezen == true && request.resource.data.ts == request.time && request.resource.data.laatst == request.time
         && request.resource.data.berichten.size() == 1 && bericht(request.resource.data.berichten[0], hoofd() ? 'bor' : 'klant');
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['berichten', 'status', 'gelezen', 'laatst']) && request.resource.data.status in ['open', 'antwoord', 'klaar'] && request.resource.data.gelezen is bool
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(hoofd() ? ['berichten', 'status', 'gelezen', 'laatst', 'bel', 'log'] : ['berichten', 'status', 'gelezen', 'laatst', 'bel']) && belgoed() && loggoed() && request.resource.data.status in ['open', 'antwoord', 'klaar'] && request.resource.data.gelezen is bool
         && (request.resource.data.laatst == resource.data.laatst || request.resource.data.laatst == request.time) && ((hoofd() && erbij('bor')) || (mijn() && !hoofd() && erbij('klant')));
       allow delete: if hoofd();
+    }
+    // Tijden waarop een klant een belafspraak kan maken. Een klant ziet alleen vrije tijden en die van zichzelf.
+    match /momenten/{ts} {
+      allow read: if hoofd() || (request.auth != null && resource.data.uid in ['', request.auth.uid]);
+      allow create: if hoofd() && request.resource.data.keys().hasOnly(['ts', 'uid', 'ticket']) && request.resource.data.ts is int && ts == string(request.resource.data.ts);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'ticket']) && (hoofd() || (request.auth != null
+        && ((resource.data.uid == '' && resource.data.ts > request.time.toMillis() && request.resource.data.uid == request.auth.uid && tk(request.resource.data.ticket).uid == request.auth.uid && tk(request.resource.data.ticket).bel.ts == resource.data.ts)
+          || (resource.data.uid == request.auth.uid && request.resource.data.uid == '' && request.resource.data.ticket == '' && (tk(resource.data.ticket).bel == null || tk(resource.data.ticket).bel.ts != resource.data.ts)))));
+      allow delete: if hoofd() && (resource.data.uid == '' || resource.data.ts < request.time.toMillis());
+      function tk(id) { return getAfter(/databases/$(db)/documents/tickets/$(id)).data; }
+    }
+    // Toestemming om mee te kijken, één per bedrijf. Het hoofdaccount kan die nooit zelf geven, alleen stoppen.
+    match /hulp/{org} {
+      allow get: if hoofd() || eigen(org);
+      allow list: if hoofd();
+      allow create, update: if !hoofd() && eigen(org) && nieuw(request.resource.data) && (resource == null || resource.data.uid == request.auth.uid || resource.data.tot < request.time.toMillis());
+      allow delete: if hoofd() || beheert(org) || (eigen(org) && resource.data.uid == request.auth.uid);
+      function nieuw(d) {
+        return d.keys().hasOnly(['uid', 'naam', 'ticket', 'doen', 'tot']) && d.uid == request.auth.uid && d.naam == ik().name && d.doen is bool && d.tot is int && d.tot <= request.time.toMillis() + 7260000
+          && get(/databases/$(db)/documents/tickets/$(d.ticket)).data.uid == request.auth.uid;
+      }
     }
     // Offerte, demo of vraag van wie nog geen klant is. Iedereen mag er een sturen, alleen het hoofdaccount leest ze.
     // Hooguit één per vijf seconden van iedereen samen, zodat niemand de lijst kan volstorten.

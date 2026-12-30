@@ -26,9 +26,13 @@ import { kleed } from './kleur.js';
 import { leesBord } from './shared/extra.js';
 import { toonVorm, makeMap, markers, fit, pickPoint, projectPins } from './map.js';
 
+/** Het hoofdaccount kijkt mee in het account van een klant, alleen in dit tabblad. */
+const HULP = (() => { try { return sessionStorage.getItem('bor-hulp'); } catch { return null; } })();
+const hulpUit = () => { sessionStorage.removeItem('bor-hulp'); location.hash = 'tickets'; location.reload(); return new Promise(() => {}); };
 async function http(method, path, body) {
-  const r = await fetch('api' + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  const r = await fetch('api' + path, { method, headers: { ...(body && { 'content-type': 'application/json' }), ...(HULP && { 'x-hulp': HULP }) }, body: body && JSON.stringify(body) });
   const data = await r.json().catch(() => ({ error: 'De server gaf geen leesbaar antwoord' }));
+  if (HULP && (r.status === 401 || r.ok && method === 'DELETE' && path === '/hulp')) return hulpUit();
   if (r.status === 401 && S) { S = null; login(); }
   if (!r.ok) throw new Error(data.error);
   return data;
@@ -76,12 +80,12 @@ function choose(id) {
 function openProject(id) { if (id !== P.id) { choose(id); filter = null; } ['', 'kaart'].includes(location.hash.slice(1)) ? go() : location.hash = 'kaart'; }
 let pending;
 function refresh() { // bundel snelle opeenvolgende wijzigingen
-  pending ??= setTimeout(async () => { pending = null; try { await load(); view?.update?.(); updateNav(); } catch { /* volgende melding probeert opnieuw */ } }, 400);
+  pending ??= setTimeout(async () => { pending = null; try { await load(); view?.update?.(); updateNav(); hulpbalk(); } catch { /* volgende melding probeert opnieuw */ } }, 400);
 }
 function live() {
   source?.close?.();
   if (PRE ?? CLOUD) return (PRE ?? CLOUD).live(refresh);
-  source = new EventSource('api/stream');
+  source = new EventSource('api/stream' + (HULP ? '?hulp=' + HULP : ''));
   source.onmessage = refresh;
   let lost = false;
   source.onerror = () => { lost = true; };
@@ -98,7 +102,8 @@ const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problem
 if (PRE?.rondleiding) for (const v of NIET_DEMO) VIEWS[v] = () => { location.hash = 'kaart'; return null; }; // hoort niet in de demo: er is één vast voorbeeldproject
 /** Welk recht hoort bij een scherm. Een scherm dat hier niet staat, mag iedereen openen. */
 const ZIEN = { overzicht: () => TEL.matches ? 'zlijst' : 'zdash', analyse: 'zanalyse', meldingen: 'zmeld', rondes: 'zronde', planning: 'zplan', problemen: 'zprob', apparaten: 'zlijst', regels: 'zregels', projecten: 'zproject' };
-const ziet = id => { const r = ZIEN[id]; return !r || can(typeof r === 'function' ? r() : r); };
+const NIETHULP = ['instellingen', 'tickets', 'gebruikers', 'abonnement', 'bedrijven', 'prijzen', 'aanvragen'];
+const ziet = id => { if (S.me.hulp && NIETHULP.includes(id)) return false; const r = ZIEN[id]; return !r || can(typeof r === 'function' ? r() : r); };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
 function shell() {
@@ -150,6 +155,14 @@ async function kijkAls(rol) {
   als = rol; await load(); shell(); if (rol) location.hash = 'kaart'; else location.hash = 'gebruikers'; go();
   $('#alsbalk')?.remove(); if (!rol) return;
   const b = document.createElement('div'); b.id = 'alsbalk'; b.setAttribute('role', 'status'); put(b, html`${icon('eye', 20)}<span>Je kijkt mee als <b>${rol.naam}</b></span><button data-act="alsstop">Stop</button>`); document.body.append(b);
+}
+
+/** Zolang BOR-IoT mag meekijken, staat dat in beeld: bij de klant en bij wie meekijkt. Stoppen kan altijd meteen. */
+let balkKlok = null, balkWas = '';
+function hulpbalk() {
+  const h = S.me.hulp ?? S.hulp, nu = h && h.tot > Date.now() ? [!!S.me.hulp, h.tot, h.doen].join() : ''; if (nu === balkWas) return; if (!S.me.hulp) hulp.ververs(); balkWas = nu; clearTimeout(balkKlok); $('#hulpbalk')?.remove(); document.body.classList.toggle('hulp', !!nu); if (!nu) return;
+  const b = document.createElement('div'); b.id = 'hulpbalk'; b.setAttribute('role', 'status');
+  put(b, html`${icon('eye', 20)}<span>${S.me.hulp ? html`<b>${S.org.name}</b> met ${h.naam}` : html`<b>BOR-IoT mag ${h.doen ? 'meehelpen' : 'meekijken'}</b>`}<small>${S.me.hulp && !h.doen ? 'Alleen kijken, tot' : 'Tot'} ${clock(h.tot)}</small></span><button data-act="hulpstop">Stop</button>`); document.body.append(b); balkKlok = setTimeout(() => S.me.hulp ? CLOUD ? hulpbalk() : hulpUit() : hulpbalk(), h.tot - Date.now() + 500);
 }
 
 /* ---------- dashboard ---------- */
@@ -541,7 +554,7 @@ const rbord = rittenbord({ get S() { return S; }, get P() { return P; }, tel: ()
 const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, bord: el => rbord.scherm(el), eigen: () => straat.eigen(), open: openDevice, rijd: ids => navi.ronde(ids) });
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load, kijkAls });
 const telOp = (k, n) => { tellers[k] = n; tellen(); };
-const hulp = tickets({ get S() { return S; }, PRE, api, tel: telOp });
+const hulp = tickets({ get S() { return S; }, PRE, api, load, balk: () => hulpbalk(), tel: telOp });
 const post = aanvragen({ get S() { return S; }, PRE, api, tel: telOp, klant: (...a) => team.klant(...a), zetKlaar: o => team.zetKlaar(o) });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
 Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, rbord.act, straat.act, plan.act, baas.act, team.act, post.act, hulp.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
@@ -648,11 +661,11 @@ async function start(vooraf) {
     pub = await api('GET', '/public').catch(() => ({}));
     return login(location.hash === '#hoofdaccount' ? 'register' : 'login'); // het hoofdaccount maakt zichzelf één keer aan
   }
-  if (!PRE && !S.bewaard && nieuweling()) return;
+  if (!PRE && !S.bewaard && !S.me.hulp && nieuweling()) return;
   if (!PRE?.demo) gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
   if (PRE?.demo) history.replaceState(null, '', '#kaart');
   shell(); go(); if (PRE?.vrij) demobalk({ PRE, act, R, get S() { return S; }, ronde: ids => navi.ronde(ids) }); else if (PRE?.demo) import('./uitleg.js').then(u => u.uitleg({ get S() { return S; }, act }));
-  if (!S.bewaard) live(); post.start(); hulp.start(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
+  if (!S.bewaard) live(); post.start(); hulp.start(); hulpbalk(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
 }
 /** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */
 let rij = 0;

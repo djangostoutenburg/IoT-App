@@ -4,9 +4,10 @@ import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { routes, Fail } from './api.js';
+import { routes, Fail, hulpLog, stopHulp } from './api.js';
 import { userOf } from './auth.js';
 import { heeft } from '../shared/rechten.js';
+import { GEENHULP, hulpMag, hulpTekst } from '../shared/hulp.js';
 import { bus, checkOffline } from './ingest.js';
 import { all, run } from './db.js';
 import { BEWAAR_MELDING } from '../shared/extra.js';
@@ -77,6 +78,9 @@ export const server = http.createServer(async (req, res) => {
     if (r.role) {
       user = userOf(req);
       if (!user) throw new Fail(401, 'Log eerst in');
+      if (user.hulp) { // meekijken bij een klant: alleen wat daarvoor bedoeld is, en elke wijziging staat eerst in het logboek
+        const pad = url.pathname.slice(4); if (req.method === 'DELETE' && pad === '/hulp') return json(200, stopHulp(user.org)); if (!hulpMag(req.method, pad, user.hulp.doen) || !heeft(user, r.role)) throw new Fail(403, GEENHULP); if (req.method !== 'GET') hulpLog(user, naam => hulpTekst(req.method, pad, naam), pad);
+      }
       if (!heeft(user, r.role)) throw new Fail(403, 'Hiervoor heb je geen rechten');
       if (user.nieuw >= 2 && !['/api/state', '/api/password', '/api/logout'].includes(url.pathname)) throw new Fail(403, 'Kies eerst een eigen wachtwoord');
     }

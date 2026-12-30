@@ -13,6 +13,7 @@ import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf
 import { zicht, zonderNamen, alleRollen, heeft } from '../shared/rechten.js';
 import { limiet, vol } from '../shared/abonnement.js';
 import { teamRoutes } from '../shared/team.js';
+import { geldig } from '../shared/hulp.js';
 import { ingest, changed, reevaluate } from './ingest.js';
 import { setPublic, sync } from './sources.js';
 import { checkWebhook, postWebhook } from './notify.js';
@@ -107,6 +108,12 @@ const bedrijf = o => o && { ...o, ...(({ contract, wens, tarief, offerte, ...a }
 const ticket = r => r && { ...JSON.parse(r.data), id: r.id, status: r.status, laatst: r.laatst };
 const leesOfferte = id => { const r = get('SELECT data FROM offertes WHERE id = ?', id); return r && { ...JSON.parse(r.data), id }; }, zetInOfferte = (id, o) => { const { id: _, ...oud } = leesOfferte(id); run('UPDATE offertes SET data = ? WHERE id = ?', JSON.stringify({ ...oud, ...o }), id); };
 const delen = ({ extra, zonder, vanaf, tot }) => ({ extra, zonder, vanaf, tot }), perOrg = wat => Object.fromEntries(all('SELECT id FROM orgs').map(o => [o.id, abo(o.id)[wat]]));
+const hulpVan = org => { const h = get('SELECT * FROM hulp WHERE org = ?', Number(org)); return h ? { ...h, doen: !!h.doen } : null; };
+export const stopHulp = org => { run('DELETE FROM hulp WHERE org = ?', Number(org)); changed(Number(org)); return { ok: true }; };
+export function hulpLog(user, tekst, pad) {
+  const t = get('SELECT data FROM tickets WHERE id = ?', user.hulp.ticket), d = t && JSON.parse(t.data); need(d, 'Het ticket bestaat niet meer'); need((d.log?.length ?? 0) < 300, 'Het logboek van dit ticket is vol. Maak een nieuw ticket.');
+  const naam = get('SELECT name FROM devices WHERE id = ? AND org = ?', Number(/^\/devices\/(\d+)/.exec(pad)?.[1] ?? 0), user.org)?.name; run('UPDATE tickets SET data = ? WHERE id = ?', JSON.stringify({ ...d, log: [...d.log ?? [], { ts: Date.now(), wat: tekst(naam) }] }), user.hulp.ticket);
+}
 const team = me => {
   const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role,nieuw) VALUES(?,?,?,?,?,2)', o, email(u.email), u.name, hash, u.role)) }; };
   return {
@@ -120,6 +127,12 @@ const team = me => {
     tickets: ({ uid, klaar }) => (uid ? all('SELECT * FROM tickets WHERE uid = ?', uid) : all(`SELECT * FROM tickets WHERE status ${klaar ? '=' : '<>'} 'klaar'`)).map(ticket), ticket: id => ticket(get('SELECT * FROM tickets WHERE id = ?', id)), wegTicket: id => run('DELETE FROM tickets WHERE id = ?', id),
     maakTicket: o => run('INSERT INTO tickets(id,uid,status,laatst,data) VALUES(?,?,?,?,?)', String(kast({}).id()), o.uid, o.status, Date.now(), JSON.stringify({ ...o, ts: Date.now() })),
     zetTicket: (t, o, nieuws) => run('UPDATE tickets SET status = ?, laatst = ?, data = ? WHERE id = ?', o.status ?? t.status, nieuws ? Date.now() : t.laatst, JSON.stringify({ ...t, ...o }), t.id),
+    momenten: vrij => all(`SELECT ts, uid, ticket FROM momenten ${vrij ? "WHERE uid = ''" : ''}`).map(m => ({ ...m })), zetMomenten: (aan, uit) => tx(() => { aan.forEach(ts => run('INSERT OR IGNORE INTO momenten(ts) VALUES(?)', ts)); uit.forEach(ts => run('DELETE FROM momenten WHERE ts = ?', ts)); }),
+    boek: (t, o, { oud, nieuw }) => tx(() => {
+      if (nieuw && !run("UPDATE momenten SET uid = ?, ticket = ? WHERE ts = ? AND uid = ''", t.uid, t.id, nieuw).changes) throw new Error('Deze tijd is net bezet. Kies een andere.'); if (oud) run("UPDATE momenten SET uid = '', ticket = '' WHERE ts = ? AND ticket = ?", oud, t.id);
+      run('UPDATE tickets SET status = ?, laatst = ?, data = ? WHERE id = ?', o.status ?? t.status, Date.now(), JSON.stringify({ ...t, ...o }), t.id);
+    }),
+    hulp: hulpVan, hulpen: () => all('SELECT * FROM hulp').map(h => ({ ...h, doen: !!h.doen })), wegHulp: stopHulp, zetHulp: (org, h) => { run('INSERT OR REPLACE INTO hulp(org,uid,naam,ticket,doen,tot) VALUES(?,?,?,?,?,?)', Number(org), h.uid, h.naam, h.ticket, h.doen ? 1 : 0, h.tot); changed(Number(org)); },
     interesse: () => all('SELECT id, ts, data FROM interesse').map(r => ({ ...JSON.parse(r.data), id: r.id, ts: r.ts })), wegInteresse: id => run('DELETE FROM interesse WHERE id = ?', id),
     zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
     offertes: () => all('SELECT id, data FROM offertes').map(r => ({ ...JSON.parse(r.data), id: r.id })), offerte: leesOfferte, wegOfferte: id => run('DELETE FROM offertes WHERE id = ?', id),
@@ -198,7 +211,7 @@ export const routes = [
   ['GET', '/api/state', 'kijker', ({ user }) => {
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return zicht({
-      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw },
+      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw, ...(user.hulp && { hulp: user.hulp }) }, hulp: (h => !user.hulp && geldig(h) && (user.role === 'beheerder' || h.uid === String(user.id)) ? { naam: h.naam, uid: h.uid, ticket: h.ticket, doen: h.doen, tot: h.tot } : null)(hulpVan(user.org)),
       org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',

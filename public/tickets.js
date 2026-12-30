@@ -1,6 +1,8 @@
 // Tickets: hulp vragen aan BOR-IoT. Een gebruiker ziet de eigen tickets, het hoofdaccount die van alle klanten.
 import { $, html, icon, put, renew, toast } from './ui.js';
-import { SOORT, STAND } from './shared/tickets.js';
+import { SOORT, STAND, tijdstip } from './shared/tickets.js';
+import { DUUR } from './shared/hulp.js';
+import { agenda, blaadje, inAgenda, kiesTijd, klok } from './agenda.js';
 
 const wanneer = ts => new Date(ts).toLocaleString('nl-NL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 /** Op welk toestel iemand werkt, zodat een probleem sneller te vinden is. */
@@ -10,28 +12,46 @@ function toestel() {
 }
 
 export function tickets(x) {
-  let l = [], klaar = null, filter = 'open', zoek = '', open = null, geladen = false, vorig = null;
-  const dlg = $('#dialog'), mag = () => x.S && (!x.PRE || x.PRE.vrij), baas = () => !!x.S.me.hoofd, vind = e => [...l, ...klaar ?? []].find(t => t.id === e.dataset.id);
+  let l = [], klaar = null, filter = 'open', zoek = '', open = null, geladen = false, vorig = null, hulpen = [];
+  const dlg = $('#dialog'), mag = () => x.S && !x.S.me.hulp && (!x.PRE || x.PRE.vrij), baas = () => !!x.S.me.hoofd, vind = e => [...l, ...klaar ?? []].find(t => t.id === e.dataset.id);
+  const week = agenda(x, id => [...l, ...klaar ?? []].find(t => t.id === id)), hulpBij = t => (baas() ? hulpen : [x.S.hulp]).find(h => h && h.ticket === t.id && h.tot > Date.now());
+  /** De belafspraak en het meekijken, als kaartjes boven het gesprek. */
+  function extra(t) {
+    const h = hulpBij(t), bel = t.bel?.ts + 18e5 > Date.now() && t.bel, mijn = !baas() && x.S.hulp?.uid === t.uid;
+    return html`${bel && html`<div class="tstrook">${blaadje(bel.ts)}<div><b>${tijdstip(bel.ts)}</b><small>${baas() ? 'Je belt' : 'We bellen'} ${bel.tel}</small></div><p>${baas() && html`<a class="btn" href="tel:${bel.tel.replace(/[^\d+]/g, '')}">${icon('bel', 18)}Bel</a>`}<button type="button" class="btn quiet" data-act="tics" data-id="${t.id}">Zet in agenda</button>${bel.ts > Date.now() && html`<button type="button" class="btn quiet" data-act="tbel" data-id="${t.id}">Verzet</button><button type="button" class="btn quiet" data-act="tbelaf" data-sure data-id="${t.id}">Zeg af</button>`}</p></div>`}
+      ${h && html`<div class="tstrook kijk"><span class="oog">${icon('eye', 26)}</span><div><b>${baas() ? `${h.naam} laat je ${h.doen ? 'meehelpen' : 'meekijken'}` : `BOR-IoT mag ${h.doen ? 'meekijken en helpen' : 'alleen meekijken'}`}</b><small>Tot ${klok(h.tot)}, daarna stopt het vanzelf</small></div><p>${baas() && html`<button type="button" class="btn" data-act="tin" data-org="${h.org}">${icon('eye', 18)}Open account</button>`}${mijn && html`<button type="button" class="btn quiet" data-act="hulpstop">Stop nu</button>`}</p></div>`}
+      ${t.status !== 'klaar' && html`<div class="acts tdoe">${!bel && html`<button type="button" class="btn quiet" data-act="tbel" data-id="${t.id}">${icon('calendar', 18)}Plan belafspraak</button>`}${!h && (baas() ? html`<button type="button" class="btn quiet" data-act="tvraagin" data-id="${t.id}">${icon('eye', 18)}Vraag of je mag meekijken</button>` : !x.PRE && html`<button type="button" class="btn quiet" data-act="tlaat" data-id="${t.id}">${icon('eye', 18)}Laat BOR-IoT meekijken</button>`)}</div>`}
+      ${t.log?.length > 0 && html`<details class="tlog"><summary>Wat BOR-IoT in ${baas() ? 'dit' : 'je'} account deed (${t.log.length})</summary><ol>${[...t.log].reverse().map(r => html`<li><time>${wanneer(r.ts)}</time>${r.wat}</li>`)}</ol></details>`}`;
+  }
+  /** De klant geeft toegang: hoe lang, en alleen kijken of ook helpen. */
+  function laat(t) {
+    put(dlg, html`<header><h2>Laat BOR-IoT meekijken</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header><form data-form="tlaat" data-id="${t.id}" class="vraagaan"><p>BOR-IoT opent de app dan zoals jij hem ziet. Je hoeft geen wachtwoord te geven.</p>
+      <div class="keus2"><label><input type="radio" name="doen" value="" checked><span>${icon('eye', 24)}<b>Alleen kijken</b><small>BOR-IoT kan niets veranderen</small></span></label><label><input type="radio" name="doen" value="1"><span>${icon('klus', 24)}<b>Kijken en helpen</b><small>BOR-IoT mag ook dingen aanpassen</small></span></label></div>
+      <fieldset class="duur"><legend>Hoe lang?</legend><div class="persoort drie">${DUUR.map((m, i) => html`<label><input type="radio" name="duur" value="${m}" ${i === 0 && 'checked'}><span>${m < 60 ? `${m} minuten` : m === 60 ? '1 uur' : `${m / 60} uur`}</span></label>`)}</div></fieldset>
+      <ul class="veilig"><li>${icon('check', 18)}Je stopt het wanneer je wilt, met één tik</li><li>${icon('check', 18)}Elke wijziging komt in het logboek van dit ticket</li><li>${icon('check', 18)}Verwijderen, wachtwoorden, gebruikers en je abonnement blijven dicht</li></ul>
+      <div class="acts"><button class="btn">Geef toegang</button></div></form>`);
+    if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+  }
   const lijst = () => baas() ? filter === 'klaar' ? klaar ?? [] : l.filter(t => t.status === filter) : l;
   const mail = t => `mailto:${encodeURIComponent(t.email).replace('%40', '@')}?subject=${encodeURIComponent(`Je ticket: ${t.titel}`)}&body=${encodeURIComponent(`Beste ${t.naam},\n\n\n\nMet vriendelijke groet,\n${x.S.me.name}`)}`;
   function gesprek(t) {
     const af = t.status === 'klaar', ik = baas() ? 'bor' : 'klant';
     return html`<div class="avraag">${baas() && html`<dl class="contract"><dt>Naam</dt><dd>${t.naam}</dd><dt>E-mail</dt><dd><a href="${mail(t)}">${t.email}</a></dd>${t.tel && html`<dt>Telefoon</dt><dd><a href="tel:${t.tel.replace(/[^\d+]/g, '')}">${t.tel}</a></dd>`}${t.toestel && html`<dt>Toestel</dt><dd>${t.toestel}</dd>`}</dl>
       <div class="acts"><a class="btn quiet" href="${mail(t)}">${icon('mail', 18)}Mail</a>${t.tel && html`<a class="btn quiet" href="tel:${t.tel.replace(/[^\d+]/g, '')}">${icon('bel', 18)}Bel</a>`}</div>`}
-      <ol class="gesprek">${t.berichten.map(b => html`<li class="${b.van === ik && 'ik'}"><small>${b.van === ik ? 'Jij' : b.van === 'bor' ? `${b.naam} van BOR-IoT` : b.naam}, ${wanneer(b.ts)}</small><p>${b.tekst}</p></li>`)}</ol>
+      ${extra(t)}<ol class="gesprek">${t.berichten.map(b => html`<li class="${b.van === ik && 'ik'}"><small>${b.van === ik ? 'Jij' : b.van === 'bor' ? `${b.naam} van BOR-IoT` : b.naam}, ${wanneer(b.ts)}</small><p>${b.tekst}</p></li>`)}</ol>
       <form data-form="treactie" data-id="${t.id}"><label>${af ? 'Toch nog een vraag? Dan gaat het ticket weer open' : baas() ? 'Je antwoord' : 'Reageer'}<textarea name="tekst" rows="3" maxlength="2000" required></textarea></label>
         <div class="acts"><button class="btn">Verstuur</button>${baas() && !af && html`<button class="btn quiet" name="status" value="klaar">Verstuur en los op</button>`}${!af && html`<button type="button" class="btn quiet" data-act="tklaar" data-id="${t.id}">${icon('check', 18)}${baas() ? 'Opgelost' : 'Het is opgelost'}</button>`}${baas() && html`<button type="button" class="btn danger" data-act="tweg" data-sure data-id="${t.id}">Verwijder</button>`}</div></form></div>`;
   }
   function toon() {
-    if (!$('#tlijst')) return; document.querySelectorAll('[data-act=tfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === filter));
+    if (!$('#tlijst')) return; const ag = baas() && filter === 'agenda' && !zoek; $('#agenda').hidden = !ag; $('#tlijst').hidden = ag; if (ag) week.toon(); document.querySelectorAll('[data-act=tfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === filter));
     const q = zoek.toLowerCase(), z = (q ? [...l, ...klaar ?? []] : lijst()).filter(t => [t.titel, t.naam, t.orgnaam, t.email, t.tel, ...t.berichten.map(b => b.tekst)].join(' ').toLowerCase().includes(q));
     const rol = t => baas() ? t.status === 'open' && 'rood' : t.gelezen ? '' : 'vol';
-    renew($('#tlijst'), z.length ? z.map(t => html`<section class="panel bedrijf"><button type="button" class="bkop" data-act="topen" data-id="${t.id}" aria-expanded="${open === t.id}"><i class="avatar">${baas() ? t.orgnaam[0].toUpperCase() : icon('ticket', 22)}</i><span><b>${t.titel}</b><small>${baas() ? `${t.orgnaam}, ${SOORT[t.soort].toLowerCase()}` : SOORT[t.soort]}, ${wanneer(t.laatst)}</small></span><em class="rol ${rol(t)}">${!baas() && !t.gelezen ? 'Nieuw antwoord' : STAND[t.status]}</em>${icon('down', 20)}</button>${open === t.id && gesprek(t)}</section>`)
+    renew($('#tlijst'), z.length ? z.map(t => html`<section class="panel bedrijf"><button type="button" class="bkop" data-act="topen" data-id="${t.id}" aria-expanded="${open === t.id}"><i class="avatar">${baas() ? t.orgnaam[0].toUpperCase() : icon('ticket', 22)}</i><span><b>${t.titel}</b><small>${t.bel?.ts > Date.now() && html`<span class="belt">${icon('bel', 14)}${tijdstip(t.bel.ts)}</span>`}${baas() ? `${t.orgnaam}, ${SOORT[t.soort].toLowerCase()}` : SOORT[t.soort]}, ${wanneer(t.laatst)}</small></span><em class="rol ${rol(t)}">${!baas() && !t.gelezen ? 'Nieuw antwoord' : STAND[t.status]}</em>${icon('down', 20)}</button>${open === t.id && gesprek(t)}</section>`)
       : html`<p class="empty">${!geladen || baas() && filter === 'klaar' && !klaar ? 'Laden…' : q ? 'Niets gevonden.' : !baas() ? 'Je hebt nog geen tickets. Werkt er iets niet of heb je een vraag? Maak dan een ticket.' : { open: 'Alles is beantwoord. Een nieuw ticket van een klant komt hier te staan.', antwoord: 'Er wacht geen klant meer op een oplossing.', klaar: 'Er zijn nog geen opgeloste tickets.' }[filter]}</p>`);
   }
   const druk = () => { const t = $('#tlijst textarea'); return !!t && (t === document.activeElement || t.value.trim() !== ''); }; // iemand typt: het scherm niet onder de vingers vandaan halen
   async function haal(altijd) {
-    if (!mag()) return; const n = await x.api('GET', '/tickets'), telt = t => baas() ? t.status === 'open' : !t.gelezen, nieuw = n.filter(t => telt(t) && vorig?.get(t.id) !== t.laatst), eerst = !vorig;
+    if (!mag()) return; const [n, hl] = await Promise.all([x.api('GET', '/tickets'), baas() ? x.api('GET', '/hulp').catch(() => []) : [], baas() && filter === 'agenda' && $('#agenda') && week.haal()]); hulpen = hl; const telt = t => baas() ? t.status === 'open' : !t.gelezen, nieuw = n.filter(t => telt(t) && vorig?.get(t.id) !== t.laatst), eerst = !vorig;
     l = n; geladen = true; vorig = new Map(l.map(t => [t.id, t.laatst])); x.tel('tickets', l.filter(telt).length);
     if (nieuw.length && !eerst) toast(nieuw.length > 1 ? `${nieuw.length} tickets met nieuws` : baas() ? `Ticket van ${nieuw[0].orgnaam}: ${nieuw[0].titel}` : `Antwoord op je ticket: ${nieuw[0].titel}`);
     if (altijd || !druk()) toon();
@@ -47,19 +67,27 @@ export function tickets(x) {
     if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
   }
   return {
+    ververs: () => { if (vorig) stil(); },
     start() { stil(); setInterval(nuKan, 3e5); document.addEventListener('visibilitychange', nuKan); },
     scherm(el) {
       if (!mag()) { location.hash = 'kaart'; return null; } zoek = '';
-      put(el, html`<div class="tools gtools">${baas() ? html`<div class="seg"><button data-act="tfilter" data-v="open">Open</button><button data-act="tfilter" data-v="antwoord">Beantwoord</button><button data-act="tfilter" data-v="klaar">Opgelost</button></div><input id="tzoek" type="search" placeholder="Zoek klant of onderwerp" aria-label="Zoek een ticket">` : html`<button class="btn" data-act="tnieuw">${icon('plus', 18)}Nieuw ticket</button>`}</div><div class="bedrijven" id="tlijst"></div>`);
+      put(el, html`<div class="tools gtools">${baas() ? html`<div class="seg"><button data-act="tfilter" data-v="open">Open</button><button data-act="tfilter" data-v="antwoord">Beantwoord</button><button data-act="tfilter" data-v="klaar">Opgelost</button><button data-act="tfilter" data-v="agenda">Agenda</button></div><input id="tzoek" type="search" placeholder="Zoek klant of onderwerp" aria-label="Zoek een ticket">` : html`<button class="btn" data-act="tnieuw">${icon('plus', 18)}Nieuw ticket</button>`}</div><div class="bedrijven" id="tlijst"></div><div class="bedrijven" id="agenda" hidden></div>`);
       if ($('#tzoek')) $('#tzoek').oninput = e => { zoek = e.target.value; toon(); if (zoek && !klaar) haalKlaar().catch(() => {}); }; toon(); haal().catch(e => toast(e.message)); if (baas() && filter === 'klaar') haalKlaar().catch(e => toast(e.message)); return {};
     },
     act: {
-      tnieuw: () => nieuw(), tfilter: e => { filter = e.dataset.v; open = null; toon(); if (filter === 'klaar') return haalKlaar(); },
+      ...week.act, agopen: async e => { const id = e.dataset.id; if (!vind(e)) await haalKlaar(); filter = vind(e)?.status ?? 'open'; open = id; toon(); $('#tlijst [aria-expanded=true]')?.scrollIntoView({ block: 'start' }); },
+      tbel: e => kiesTijd(x, vind(e), baas()), tics: e => inAgenda(vind(e)), tbelaf: async e => { await x.api('DELETE', `/tickets/${e.dataset.id}/bel`, {}); toast('De afspraak is afgezegd'); await bij(); },
+      tlaat: e => laat(vind(e)), tvraagin: async e => { await x.api('PATCH', '/tickets/' + e.dataset.id, { tekst: 'Mag ik even meekijken in je account? Tik in dit ticket op ‘Laat BOR-IoT meekijken’. Jij bepaalt hoe lang en of ik iets mag aanpassen.' }); toast('Je vraag is verstuurd'); await bij(); },
+      tin: e => { sessionStorage.setItem('bor-hulp', e.dataset.org); location.hash = 'kaart'; location.reload(); },
+      hulpstop: async () => { await x.api('DELETE', '/hulp', {}); toast('Het meekijken is gestopt'); await x.load(); x.balk(); await bij(); },
+      tnieuw: () => nieuw(), tfilter: e => { dlg.close(); filter = e.dataset.v; open = null; if (zoek) { zoek = ''; $('#tzoek').value = ''; } toon(); if (filter === 'agenda') return week.haal(); if (filter === 'klaar') return haalKlaar(); },
       topen: async e => { const t = vind(e); open = open === t.id ? null : t.id; toon(); if (open) await haal(); },
       tklaar: async e => { await x.api('PATCH', '/tickets/' + e.dataset.id, { status: 'klaar' }); toast('Ticket is opgelost'); await bij(); },
       tweg: async e => { await x.api('DELETE', '/tickets/' + e.dataset.id); toast('Ticket verwijderd'); open = null; await bij(); },
     },
     form: {
+      belaf: async (f, el) => { await x.api('POST', `/tickets/${el.dataset.id}/bel`, { ts: Number(f.ts), tel: f.tel }); dlg.close(); toast(`Afspraak op ${tijdstip(Number(f.ts))}`); await bij(); },
+      tlaat: async (f, el) => { await x.api('PUT', '/hulp', { ticket: el.dataset.id, doen: f.doen === '1', duur: Number(f.duur) }); dlg.close(); toast('BOR-IoT kan nu meekijken'); await x.load(); x.balk(); await bij(); },
       ticket: async f => { await x.api('POST', '/tickets', { ...f, toestel: toestel() }); dlg.close(); toast('Je ticket is verstuurd'); await haal(true); },
       treactie: async (f, el) => { await x.api('PATCH', '/tickets/' + el.dataset.id, { tekst: f.tekst, ...(f.status && { status: f.status }) }); toast(f.status ? 'Verstuurd en opgelost' : 'Verstuurd'); await bij(); },
     },
