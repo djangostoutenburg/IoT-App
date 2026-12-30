@@ -189,14 +189,24 @@ service cloud.firestore {
       allow delete: if hoofd() && (resource.data.uid == '' || resource.data.ts < request.time.toMillis());
       function tk(id) { return getAfter(/databases/$(db)/documents/tickets/$(id)).data; }
     }
-    // Toestemming om mee te kijken, één per bedrijf. Het hoofdaccount kan die nooit zelf geven, alleen stoppen.
+    // Het hoofdaccount vraagt of het mag meekijken. Alleen die ene gebruiker ziet de vraag.
+    match /hulpvraag/{uid} {
+      allow get: if hoofd() || (request.auth != null && request.auth.uid == uid);
+      allow list: if hoofd();
+      allow create, update: if hoofd() && request.resource.data.keys().hasOnly(['uid', 'ticket', 'naam', 'doen', 'duur', 'tot']) && request.resource.data.uid == uid && request.resource.data.doen is bool && request.resource.data.duur in [30, 60, 120] && request.resource.data.tot is int
+        && get(/databases/$(db)/documents/tickets/$(request.resource.data.ticket)).data.uid == uid;
+      allow delete: if hoofd() || (request.auth != null && request.auth.uid == uid);
+    }
+    // Toestemming om mee te kijken, één per bedrijf, en alleen als antwoord op een vraag. Het hoofdaccount kan die nooit zelf geven, alleen stoppen.
     match /hulp/{org} {
       allow get: if hoofd() || eigen(org);
       allow list: if hoofd();
       allow create, update: if !hoofd() && eigen(org) && nieuw(request.resource.data) && (resource == null || resource.data.uid == request.auth.uid || resource.data.tot < request.time.toMillis());
       allow delete: if hoofd() || beheert(org) || (eigen(org) && resource.data.uid == request.auth.uid);
+      // Nooit meer of langer dan gevraagd.
+      function gevraagd(d, v) { return v.ticket == d.ticket && v.tot > request.time.toMillis() && (v.doen || !d.doen) && d.tot <= request.time.toMillis() + v.duur * 60000 + 60000; }
       function nieuw(d) {
-        return d.keys().hasOnly(['uid', 'naam', 'ticket', 'doen', 'tot']) && d.uid == request.auth.uid && d.naam == ik().name && d.doen is bool && d.tot is int && d.tot <= request.time.toMillis() + 7260000
+        return d.keys().hasOnly(['uid', 'naam', 'ticket', 'doen', 'tot']) && d.uid == request.auth.uid && d.naam == ik().name && d.doen is bool && d.tot is int && gevraagd(d, get(/databases/$(db)/documents/hulpvraag/$(request.auth.uid)).data)
           && get(/databases/$(db)/documents/tickets/$(d.ticket)).data.uid == request.auth.uid;
       }
     }

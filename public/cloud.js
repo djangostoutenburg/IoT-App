@@ -81,6 +81,7 @@ async function openen(l, ref, ikke) {
     volg('me', ref, s => { const d = s.data(); if (l.helpt && (!d || d.uit || d.dicht || d.org !== l.org)) { verlaat(); return l.me; } if (!d || d.uit || d.dicht || d.org !== l.org) { sluit(); F.signOut(auth).finally(() => location.reload()); return l.me; } return ikke(d); }),
     volg('info', F.doc(db, 'orgs', l.org), s => s.data()),
     volg('hulp', F.doc(db, 'hulp', l.org), s => { const h = s.data() ?? null; if (l.helpt && (!geldig(h) || h.uid !== l.helpt.uid || h.doen !== l.helpt.doen || h.tot !== l.helpt.tot)) verlaat(); return h; }).catch(e => { if (l.helpt) throw e; }), // vlak na een update kunnen de regels nog even de oude zijn
+    !l.helpt && volg('hulpvraag', F.doc(db, 'hulpvraag', l.uid), s => s.data() ?? null).catch(() => {}),
     volg('projects', col('projects'), lijst), volgAssets(l, volg),
     ...['problemen', 'ritten', 'klussen'].map(n => volg(n, F.query(col(n), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) })))),
     volg('bewoners', F.query(F.collection(db, 'bewoners'), F.where('org', '==', l.org), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) }))),
@@ -300,7 +301,8 @@ const teamkast = () => {
       const b = F.writeBatch(db), M = ts => F.doc(db, 'momenten', String(ts)); if (nieuw) b.update(M(nieuw), { uid: t.uid, ticket: t.id }); if (oud) { const s = await wacht(F.getDoc(M(oud))).catch(() => null); if (s?.data()?.ticket === t.id) b.update(M(oud), { uid: '', ticket: '' }); }
       b.update(F.doc(db, 'tickets', t.id), { ...o, laatst: F.serverTimestamp() }); try { await wacht(b.commit()); } catch (e) { throw nieuw && ['permission-denied', 'not-found'].includes(e.code) ? new Error('Deze tijd is net bezet. Kies een andere.') : e; }
     },
-    hulp: async org => (await wacht(F.getDoc(F.doc(db, 'hulp', String(org))))).data() ?? null, hulpen: async () => (await wacht(F.getDocs(F.collection(db, 'hulp')))).docs.map(d => ({ ...d.data(), org: d.id })), zetHulp: (org, h) => wacht(F.setDoc(F.doc(db, 'hulp', org), h)), wegHulp: org => wacht(F.deleteDoc(F.doc(db, 'hulp', org))),
+    hulp: async org => (await wacht(F.getDoc(F.doc(db, 'hulp', String(org))))).data() ?? null, hulpen: async () => (await wacht(F.getDocs(F.collection(db, 'hulp')))).docs.map(d => ({ ...d.data(), org: d.id })), zetHulp: (org, h) => { const b = F.writeBatch(db); b.set(F.doc(db, 'hulp', org), h); b.delete(F.doc(db, 'hulpvraag', h.uid)); return wacht(b.commit()); },
+    vraag: uid => los('hulpvraag', uid), vragen: async () => Object.values(await elk('hulpvraag')), zetVraag: (t, v) => wacht(F.setDoc(F.doc(db, 'hulpvraag', t.uid), v)), wegVraag: uid => wacht(F.deleteDoc(F.doc(db, 'hulpvraag', uid))), wegHulp: org => wacht(F.deleteDoc(F.doc(db, 'hulp', org))),
     interesse: async () => (await wacht(F.getDocs(F.collection(db, 'interesse')))).docs.map(d => ({ ...d.data(), id: d.id, ts: d.data().ts?.toMillis() ?? Date.now() })), zetInteresse: (id, o) => wacht(F.updateDoc(F.doc(db, 'interesse', id), o)), wegInteresse: id => wacht(F.deleteDoc(F.doc(db, 'interesse', id))),
     offertes: async () => (await wacht(F.getDocs(F.collection(db, 'offertes')))).docs.map(offerte), offerte: async id => { const s = await wacht(F.getDoc(F.doc(db, 'offertes', id))); return s.exists() ? offerte(s) : null; }, wegOfferte: id => wacht(F.deleteDoc(F.doc(db, 'offertes', id))),
     zetOfferte: (id, o) => wacht(F.setDoc(F.doc(db, 'offertes', id), o)), wijzigOfferte: (id, o) => wacht(F.updateDoc(F.doc(db, 'offertes', id), o)), offertegegevens: () => los('tarief', 'offerte'), zetOffertegegevens: g => wacht(F.setDoc(F.doc(db, 'tarief', 'offerte'), g)),
@@ -317,7 +319,7 @@ const pushAf = async () => { const s = await abonnement().catch(() => null); if 
 const table = [
   ['GET', /^\/state$/, () => {
     const x = alles();
-    return zicht({ now: Date.now(), me: ik(), hulp: geldig(L.hulp) && !L.helpt && (L.me.role === 'beheerder' || L.hulp.uid === L.uid) ? L.hulp : null, tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, ...abonnementVan({}, L.info), limiet: limiet(L.info), rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
+    return zicht({ now: Date.now(), me: ik(), hulp: geldig(L.hulp) && !L.helpt && (L.me.role === 'beheerder' || L.hulp.uid === L.uid) ? L.hulp : null, hulpvraag: geldig(L.hulpvraag) ? L.hulpvraag : null, tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, ...abonnementVan({}, L.info), limiet: limiet(L.info), rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
       projects: L.projects.map(p => ({ ...p })), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)).sort((a, b) => b.opened - a.opened), rules: regels() });
   }],
   ['GET', /^\/alerts$/, () => mag('zmeld') && alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],

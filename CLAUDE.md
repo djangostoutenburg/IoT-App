@@ -48,7 +48,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 - Alleen het hoofdaccount maakt bedrijven aan. Medewerkers zien standaard weinig en rijden alleen toegewezen rondes.
 - Grafisch en eigen, niet standaard. Vlot: geen haperingen op de telefoon. Op de telefoon voelt het als een echte app.
 - De repository is openbaar: geen e-mailadressen of sleutels erin.
-- Meekijken kan alleen met toestemming van de klant, tijdelijk, met logboek, en nooit met meer rechten dan die klant. Nieuwe route? Zet hem alleen bewust in `shared/hulp.js`.
+- Meekijken: het hoofdaccount vraagt, de klant accepteert, allebei kunnen stoppen. Nooit zonder akkoord, tijdelijk, met logboek, en nooit met meer rechten dan die klant. Nieuwe route? Zet hem alleen bewust in `shared/hulp.js`.
 - Een `//` midden op een lange regel zet de rest uit: controleer met `node --check`.
 
 ## Testen

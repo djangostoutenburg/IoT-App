@@ -11,6 +11,8 @@ const kort = (v, max, wat, moet = true) => { v = String(v ?? '').trim(); need(v 
 const bericht = (k, v) => ({ van: k.me.hoofd ? 'bor' : 'klant', naam: k.me.name, tekst: kort(v, 2000, 'je bericht'), ts: Date.now() });
 /** Een belafspraak duurt een half uur en kan tot vier weken vooruit; het hoofdaccount zet tijden open tot een half jaar vooruit. */
 export const HALFUUR = 18e5;
+/** Zo lang blijft de vraag om mee te kijken staan. */
+const VRAAGT = 864e5;
 const VOORUIT = 28 * 864e5, EERST = 36e5, TIJD = { timeZone: 'Europe/Amsterdam' };
 export const tijdstip = ts => `${new Date(ts).toLocaleDateString('nl-NL', { ...TIJD, weekday: 'long', day: 'numeric', month: 'long' })} om ${klok(ts)}`;
 const klok = ts => new Date(ts).toLocaleTimeString('nl-NL', { ...TIJD, hour: '2-digit', minute: '2-digit' });
@@ -20,7 +22,7 @@ const mijnTicket = async (k, id) => { const t = await k.ticket(String(id ?? ''))
 const met = (k, t, tekst, o = {}) => { need(t.berichten.length < BERICHTEN, lang); return { ...o, berichten: [...t.berichten, bericht(k, tekst)], status: k.me.hoofd ? 'antwoord' : 'open', gelezen: !k.me.hoofd }; };
 const straks = t => t.bel && t.bel.ts > Date.now();
 /** Ruimt op wat bij een afgerond ticket hoort: de afspraak die nog moet komen en de toegang. */
-async function losmaken(k, t) { const h = await k.hulp(t.org); if (h?.ticket === t.id) await k.wegHulp(t.org); }
+async function losmaken(k, t) { if ((k.me.hoofd ? (await k.vragen()).find(v => v.uid === t.uid) : await k.vraag(t.uid))?.ticket === t.id) await k.wegVraag(t.uid); const h = await k.hulp(t.org); if (h?.ticket === t.id) await k.wegHulp(t.org); }
 const vers = l => l.sort((a, b) => b.laatst - a.laatst);
 
 export const ticketRoutes = [
@@ -57,12 +59,21 @@ export const ticketRoutes = [
   }],
   ['DELETE', /^\/tickets\/(\w+)\/bel$/, 'kijker', async (k, id) => { const t = await mijnTicket(k, id); need(straks(t), 'Er staat geen afspraak'); await k.boek(t, met(k, t, `De belafspraak van ${tijdstip(t.bel.ts)} gaat niet door.`, { bel: null }), { oud: t.bel.ts }); return { ok: true }; }],
 
-  // Meekijken: alleen de klant zelf zet het aan, voor hooguit twee uur. Stoppen kan altijd, ook door een beheerder van het bedrijf.
-  ['GET', /^\/hulp$/, 'hoofd', async k => (await k.hulpen()).filter(h => geldig(h))],
-  ['PUT', /^\/hulp$/, 'ticket', async (k, _, b) => {
-    need(!k.me.hoofd, 'Alleen een klant kan toegang geven'); const t = await mijnTicket(k, b.ticket), nu = Date.now(), duur = Number(b.duur), doen = b.doen === true; need(t.status !== 'klaar', 'Dit ticket is al opgelost'); need(DUUR.includes(duur), 'Kies hoe lang');
-    const er = await k.hulp(k.me.org); need(!geldig(er) || er.uid === String(k.me.id), 'Een collega heeft al toegang gegeven. Wacht tot die is gestopt.');
-    const h = { uid: String(k.me.id), naam: k.me.name, ticket: t.id, doen, tot: nu + duur * 6e4 }; await k.zetHulp(k.me.org, h); await k.zetTicket(t, met(k, t, `BOR-IoT mag tot ${klok(h.tot)} ${doen ? 'meekijken en helpen' : 'alleen meekijken'} in mijn account.`), true); return { ok: true };
+  // Meekijken: het hoofdaccount vraagt het aan, de klant accepteert of weigert. Stoppen kan altijd en meteen, door allebei.
+  ['GET', /^\/hulp$/, 'hoofd', async k => ({ open: (await k.hulpen()).filter(h => geldig(h)), gevraagd: (await k.vragen()).filter(v => geldig(v)) })],
+  ['POST', /^\/tickets\/(\w+)\/hulp$/, 'hoofd', async (k, id, b) => {
+    const t = await mijnTicket(k, id), duur = Number(b.duur), doen = b.doen === true; need(t.status !== 'klaar', 'Dit ticket is al opgelost'); need(DUUR.includes(duur), 'Kies hoe lang'); need(t.uid !== String(k.me.id), 'Dit is je eigen ticket');
+    const h = await k.hulp(t.org); need(!geldig(h), 'Je mag al meekijken bij dit bedrijf. Stop dat eerst.');
+    await k.zetTicket(t, met(k, t, `Mag ik ${duur < 60 ? `${duur} minuten` : duur === 60 ? 'een uur' : `${duur / 60} uur`} ${doen ? 'meekijken en helpen' : 'meekijken'} in je account? Open de app om te accepteren of te weigeren.`), true); await k.zetVraag(t, { uid: t.uid, ticket: t.id, naam: k.me.name, doen, duur, tot: Date.now() + VRAAGT }); return { ok: true };
   }],
+  /** Het hoofdaccount trekt de vraag in of stopt het meekijken. */
+  ['DELETE', /^\/tickets\/(\w+)\/hulp$/, 'hoofd', async (k, id) => { await losmaken(k, await mijnTicket(k, id)); return { ok: true }; }],
+  /** De klant accepteert. Minder toestaan dan gevraagd mag, meer niet. */
+  ['PUT', /^\/hulp$/, 'kijker', async (k, _, b) => {
+    const v = !k.me.hoofd && await k.vraag(String(k.me.id)); need(geldig(v), 'BOR-IoT heeft niet gevraagd om mee te kijken'); const t = await mijnTicket(k, v.ticket); need(t.status !== 'klaar', 'Dit ticket is al opgelost');
+    const er = await k.hulp(k.me.org); need(!geldig(er) || er.uid === v.uid, 'BOR-IoT kijkt al mee bij een collega. Wacht tot dat is gestopt.');
+    const h = { uid: v.uid, naam: k.me.name, ticket: t.id, doen: v.doen && b.doen === true, tot: Date.now() + v.duur * 6e4 }; await k.zetHulp(k.me.org, h); await k.zetTicket(t, met(k, t, `Akkoord. BOR-IoT mag tot ${klok(h.tot)} ${h.doen ? 'meekijken en helpen' : 'alleen meekijken'}.`), true); return { ok: true };
+  }],
+  ['POST', /^\/hulp\/nee$/, 'kijker', async k => { const v = await k.vraag(String(k.me.id)); if (!v) return { ok: true }; await k.wegVraag(v.uid); const t = await k.ticket(v.ticket); if (t) await k.zetTicket(t, met(k, t, 'Liever niet meekijken in mijn account.'), true); return { ok: true }; }],
   ['DELETE', /^\/hulp$/, 'kijker', async (k, _, b) => { const h = await k.hulp(k.me.org); if (!h) return { ok: true }; need(h.uid === String(k.me.id) || k.me.role === 'beheerder', 'Dit kan alleen wie de toegang gaf, of een beheerder'); await k.wegHulp(k.me.org); return { ok: true }; }],
 ];

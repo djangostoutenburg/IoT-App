@@ -108,6 +108,7 @@ const bedrijf = o => o && { ...o, ...(({ contract, wens, tarief, offerte, ...a }
 const ticket = r => r && { ...JSON.parse(r.data), id: r.id, status: r.status, laatst: r.laatst };
 const leesOfferte = id => { const r = get('SELECT data FROM offertes WHERE id = ?', id); return r && { ...JSON.parse(r.data), id }; }, zetInOfferte = (id, o) => { const { id: _, ...oud } = leesOfferte(id); run('UPDATE offertes SET data = ? WHERE id = ?', JSON.stringify({ ...oud, ...o }), id); };
 const delen = ({ extra, zonder, vanaf, tot }) => ({ extra, zonder, vanaf, tot }), perOrg = wat => Object.fromEntries(all('SELECT id FROM orgs').map(o => [o.id, abo(o.id)[wat]]));
+const vraagVan = uid => { const r = get('SELECT data FROM hulpvraag WHERE uid = ?', String(uid)); return r ? JSON.parse(r.data) : null; };
 const hulpVan = org => { const h = get('SELECT * FROM hulp WHERE org = ?', Number(org)); return h ? { ...h, doen: !!h.doen } : null; };
 export const stopHulp = org => { run('DELETE FROM hulp WHERE org = ?', Number(org)); changed(Number(org)); return { ok: true }; };
 export function hulpLog(user, tekst, pad) {
@@ -132,7 +133,8 @@ const team = me => {
       if (nieuw && !run("UPDATE momenten SET uid = ?, ticket = ? WHERE ts = ? AND uid = ''", t.uid, t.id, nieuw).changes) throw new Error('Deze tijd is net bezet. Kies een andere.'); if (oud) run("UPDATE momenten SET uid = '', ticket = '' WHERE ts = ? AND ticket = ?", oud, t.id);
       run('UPDATE tickets SET status = ?, laatst = ?, data = ? WHERE id = ?', o.status ?? t.status, Date.now(), JSON.stringify({ ...t, ...o }), t.id);
     }),
-    hulp: hulpVan, hulpen: () => all('SELECT * FROM hulp').map(h => ({ ...h, doen: !!h.doen })), wegHulp: stopHulp, zetHulp: (org, h) => { run('INSERT OR REPLACE INTO hulp(org,uid,naam,ticket,doen,tot) VALUES(?,?,?,?,?,?)', Number(org), h.uid, h.naam, h.ticket, h.doen ? 1 : 0, h.tot); changed(Number(org)); },
+    hulp: hulpVan, hulpen: () => all('SELECT * FROM hulp').map(h => ({ ...h, doen: !!h.doen })), wegHulp: stopHulp, vraag: vraagVan, vragen: () => all('SELECT data FROM hulpvraag').map(r => JSON.parse(r.data)), zetVraag: (t, v) => { run('INSERT OR REPLACE INTO hulpvraag(uid,data) VALUES(?,?)', t.uid, JSON.stringify(v)); changed(Number(t.org)); },
+    wegVraag: uid => { run('DELETE FROM hulpvraag WHERE uid = ?', uid); const u = get('SELECT org FROM users WHERE id = ?', Number(uid)); if (u) changed(u.org); }, zetHulp: (org, h) => { run('DELETE FROM hulpvraag WHERE uid = ?', h.uid); run('INSERT OR REPLACE INTO hulp(org,uid,naam,ticket,doen,tot) VALUES(?,?,?,?,?,?)', Number(org), h.uid, h.naam, h.ticket, h.doen ? 1 : 0, h.tot); changed(Number(org)); },
     interesse: () => all('SELECT id, ts, data FROM interesse').map(r => ({ ...JSON.parse(r.data), id: r.id, ts: r.ts })), wegInteresse: id => run('DELETE FROM interesse WHERE id = ?', id),
     zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
     offertes: () => all('SELECT id, data FROM offertes').map(r => ({ ...JSON.parse(r.data), id: r.id })), offerte: leesOfferte, wegOfferte: id => run('DELETE FROM offertes WHERE id = ?', id),
@@ -211,7 +213,7 @@ export const routes = [
   ['GET', '/api/state', 'kijker', ({ user }) => {
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return zicht({
-      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw, ...(user.hulp && { hulp: user.hulp }) }, hulp: (h => !user.hulp && geldig(h) && (user.role === 'beheerder' || h.uid === String(user.id)) ? { naam: h.naam, uid: h.uid, ticket: h.ticket, doen: h.doen, tot: h.tot } : null)(hulpVan(user.org)),
+      ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw, ...(user.hulp && { hulp: user.hulp }) }, hulp: (h => !user.hulp && geldig(h) && (user.role === 'beheerder' || h.uid === String(user.id)) ? { naam: h.naam, uid: h.uid, ticket: h.ticket, doen: h.doen, tot: h.tot } : null)(hulpVan(user.org)), hulpvraag: (v => !user.hulp && geldig(v) ? v : null)(vraagVan(user.id)),
       org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
