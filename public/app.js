@@ -540,7 +540,7 @@ const act = {
     await api('POST', '/reset', { email }); toast('Als dit adres bekend is, krijg je een e-mail met een link');
   },
   toonww: e => { const i = e.previousElementSibling, aan = i.type === 'password'; i.type = aan ? 'text' : 'password'; e.textContent = aan ? 'Verberg' : 'Toon'; e.setAttribute('aria-label', aan ? 'Wachtwoord verbergen' : 'Wachtwoord tonen'); i.focus(); },
-  logout: async () => { await api('POST', '/logout'); if (DICHT || POORT) location.assign('inloggen'); else location.reload(); },
+  logout: async () => { await api('POST', '/logout'); if (CLOUD?.meld) location.assign('./'); else if (DICHT || POORT) location.assign('inloggen'); else location.reload(); },
   demogeven: () => { sessionStorage.setItem(AAN, 'vrij'); }, // daarna opent de link /demo
   kosten: () => kosten(), vraagaan: () => aanvraag(),
   mode: e => login(e.dataset.v),
@@ -645,13 +645,15 @@ function login(mode = 'login') {
   if (/^#(prijs|offerte)$/.test(location.hash)) { const prijs = location.hash === '#prijs'; history.replaceState(null, '', location.pathname); prijs ? kosten() : aanvraag(); }
   setTimeout(() => import('./film.js').then(f => $('.poster') && f.rijAlvast($('.poster'), $('.entry'))).catch(() => {}), 300); // de rit achter het inloggen
 }
-/* Wie een sticker scant en de code uit het adres haalt, mag niet bij het inlogscherm uitkomen. Inloggen kan daarom alleen op /inloggen en in de app
+/* Melden de bewoners op een eigen adres, dan is het gewone adres van de app het inlogscherm. Staat alles op één adres, zoals op een eigen server, dan geldt dit:
+   wie een sticker scant en de code uit het adres haalt, mag niet bij het inlogscherm uitkomen. Inloggen kan dan alleen op /inloggen en in de app
    op het beginscherm. In een tabblad waarin een sticker is gescand, gaat ook een ingelogde medewerker niet vanzelf door naar de app. */
-const POORT = /\/inloggen\/?$/.test(location.pathname), DICHT = !PRE && !POORT && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
+const POORT = /\/inloggen\/?$/.test(location.pathname), DICHT = !PRE && !CLOUD?.meld && !POORT && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
 const gescand = zet => { try { if (zet === undefined) return !!sessionStorage.getItem('gescand'); if (zet) sessionStorage.setItem('gescand', '1'); else sessionStorage.removeItem('gescand'); } catch { /* opslag staat uit */ } };
 const bord = leesBord(new URLSearchParams(location.search).get('b'));
 const brief = leesBord(new URLSearchParams(location.search).get('o')); // de link naar een offerte
 async function start(vooraf) {
+  if (POORT && CLOUD?.meld) history.replaceState(null, '', './' + location.search + location.hash); // het oude adres blijft werken
   if (brief && !PRE) return (await import('./offertebrief.js')).offertePagina(brief, api);
   // De sticker met de gewone camera gescand: alleen anoniem melden over deze ene asset, ook voor wie is ingelogd. Meer kan door in de app te scannen.
   if (bord && CLOUD?.meld) { gescand(true); return location.replace(`${CLOUD.meld}/?b=${bord}`); } // een oude sticker, van voor de losse meldsite

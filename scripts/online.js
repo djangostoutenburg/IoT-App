@@ -23,5 +23,5 @@ writeFileSync(CONFIG, JSON.stringify({ ...rest, hosting: [{ site: HOOFD, ...app 
 if (!proef) {
   const r = fb(['deploy', '--config', CONFIG, '--only', 'hosting,firestore'], { stdio: 'inherit' }); rmSync(CONFIG, { force: true });
   if (r.status) process.exit(r.status);
-  console.log(`\nKlaar.\nInloggen:  https://${HOOFD}.web.app/inloggen${meld ? `\nStickers:  https://${meld}.web.app` : ''}`);
+  console.log(`\nKlaar.\nInloggen:  https://${HOOFD}.web.app${meld ? '' : '/inloggen'}${meld ? `\nStickers:  https://${meld}.web.app` : ''}`);
 }

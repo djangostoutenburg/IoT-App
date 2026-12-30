@@ -47,7 +47,7 @@ npm run preview   # de app zonder server: begint leeg, bewaart in de browser
 De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen via Authentication, gegevens in Firestore, de app zelf op Hosting.
 
 1. Zet in de Firebase-console *Authentication > E-mail/wachtwoord* aan en maak bij *Firestore Database* een database (productiemodus, locatie in Europa).
-2. Log in met `npx firebase-tools login` en draai `npm run firebase`. Dat zet de app en `firestore.rules` online op https://bor-iot.web.app, en de meldsite op een eigen adres (zie hieronder). Inloggen gaat op https://bor-iot.web.app/inloggen.
+2. Log in met `npx firebase-tools login` en draai `npm run firebase`. Dat zet de app en `firestore.rules` online op https://bor-iot.web.app, en de meldsite op een eigen adres (zie hieronder). Inloggen gaat op https://bor-iot.web.app.
 
 - `public/cloud.js` vervangt de server: het biedt `app.js` dezelfde aanroepen. De browser berekent de stand en de meldingen uit de legingen.
 - Opruimen van oude meldingen gebeurt als een beheerder de app opent, hooguit één keer per dag.
@@ -72,7 +72,7 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 - **Tickets** (`shared/tickets.js`, `public/tickets.js`): elke gebruiker kan onder Meer > Tickets een probleem of vraag over de app sturen. Het hoofdaccount ziet alles, antwoordt, belt of mailt en zet het op opgelost. Een klant ziet alleen de eigen tickets. Opgeloste tickets gaan na een jaar weg.
 - **Demo geven**: het hoofdaccount opent `/demo` zonder rondleiding. Alles werkt met verzonnen gegevens die alleen in het geheugen staan. Met de knop Demo rijd je een ronde langs volle bakken (een nagedane auto volgt de echte route, met pauze en doorspoelen), laat je een bewoner iets melden, begin je opnieuw of stop je.
 - **Hoofdaccount:** niemand kan zelf een account maken. Alleen het hoofdaccount (`HOOFD` in `shared/rechten.js`, een sha256 van het e-mailadres; ook in `firestore.rules`) maakt bedrijven aan. Bestaat het nog niet, open dan één keer `/inloggen#hoofdaccount`.
-- **Inloggen los van melden:** het gewone adres van de site toont alleen dat je een sticker moet scannen. Het inlogscherm staat op `/inloggen` en in de app op het beginscherm. Dat houdt bewoners uit de buurt; de echte beveiliging blijft het account en de Firestore-regels.
+- **Inloggen los van melden:** met een eigen adres voor de stickers is het gewone adres het inlogscherm. Staat alles op één adres (eigen server), dan toont dat alleen dat je een sticker moet scannen en staat het inlogscherm op `/inloggen` en in de app op het beginscherm. Dat houdt bewoners uit de buurt; de echte beveiliging blijft het account en de Firestore-regels.
 - **Blokkeren:** een beheerder zet bij de sticker van een asset de QR-code uit (`blok` in `borden`). Elke link heeft een eigen code van 75 bits willekeur (`nieuwBord`) die niets over de asset zegt; niemand kan de codes als lijst opvragen. Een sticker blijft te fotograferen: *Maak nieuwe QR-code* laat de oude link dan voorgoed stoppen. Bij blokkeren geldt: scannen werkt dan nergens meer en de Firestore-regels weigeren meldingen, tot hij weer aan staat.
 - **Foto's** staan verkleind in Firestore (hooguit 480 kB), zodat Firebase Storage niet nodig is.
 - **Zonder internet** bewaart de telefoon gedaan werk, Oppakken en gemelde problemen, en verstuurt ze zodra er verbinding is. Een leging houdt de tijd waarop je tikte.
