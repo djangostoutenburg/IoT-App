@@ -1,7 +1,7 @@
 // De offerte zelf: als pdf en als pagina voor de klant. De klant opent hem met de link uit de mail, zonder account.
 import { $, html, icon, put, toast } from './ui.js';
 import { geld, plaatNaam, regelNaam } from './prijzen.js';
-import { breedte, kort, pdf } from './pdf.js';
+import { breedte, kort, pdf } from './shared/pdf.js';
 import { metBtw, verloopt } from './shared/offerte.js';
 
 const nl = n => n.toLocaleString('nl-NL'), KL = '#14803a', DIEP = '#0b3d1e', ZACHT = '#eaf6ec', GRIJS = '#52655a';
@@ -23,7 +23,7 @@ export function eenmalig(o) { const l = [...(o.plaatjes ? [[plaatNaam(o.plaatjes
 const eenRijen = o => { const e = eenmalig(o), t = totalen(e.som, o); return e.regels.length > 1 ? [...e.regels, ...t] : [[e.regels[0][0] + (o.btw ? ', zonder btw' : ''), e.som], ...t.slice(1)]; };
 
 /** De kop van de pdf: de tekening van het inlogscherm met het logo erop. */
-async function kopbeeld(b, h, plaat) {
+export async function kopbeeld(b, h, plaat) {
   const laad = async src => { const i = new Image(); i.src = src; await i.decode(); return i; }, [stad, merk] = await Promise.all([laad('poster.webp'), laad('icon.svg')]), s = 2.6, c = Object.assign(document.createElement('canvas'), { width: Math.round(b * s), height: Math.round(h * s) }), g = c.getContext('2d');
   const sh = stad.naturalWidth * h / b; g.drawImage(stad, 0, stad.naturalHeight * .1, stad.naturalWidth, sh, 0, 0, c.width, c.height); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(32 * s, 26 * s, plaat * s, 48 * s, 12 * s); g.fill(); g.drawImage(merk, 40 * s, 34 * s, 32 * s, 32 * s);
   return [c.toDataURL('image/jpeg', .86), c.width, c.height];

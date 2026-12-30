@@ -2,6 +2,7 @@ import { interesseVan } from '../shared/interesse.js';
 import { antwoordVan, beantwoordbaar, voorKlant } from '../shared/offerte.js';
 import { TARIEF, openbaar } from '../shared/prijs.js';
 import { all, get, run, tx } from './db.js';
+import { alleFacturen, doeTaak, leesFactuur, leesInstel, zetInstel } from './factuur.js';
 import { kaartZoom, KINDS, METRICS, TYPES, heeftCode, LIJST } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { vakkenVan } from '../shared/vorm.js';
@@ -147,6 +148,8 @@ const team = me => {
     zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
     offertes: () => all('SELECT id, data FROM offertes').map(r => ({ ...JSON.parse(r.data), id: r.id })), offerte: leesOfferte, wegOfferte: id => run('DELETE FROM offertes WHERE id = ?', id),
     zetOfferte: (id, o) => run('INSERT INTO offertes(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data', id, JSON.stringify(o)), wijzigOfferte: zetInOfferte, offertegegevens: () => abo(me.org).offerte, zetOffertegegevens: offerte => zetAbo(me.org, { offerte }),
+    facturen: () => alleFacturen(), mijnFacturen: () => alleFacturen(me.org), factuurinstel: () => leesInstel('factuur'), zetFactuurinstel: o => zetInstel('factuur', { ...leesInstel('factuur'), ...o }), kanMailen: false, factuurtaak: t => doeTaak(t),
+    zetGeheim: (soort, inhoud, toon) => { zetInstel('geheim_' + soort, inhoud); zetInstel('factuur', { ...leesInstel('factuur'), [soort]: toon }); },
     gebieden: () => kast(me).open('gebieden'), zetGebieden: l => { tx(() => { for (const [id, g] of l) if (g) run("INSERT INTO zaken(soort,id,org,ts,data) VALUES('gebieden',?,?,?,?) ON CONFLICT(soort, id) DO UPDATE SET data = excluded.data", String(id), me.org, Date.now(), JSON.stringify(g)); else run("DELETE FROM zaken WHERE soort = 'gebieden' AND id = ? AND org = ?", String(id), me.org); }); changed(me.org); },
     nieuwId: () => kast({}).id(), mails: () => all('SELECT id, data FROM mail').map(r => ({ ...JSON.parse(r.data), id: r.id })), mail: leesMail, maakMail: (id, o) => run('INSERT INTO mail(id,data) VALUES(?,?)', id, JSON.stringify(o)),
     zetMails: l => tx(() => { for (const [id, o] of l) { const { id: _, ...oud } = leesMail(id); run('UPDATE mail SET data = ? WHERE id = ?', JSON.stringify({ ...oud, ...o }), id); } }), wegMails: l => tx(() => l.forEach(id => run('DELETE FROM mail WHERE id = ?', id))),
@@ -171,6 +174,7 @@ export const routes = [
   // De offerte achter de link in de mail; de klant heeft geen account.
   ['GET', /^\/offerte\/(\w+)$/, null, ({ id, ip }) => { need(!limited('offerte:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const o = leesOfferte(id); need(o, 'Deze offerte is niet gevonden. Controleer de link.', 404); return voorKlant(o); }],
   ['POST', /^\/offerte\/(\w+)$/, null, netjes(({ id, ip, body }) => { need(!limited('akkoord:' + ip, 20, 600e3), 'Te veel verzoeken', 429); const a = antwoordVan(body); beantwoordbaar(leesOfferte(id), a.antwoord.versie); zetInOfferte(id, { ...a, antwoord: { ...a.antwoord, ts: Date.now() } }); return { ok: true }; })],
+  ['GET', /^\/factuur\/(\w+)$/, null, ({ id, ip }) => { need(!limited('offerte:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const f = leesFactuur(id); need(f, 'Deze factuur is niet gevonden. Controleer de link.', 404); return f; }],
   ['GET', '/api/prijzen', null, () => { const h = all(U).map(persoon).find(u => u.hoofd); return openbaar((h && abo(h.org).tarief) ?? TARIEF); }],
   ['POST', '/api/interesse', null, netjes(({ ip, body }) => {
     const v = interesseVan(body); need(!limited('interesse:' + ip, 5, 3600e3), 'Je hebt al een paar aanvragen gedaan. Probeer het later opnieuw.', 429);

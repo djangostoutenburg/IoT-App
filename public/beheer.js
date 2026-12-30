@@ -2,7 +2,7 @@
 import { KLEUR, LOGO_MAX } from './shared/extra.js';
 import { TAKEN, TYPES, heeftCode } from './shared/types.js';
 import { html, put, raw, $, icon, toast, nl } from './ui.js';
-import { kort, pdf } from './pdf.js';
+import { kort, pdf } from './shared/pdf.js';
 import { kleed, leesbaar } from './kleur.js';
 import { adresVan, nfc } from './nfc.js';
 

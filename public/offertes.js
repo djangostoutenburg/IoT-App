@@ -1,12 +1,11 @@
 // Offertes maken, voor het hoofdaccount. Eén klik bij een aanvraag is genoeg; alles is daarna nog aan te passen.
 import { $, html, icon, put, toast } from './ui.js';
-import { geld, centen } from './prijzen.js';
+import { geld, centen, centenMin as min } from './prijzen.js';
 import { bewaarPdf, dag, eenmalig, omvang } from './offertebrief.js';
 import { GEGEVENS, standVan, verloopt } from './shared/offerte.js';
 
 const kop = t => html`<header><h2>${t}</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
 const euro = c => c == null ? '' : (c / 100).toFixed(2).replace('.', ',');
-const min = s => { s = String(s ?? '').trim(); return /^[-−]/.test(s) ? -centen(s.slice(1)) : centen(s); };
 export const linkVan = o => `${location.origin}/?o=${o.id}`;
 
 /** x.klaar(l): de lijst is ververst. x.bedrijf(o): zet het bedrijf klaar. */

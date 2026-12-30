@@ -316,6 +316,13 @@ const teamkast = () => {
     interesse: async () => (await wacht(F.getDocs(F.collection(db, 'interesse')))).docs.map(d => ({ ...d.data(), id: d.id, ts: d.data().ts?.toMillis() ?? Date.now() })), zetInteresse: (id, o) => wacht(F.updateDoc(F.doc(db, 'interesse', id), o)), wegInteresse: id => wacht(F.deleteDoc(F.doc(db, 'interesse', id))),
     offertes: async () => (await wacht(F.getDocs(F.collection(db, 'offertes')))).docs.map(offerte), offerte: async id => { const s = await wacht(F.getDoc(F.doc(db, 'offertes', id))); return s.exists() ? offerte(s) : null; }, wegOfferte: id => wacht(F.deleteDoc(F.doc(db, 'offertes', id))),
     zetOfferte: (id, o) => wacht(F.setDoc(F.doc(db, 'offertes', id), o)), wijzigOfferte: (id, o) => wacht(F.updateDoc(F.doc(db, 'offertes', id), o)), offertegegevens: () => los('tarief', 'offerte'), zetOffertegegevens: g => wacht(F.setDoc(F.doc(db, 'tarief', 'offerte'), g)),
+    facturen: async () => (await wacht(F.getDocs(F.collection(db, 'facturen')))).docs.map(d => ({ ...d.data(), id: d.id })), mijnFacturen: async () => (await wacht(F.getDocs(F.query(F.collection(db, 'facturen'), F.where('org', '==', L.org))))).docs.map(d => ({ ...d.data(), id: d.id })), kanMailen: true,
+    factuurinstel: () => los('tarief', 'factuur'), zetFactuurinstel: o => wacht(F.setDoc(F.doc(db, 'tarief', 'factuur'), o, { merge: true })),
+    zetGeheim: (soort, inhoud, toon) => { const b = F.writeBatch(db), ref = F.doc(db, 'geheim', soort); if (inhoud) b.set(ref, inhoud); else b.delete(ref); b.set(F.doc(db, 'tarief', 'factuur'), { [soort]: toon }, { merge: true }); return wacht(b.commit()); },
+    factuurtaak: async t => {
+      const ref = F.doc(db, 'factuurtaak', L.uid); await wacht(F.setDoc(ref, { ...t, ts: F.serverTimestamp() })); let stop, wekker;
+      const d = await new Promise((ja, nee) => { wekker = setTimeout(() => nee(new Error('De server antwoordt niet. Zet eerst de nieuwste versie live: npm run firebase:push')), 90000); stop = F.onSnapshot(ref, s => { if (s.data()?.klaar) ja(s.data()); }, nee); }).finally(() => { clearTimeout(wekker); stop?.(); }); if (d.fout) throw new Error(d.fout); return d.uit;
+    },
     nieuwId, mails: async () => (await wacht(F.getDocs(F.collection(db, 'mail')))).docs.map(d => ({ ...d.data(), id: d.id })), mail: async id => { const s = await wacht(F.getDoc(F.doc(db, 'mail', id))); return s.exists() ? { ...s.data(), id: s.id } : null; }, maakMail: (id, o) => wacht(F.setDoc(F.doc(db, 'mail', id), o)),
     zetMails: l => { const b = F.writeBatch(db); l.forEach(([id, o]) => b.update(F.doc(db, 'mail', id), o)); return wacht(b.commit()); }, wegMails: l => { const b = F.writeBatch(db); l.forEach(id => b.delete(F.doc(db, 'mail', id))); return wacht(b.commit()); },
     contract: id => los('contracten', id), wens: id => los('aanvragen', id), contracten: () => elk('contracten'), wensen: () => elk('aanvragen'), zetContract: (id, c) => wacht(F.setDoc(F.doc(db, 'contracten', id), c)), zetWens: (id, w) => wacht(w ? F.setDoc(F.doc(db, 'aanvragen', id), w) : F.deleteDoc(F.doc(db, 'aanvragen', id))),
@@ -438,6 +445,7 @@ const briefRoute = {
   GET: async code => { const s = await wacht(F.getDoc(F.doc(db, 'offertes', code))); need(s.exists(), 'Deze offerte is niet gevonden. Controleer de link.'); return voorKlant(offerte(s)); },
   POST: async (code, b) => { need(navigator.onLine, 'Je hebt nu geen internet. Probeer het zo opnieuw.'); const a = antwoordVan(b); beantwoordbaar(await briefRoute.GET(code), a.antwoord.versie); await wacht(F.updateDoc(F.doc(db, 'offertes', code), { ...a, antwoord: { ...a.antwoord, ts: F.serverTimestamp() } })); return ok; },
 };
+const factuurRoute = async code => { const s = await wacht(F.getDoc(F.doc(db, 'facturen', code))); need(s.exists(), 'Deze factuur is niet gevonden. Controleer de link.'); return { ...s.data(), id: s.id }; };
 /** De pagina achter de QR-code op een asset. Een bewoner heeft geen account. */
 const bordRoute = {
   GET: async code => {
@@ -479,6 +487,7 @@ window.borCloud = {
       const [pad] = path.split('?'), bord = /^\/bord\/(\w+)$/.exec(pad), los = zonder[`${method} ${pad}`];
       if (los) return await los(body);
       const brief = /^\/offerte\/(\w+)$/.exec(pad); if (brief) { need(leesBord(brief[1]), 'Deze link klopt niet'); return await briefRoute[method](brief[1], body); }
+      const fac = method === 'GET' && /^\/factuur\/(\w+)$/.exec(pad); if (fac) { need(leesBord(fac[1]), 'Deze link klopt niet'); return await factuurRoute(fac[1]); }
       if (bord) { need(leesBord(bord[1]), 'Deze code klopt niet'); return await bordRoute[method](bord[1], body); }
       if (pad === '/state') return await stand();
       if (method === 'POST' && !HULP && !navigator.onLine && WACHTBAAR.test(pad)) return await achteraan(pad, body);

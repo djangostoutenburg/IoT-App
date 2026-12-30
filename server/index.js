@@ -1,3 +1,4 @@
+import { doeTaak } from './factuur.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { gzip } from 'node:zlib';
@@ -106,6 +107,9 @@ setInterval(() => run('DELETE FROM readings WHERE ts < ?', Date.now() - keepDays
 // Opgeloste meldingen en hun foto's gaan na een jaar weg.
 const opruimen = () => { const oud = all("SELECT soort, id FROM zaken WHERE soort IN ('problemen','bewoners') AND status = 'klaar' AND json_extract(data, '$.klaar_ts') < ?", Date.now() - BEWAAR_MELDING); for (const x of oud) run("DELETE FROM zaken WHERE id = ? AND soort IN (?, 'fotos')", x.id, x.soort); };
 opruimen(); setInterval(opruimen, 24 * 3600e3).unref();
+
+// Elk uur: is er een factuur aan de beurt, en is er al betaald?
+const facturen = () => doeTaak({ soort: 'nu' }).catch(e => console.warn('Facturen', e.message)); if (!process.env.DEMO) { setTimeout(facturen, 20e3).unref(); setInterval(facturen, 3600e3).unref(); }
 
 const port = process.env.PORT ?? 3000;
 server.listen(port, () => console.log(`BOR-IoT draait op http://localhost:${server.address().port}/inloggen`));

@@ -1,4 +1,6 @@
 // Gebruikers, rollen en bedrijven. Eén uitwerking voor Firebase, de eigen server en de proefversie; k is de opslag.
+import { factuurRoutes, klantVan, vooruit } from './factuur.js';
+import { dagVan } from './plan.js';
 import { gebiedRoutes, uitGebieden } from './gebied.js';
 import { abonnementVan, contractVan, limiet, vol, PLANS } from './abonnement.js';
 import { BEWAAR, opvolging } from './interesse.js';
@@ -21,10 +23,12 @@ async function doel(k, id) {
 }
 const rolnaam = (l, v, id) => { const n = naam(v, 'een naam voor de rol', 40); need(!l.some(r => r.id !== id && r.naam.toLowerCase() === n.toLowerCase()), 'Er is al een rol met deze naam'); return n; };
 
+const contractMet = (b, oud) => { const c = contractVan(b); return { ...c, factuur: klantVan(b.factuur, c, oud?.factuur) }; };
 const tariefNu = async k => { const t = await k.tarief(); return t ? tariefVan(t) : TARIEF; };
 
 export const teamRoutes = [
   ...offerteRoutes(tariefNu),
+  ...factuurRoutes,
   ...ticketRoutes,
   ...mailRoutes,
   ...gebiedRoutes,
@@ -60,15 +64,15 @@ export const teamRoutes = [
     return orgs.map(o => ({ id: o.id, name: o.name, ...abonnementVan({}, o), contract: contracten[o.id] ?? null, wens: wensen[o.id] ?? null, dicht: !!o.dicht, eigen: String(o.id) === String(k.me.org), rollen: alleRollen(o.rollen).map(({ id, naam }) => ({ id, naam })), users: users.filter(u => String(u.org) === String(o.id)).map(toon) })).sort((a, b) => b.eigen - a.eigen || !!b.wens - !!a.wens || a.name.localeCompare(b.name, 'nl'));
   }],
   ['POST', /^\/bedrijven$/, 'hoofd', async (k, _, b) => {
-    const o = { name: naam(b.name, 'de naam van het bedrijf'), ...abonnementVan(b) }, c = contractVan(b.contract), r = await k.maakOrg(o, { name: naam(b.persoon, 'de naam van de beheerder'), email: mail(b.email) });
-    if (c.prijs !== null || c.kenmerk) await k.zetContract(r.id, c); return r;
+    const o = { name: naam(b.name, 'de naam van het bedrijf'), ...abonnementVan(b) }, c = contractMet(b.contract ?? {}), r = await k.maakOrg(o, { name: naam(b.persoon, 'de naam van de beheerder'), email: mail(b.email) });
+    if (c.prijs !== null || c.kenmerk || c.factuur) await k.zetContract(r.id, c); return r;
   }],
   ['PATCH', /^\/bedrijven\/(\w+)$/, 'hoofd', async (k, id, b) => {
     const o = await k.org(id); need(o, 'Niet gevonden'); const dicht = b.dicht === undefined ? !!o.dicht : b.dicht === true; need(!dicht || String(o.id) !== String(k.me.org), 'Je eigen organisatie kun je niet blokkeren');
-    const a = abonnementVan(b, o), c = b.contract === undefined ? null : contractVan(b.contract); need(!a.tot || String(o.id) !== String(k.me.org), 'Je eigen organisatie heeft geen einddatum');
+    const a = abonnementVan(b, o), c = b.contract === undefined ? null : contractMet(b.contract, await k.contract(id)); need(!a.tot || String(o.id) !== String(k.me.org), 'Je eigen organisatie heeft geen einddatum');
     // Blokkeren en de einddatum staan ook bij elke gebruiker, zodat de database ze zelf kan controleren.
     await k.zetOrg(o, { name: naam(b.name ?? o.name, 'de naam van het bedrijf'), ...a, dicht }, dicht !== !!o.dicht || a.tot !== (o.tot ?? 0) ? await k.users(o.id) : []);
-    if (c) await k.zetContract(o.id, c); return { ok: true };
+    if (c) await k.zetContract(o.id, c.factuur && o.dicht && !dicht ? { ...c, factuur: vooruit(c.factuur, c.per, dagVan(Date.now())) } : c); return { ok: true };
   }],
   ['DELETE', /^\/bedrijven\/(\w+)\/wens$/, 'hoofd', async (k, id) => { await k.zetWens(id, null); return { ok: true }; }],
   ['GET', /^\/tarief$/, 'hoofd', async k => { const t = await k.tarief(); return { tarief: t ? tariefVan(t) : TARIEF, eigen: !!t }; }],

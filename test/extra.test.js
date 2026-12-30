@@ -6,7 +6,7 @@ import { forecast } from '../shared/forecast.js';
 import { GROEPEN, TAKEN, TYPES, isAsset } from '../shared/types.js';
 import { bekijkBeurt } from '../shared/beurt.js';
 import { bekijkBak, leer, legingRapport } from '../shared/schatting.js';
-import { breedte, kort, pdf } from '../public/pdf.js';
+import { breedte, kort, pdf } from '../shared/pdf.js';
 const UUR = 3600e3, DAG = 24 * UUR, bin = { id: 1, type: 'bin', project: 1, name: 'Bak', lat: 52, lng: 5, config: { every_h: 4, offline_h: 9 } };
 import { cpSync } from 'node:fs';
 cpSync('shared', 'functions/shared', { recursive: true }); const { beurtenVandaag } = await import('../functions/push.js'); // functions/ heeft een eigen kopie van shared/

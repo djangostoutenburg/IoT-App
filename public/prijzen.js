@@ -11,6 +11,8 @@ export function centen(s) {
   const p = String(s ?? '').trim().replace(/[€\s]/g, ''); if (!p) return null;
   const n = Number(p.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(p) ? p.replaceAll('.', '').replace(',', '.') : p); if (!(n >= 0)) throw new Error('Vul bedragen in als 49,50'); return Math.round(n * 100);
 }
+/** Als centen, maar met een min ervoor mag ook. */
+export const centenMin = s => { s = String(s ?? '').trim(); return /^[-−]/.test(s) ? -centen(s.slice(1)) : centen(s); };
 const invoer = c => c == null ? '' : (c / 100).toFixed(2).replace('.', ',');
 export const regelNaam = r => r.soort === 'basis' ? 'Vast bedrag' : r.soort === 'users' ? `${nl(r.n)} extra ${r.n === 1 ? 'gebruiker' : 'gebruikers'} × ${geld(r.prijs)}` : `${nl(r.n)} ${r.n === 1 ? 'asset' : 'assets'} × ${geld(r.prijs)}`;
 /** De optelling als lijst. */

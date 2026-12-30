@@ -22,6 +22,8 @@ import { aanvragen, vraagAan } from './interesse.js';
 import { tickets } from './tickets.js';
 import { mail } from './mail.js';
 import { inlezen } from './inlezen.js';
+import { facturen } from './facturen.js';
+import { grootscherm } from './grootscherm.js';
 import { AAN, demobalk } from './demogeven.js';
 import { heeft, kijkt, zicht } from './shared/rechten.js';
 import { dagenOver, verlopen } from './shared/abonnement.js';
@@ -100,12 +102,12 @@ const etaText = d => d.beurt ? d.eta && `${taak(d).toLowerCase()} ${(n => n < 0 
 
 /* ---------- schil ---------- */
 const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
-const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['gebieden', 'Gebieden', 'gebied'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['prijzen', 'Prijzen', 'chart'], ['mail', 'Mail', 'mail'], ['aanvragen', 'Aanvragen', 'kaartje'], ['tickets', 'Tickets', 'ticket'], ['instellingen', 'Instellingen', 'gear']], NIET_DEMO = ['projecten', 'instellingen', 'tickets'], magMeer = ([id]) => PRE?.rondleiding && NIET_DEMO.includes(id) || id === 'tickets' && PRE && !PRE.vrij ? false : id === 'gebieden' ? can('beheerder') && !PRE : ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : ['bedrijven', 'prijzen', 'mail', 'aanvragen'].includes(id) ? S.me.hoofd : id === 'tickets' ? S.me.hoofd || can('ticket') : ziet(id);
-const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), gebieden: el => perken.scherm(el), bedrijven: el => team.bedrijven(el), prijzen: el => team.prijzen(el), mail: el => brieven.scherm(el), aanvragen: el => post.scherm(el), tickets: el => hulp.scherm(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
+const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['gebieden', 'Gebieden', 'gebied'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['prijzen', 'Prijzen', 'chart'], ['mail', 'Mail', 'mail'], ['aanvragen', 'Aanvragen', 'kaartje'], ['facturen', 'Facturen', 'kaartje'], ['tickets', 'Tickets', 'ticket'], ['scherm', 'Groot scherm', 'monitor'], ['instellingen', 'Instellingen', 'gear']], NIET_DEMO = ['projecten', 'instellingen', 'tickets', 'scherm'], magMeer = ([id]) => PRE?.rondleiding && NIET_DEMO.includes(id) || id === 'tickets' && PRE && !PRE.vrij ? false : id === 'gebieden' ? can('beheerder') && !PRE : ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : ['bedrijven', 'prijzen', 'mail', 'aanvragen', 'facturen'].includes(id) ? S.me.hoofd : id === 'scherm' ? !TEL.matches && ziet(id) && S.all.length > 0 : id === 'tickets' ? S.me.hoofd || can('ticket') : ziet(id);
+const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), gebieden: el => perken.scherm(el), bedrijven: el => team.bedrijven(el), prijzen: el => team.prijzen(el), mail: el => brieven.scherm(el), aanvragen: el => post.scherm(el), facturen: el => geldin.scherm(el), scherm: el => TEL.matches || !S.all.length ? (location.hash = 'kaart', null) : tv.scherm(el), tickets: el => hulp.scherm(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 if (PRE?.rondleiding) for (const v of NIET_DEMO) VIEWS[v] = () => { location.hash = 'kaart'; return null; }; // hoort niet in de demo: er is één vast voorbeeldproject
 /** Welk recht hoort bij een scherm. Een scherm dat hier niet staat, mag iedereen openen. */
-const ZIEN = { overzicht: () => TEL.matches ? 'zlijst' : 'zdash', analyse: 'zanalyse', meldingen: 'zmeld', rondes: 'zronde', planning: 'zplan', problemen: 'zprob', apparaten: 'zlijst', regels: 'zregels', projecten: 'zproject' };
-const NIETHULP = ['instellingen', 'tickets', 'gebruikers', 'gebieden', 'abonnement', 'bedrijven', 'prijzen', 'mail', 'aanvragen'];
+const ZIEN = { overzicht: () => TEL.matches ? 'zlijst' : 'zdash', analyse: 'zanalyse', meldingen: 'zmeld', rondes: 'zronde', planning: 'zplan', problemen: 'zprob', apparaten: 'zlijst', regels: 'zregels', projecten: 'zproject', scherm: 'zdash' };
+const NIETHULP = ['instellingen', 'tickets', 'gebruikers', 'gebieden', 'abonnement', 'bedrijven', 'prijzen', 'mail', 'aanvragen', 'facturen'];
 const ziet = id => { if (S.me.hulp && NIETHULP.includes(id)) return false; const r = ZIEN[id]; return !r || can(typeof r === 'function' ? r() : r); };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
@@ -321,7 +323,7 @@ function instellingen(el) {
   const admin = can('beheerder'), stijl = can('stijl'), plan = { ...PLANS[S.org.plan], ...S.org.limiet }, used = S.all.filter(d => !d.config.public).length;
   put(el, html`<div class="settings">
     ${admin && html`<section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} assets en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div><div class="acts"><a class="btn quiet" href="#abonnement">${icon('kaartje', 19)}Bekijk abonnement</a></div></section>`}
-    ${admin && html`<section class="panel"><h2>Gebruikers en rollen</h2><p>Voeg collega’s toe, geef ze een rol en bepaal per rol wat wel en niet mag.</p><div class="acts"><a class="btn quiet" href="#gebruikers">${icon('mensen', 19)}Gebruikers beheren</a>${S.me.hoofd && html`<a class="btn quiet" href="#bedrijven">${icon('bedrijf', 19)}Bedrijven</a><a class="btn quiet" href="#prijzen">${icon('chart', 19)}Prijzen</a><a class="btn quiet" href="#mail">${icon('mail', 19)}Mail</a><a class="btn quiet" href="#aanvragen">${icon('kaartje', 19)}Aanvragen</a><a class="btn quiet" href="demo" data-act="demogeven">${icon('eye', 19)}Demo geven</a>`}</div></section>`}
+    ${admin && html`<section class="panel"><h2>Gebruikers en rollen</h2><p>Voeg collega’s toe, geef ze een rol en bepaal per rol wat wel en niet mag.</p><div class="acts"><a class="btn quiet" href="#gebruikers">${icon('mensen', 19)}Gebruikers beheren</a>${S.me.hoofd && html`<a class="btn quiet" href="#bedrijven">${icon('bedrijf', 19)}Bedrijven</a><a class="btn quiet" href="#prijzen">${icon('chart', 19)}Prijzen</a><a class="btn quiet" href="#mail">${icon('mail', 19)}Mail</a><a class="btn quiet" href="#aanvragen">${icon('kaartje', 19)}Aanvragen</a><a class="btn quiet" href="#facturen">${icon('kaartje', 19)}Facturen</a><a class="btn quiet" href="demo" data-act="demogeven">${icon('eye', 19)}Demo geven</a>`}</div></section>`}
     ${magMeer(['tickets']) && html`<section class="panel"><h2>${S.me.hoofd ? 'Tickets' : 'Hulp nodig?'}</h2><p>${S.me.hoofd ? 'Vragen en problemen van al je klanten.' : 'Werkt er iets niet of heb je een vraag? Maak een ticket, dan kijkt BOR-IoT ernaar.'}</p><div class="acts"><a class="btn quiet" href="#tickets">${icon('ticket', 19)}${S.me.hoofd ? 'Bekijk tickets' : 'Hulp en tickets'}</a></div></section>`}
     ${stijl && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
       ${!CLOUD && !PRE?.vrij && admin && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
@@ -562,8 +564,9 @@ const hulp = tickets({ get S() { return S; }, PRE, api, load, balk: () => hulpba
 const lees = inlezen({ get S() { return S; }, get P() { return P; }, get view() { return view; }, PRE, api, can, load, csv, get map() { return map; }, openProject, sluitKaart: () => { W?.map?.remove(); W = null; } });
 const brieven = mail({ get S() { return S; }, api, tel: () => TEL.matches });
 const post = aanvragen({ get S() { return S; }, PRE, api, tel: telOp, klant: (...a) => team.klant(...a), zetKlaar: o => team.zetKlaar(o) });
+const geldin = facturen({ get S() { return S; }, api }), tv = grootscherm({ get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, ziet, byId });
 const home = thuis({ eigenGebied: () => S.gebieden?.some(g => g.leden.includes(String(S.me.id))) ?? false, get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
-Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, rbord.act, straat.act, plan.act, baas.act, team.act, post.act, brieven.act, hulp.act, lees.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, rbord.act, straat.act, plan.act, baas.act, team.act, post.act, brieven.act, hulp.act, lees.act, geldin.act, tv.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
@@ -606,7 +609,7 @@ document.addEventListener('submit', async ev => {
   const b = ev.submitter ?? $('button:not([type=button])', el); b.disabled = true;
   try { await form[el.dataset.form]({ ...Object.fromEntries(new FormData(el)), ...(b?.name && { [b.name]: b.value }) }, el); } catch (e) { toast(e.message); } finally { b.disabled = false; }
 });
-Object.assign(form, post.form, brieven.form, hulp.form, rbord.form, straat.form, plan.form, baas.form, team.form);
+Object.assign(form, post.form, brieven.form, hulp.form, rbord.form, straat.form, plan.form, baas.form, team.form, geldin.form);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { view?.resize?.(); }, 200); });
 
 /* ---------- inloggen ---------- */
@@ -655,9 +658,10 @@ function login(mode = 'login') {
 const POORT = /\/inloggen\/?$/.test(location.pathname), DICHT = !PRE && !CLOUD?.meld && !POORT && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
 const gescand = zet => { try { if (zet === undefined) return !!sessionStorage.getItem('gescand'); if (zet) sessionStorage.setItem('gescand', '1'); else sessionStorage.removeItem('gescand'); } catch { /* opslag staat uit */ } };
 const bord = leesBord(new URLSearchParams(location.search).get('b'));
-const brief = leesBord(new URLSearchParams(location.search).get('o')); // de link naar een offerte
+const brief = leesBord(new URLSearchParams(location.search).get('o')), rekening = leesBord(new URLSearchParams(location.search).get('f')); // de link naar een offerte of factuur
 async function start(vooraf) {
   if (POORT && CLOUD?.meld) history.replaceState(null, '', './' + location.search + location.hash); // het oude adres blijft werken
+  if (rekening && !PRE) return (await import('./factuurbrief.js')).factuurPagina(rekening, api);
   if (brief && !PRE) return (await import('./offertebrief.js')).offertePagina(brief, api);
   // De sticker met de gewone camera gescand: alleen anoniem melden over deze ene asset, ook voor wie is ingelogd. Meer kan door in de app te scannen.
   if (bord && CLOUD?.meld) { gescand(true); return location.replace(`${CLOUD.meld}/?b=${bord}`); } // een oude sticker, van voor de losse meldsite

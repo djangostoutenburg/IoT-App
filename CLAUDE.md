@@ -32,6 +32,8 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Problemen, scannen, eigen rondes | `werk.js` | `extra.js` |
 | Prijzen, calculator | `prijzen.js`, `kosten.js` | `prijs.js`, `abonnement.js` |
 | Aanvragen, offertes, pdf | `interesse.js`, `offertes.js`, `offertebrief.js` | `interesse.js`, `offerte.js` |
+| Facturen (elke maand of elk jaar vanzelf) | `facturen.js`, `factuurbrief.js` | `factuur.js` (regels), `factuurwerk.js` (maken, mailen, Mollie), `factuurpdf.js`; opslag in `functions/factuur.js` en `server/factuur.js` |
+| Groot scherm voor een tv, verkoopblad | `grootscherm.js`, `verkoopblad.js` | |
 | Mail van het hoofdaccount | `mail.js` | `mail.js` |
 | Tickets, belafspraken | `tickets.js`, `agenda.js` | `tickets.js` |
 | Meekijken bij een klant | `tickets.js`, `app.js` (`HULP`) | `hulp.js` |
@@ -54,6 +56,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 - Grafisch en eigen, niet standaard. Vlot: geen haperingen op de telefoon. Op de telefoon voelt het als een echte app.
 - De repository is openbaar: geen e-mailadressen of sleutels erin.
 - Meekijken: het hoofdaccount vraagt, de klant accepteert, allebei kunnen stoppen. Nooit zonder akkoord, tijdelijk, met logboek, en nooit met meer rechten dan die klant. Nieuwe route? Zet hem alleen bewust in `shared/hulp.js`.
+- Facturen: alleen de server schrijft ze, nooit verwijderen maar crediteren, nooit twee voor dezelfde periode. Wachtwoord van de mail en sleutel van Mollie staan in `geheim/` en zijn voor niemand leesbaar.
 - Een `//` midden op een lange regel zet de rest uit: controleer met `node --check`.
 
 ## Testen
@@ -63,4 +66,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

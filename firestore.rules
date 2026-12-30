@@ -145,6 +145,16 @@ service cloud.firestore {
     // De prijsformule van BOR-IoT zelf: alleen voor het hoofdaccount.
     match /tarief/nu { allow get, create, update: if hoofd(); }
     match /tarief/offerte { allow get, create, update: if hoofd(); } // je bedrijfsgegevens en het laatste offertenummer
+    // Facturen. Alleen de server maakt en wijzigt ze; de code in de link is te lang om te raden.
+    match /tarief/factuur { allow get, create, update: if hoofd(); }
+    match /facturen/{code} { allow get: if true; allow list: if hoofd() || beheert(resource.data.org); }
+    match /factuurtaak/{uid} {
+      allow get: if hoofd() && request.auth.uid == uid;
+      allow create, update: if hoofd() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['soort', 'id', 'ts']) && tekst(request.resource.data.soort, 20) && request.resource.data.id is string && request.resource.data.id.size() <= 20 && request.resource.data.ts == request.time;
+    }
+    // De mailserver en de sleutel van Mollie: het hoofdaccount zet ze erin, daarna leest alleen de server ze.
+    match /geheim/mail { allow create, update: if hoofd() && request.resource.data.keys().hasOnly(['host', 'poort', 'gebruiker', 'wachtwoord', 'afzender']) && request.resource.data.poort in [465, 587]; allow delete: if hoofd(); }
+    match /geheim/mollie { allow create, update: if hoofd() && request.resource.data.keys().hasOnly(['sleutel']) && tekst(request.resource.data.sleutel, 120); allow delete: if hoofd(); }
     // Een offerte. De code is te lang om te raden; wie de link heeft, leest hem en geeft één keer antwoord op de versie die er dan staat.
     match /offertes/{code} {
       allow get: if true;

@@ -5,10 +5,13 @@ import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebas
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtBetaald, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 import { perkVan } from './shared/gebied.js';
+import { betalingen, factuurRonde, factuurtaak } from './shared/factuurwerk.js';
+import { nlTijd } from './shared/toets.js';
+import { opslag } from './factuur.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
 const db = getFirestore(), geheim = db.doc('geheim/push');
@@ -74,6 +77,16 @@ export const pushtest = onDocumentWritten({ document: 'pushtest/{uid}', timeoutS
   if (!d.allen) l.push(...await stuur(d.org, bericht, s => s.uid === uid));
   else for (const orgs = (await db.collection('orgs').select().get()).docs.map(o => o.id); orgs.length;) l.push(...(await Promise.all(orgs.splice(0, 5).map(o => stuur(o, bericht)))).flat());
   await e.data.after.ref.set({ ...d, klaar: true, goed: l.filter(c => !c).length, fout: l.filter(Boolean) });
+});
+/** Facturen: elk uur kijken of er een aan de beurt is en of er betaald is. Versturen gebeurt overdag. */
+const factuurpost = async (soort, f) => { try { if (soort === 'nieuw') await stuur(String(f.org), berichtFactuur(f), () => true, 'beheerder'); else await naarHoofd(berichtBetaald(f)); } catch (e) { console.warn('Bericht bij factuur', e.message); } };
+export const facturen = onSchedule({ schedule: '10 * * * *', timeZone: 'Europe/Amsterdam', timeoutSeconds: 540 }, async () => { const k = opslag(db, factuurpost); await betalingen(k); const { uur } = nlTijd(Date.now()); if (uur >= 8 && uur < 20) await factuurRonde(k); });
+/** Een knop van het hoofdaccount bij Facturen. De uitslag komt in hetzelfde document. */
+export const factuurknop = onDocumentWritten({ document: 'factuurtaak/{uid}', timeoutSeconds: 300 }, async e => {
+  const d = e.data.after.data(), ref = e.data.after.ref; if (!d || d.klaar) return; const u = (await db.doc('users/' + e.params.uid).get()).data(); if (!u || !await isHoofd(u.email)) return;
+  if (!await db.runTransaction(async t => { const n = (await t.get(ref)).data(); if (!n || n.bezig || n.klaar || !n.ts.isEqual(d.ts)) return false; t.update(ref, { bezig: true }); return true; })) return; // Firebase kan hetzelfde twee keer aanbieden
+  let uit; try { uit = { uit: await factuurtaak(opslag(db, factuurpost, u.email), d), fout: '' }; } catch (err) { console.warn('Factuurtaak', err.message); uit = { uit: null, fout: err.constructor === Error && !err.code ? err.message : 'Dit lukte niet. Probeer het zo nog een keer.' }; }
+  await ref.set({ ...d, klaar: true, ...uit });
 });
 /** Elk kwartier: sleutels klaarzetten, zodat iedereen meldingen kan aanzetten. */
 export const klok = onSchedule('every 15 minutes', async () => { await sleutels(); });

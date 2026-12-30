@@ -1,0 +1,28 @@
+// Facturen op Firebase: de opslag en de mail voor shared/factuurwerk.js.
+import nodemailer from 'nodemailer';
+import { alleGegevens } from './shared/factuur.js';
+import { mollie } from './shared/factuurwerk.js';
+
+const TEST = !!process.env.FUNCTIONS_EMULATOR;
+/** De mail gaat via de mailserver van het hoofdaccount zelf, altijd over een beveiligde verbinding. */
+export function mailer(s) {
+  const t = nodemailer.createTransport({ host: s.host, port: s.poort, secure: s.poort === 465, requireTLS: !TEST && s.poort !== 465, ignoreTLS: TEST, auth: { user: s.gebruiker, pass: s.wachtwoord }, connectionTimeout: 20000, greetingTimeout: 20000, socketTimeout: 30000 });
+  return m => t.sendMail({ from: { name: m.naam, address: s.afzender }, to: { name: '', address: m.aan }, ...(m.antwoord && { replyTo: m.antwoord }), subject: m.onderwerp, text: m.tekst, html: m.html, disableFileAccess: true, disableUrlAccess: true, ...(m.bijlage && { attachments: [{ filename: m.bijlage.naam, content: Buffer.from(m.bijlage.inhoud), contentType: 'application/pdf' }] }) });
+}
+export function opslag(db, meld, eigenMail = '') {
+  const los = async pad => (await db.doc(pad).get()).data() ?? null, lijst = async q => (await q.get()).docs.map(d => ({ ...d.data(), id: d.id })), F = db.collection('facturen'), NR = db.doc('tarief/factuurnr');
+  return {
+    eigenMail, meld, gegevens: async () => alleGegevens(await los('tarief/offerte'), await los('tarief/factuur')),
+    klanten: async () => (await db.collection('contracten').where('factuur.aan', '==', true).get()).docs.map(d => d.id),
+    openstaand: () => lijst(F.where('status', '==', 'open')), teVersturen: () => lijst(F.where('mail.status', 'in', ['wacht', 'bezig', 'fout'])),
+    tx: ({ org, factuur }, fn) => db.runTransaction(async t => {
+      const lees = async pad => (await t.get(db.doc(pad))).data() ?? null, contract = org ? await lees('contracten/' + org) : null, o = org ? await lees('orgs/' + org) : null, nr = (await t.get(NR)).data(), f = factuur ? await lees('facturen/' + factuur) : null;
+      const dubbel = !!contract?.factuur?.volgende && (await t.get(F.where('org', '==', org).where('periode.van', '==', contract.factuur.volgende))).docs.some(d => d.data().soort === 'factuur' && d.data().status !== 'credit');
+      const uit = fn({ org: o && { id: org, name: o.name, tot: o.tot ?? 0, dicht: !!o.dicht }, contract, nr, factuur: f && { ...f, id: factuur }, dubbel }); if (!uit) return null;
+      if (uit.nr) t.set(NR, uit.nr); if (uit.nieuw) { const { id, ...n } = uit.nieuw; t.create(F.doc(id), n); } if (uit.wijzig) t.update(F.doc(factuur), uit.wijzig); if (uit.contract) t.set(db.doc('contracten/' + org), uit.contract); return uit;
+    }),
+    mollie: async () => { const s = await los('geheim/mollie'); return s && mollie(s.sleutel, TEST ? process.env.MOLLIE_URL : undefined); },
+    mailer: async () => { const s = await los('geheim/mail'); return s && mailer(s); },
+    link: id => `https://${process.env.GCLOUD_PROJECT}.web.app/?f=${id}`,
+  };
+}

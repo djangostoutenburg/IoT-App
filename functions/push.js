@@ -36,6 +36,8 @@ export function berichtOchtend(bakken, beurten = []) {
 export const berichtTest = (nu, tekst, kop) => ({ ernst: 'altijd', titel: kop || (tekst ? 'Nieuw bericht' : 'Testbericht'), tekst: tekst || 'Gelukt! Meldingen komen aan op dit toestel.', naar: '#kaart', tag: 'test' + nu });
 export const berichtRit = r => ({ ernst: 'altijd', titel: 'Nieuwe ronde voor jou', tekst: `${r.naam}, ${r.stops.length} ${r.stops.length === 1 ? 'stop' : 'stops'}. Uitgezet door ${r.by}.`, naar: '#rondes', tag: 'rit' });
 export const berichtOfferte = o => ({ ernst: 'altijd', titel: o.status === 'akkoord' ? 'Akkoord op je offerte' : 'Offerte afgewezen', tekst: `${o.org}, offerte ${o.nr}`, naar: '#aanvragen', tag: 'offerte' });
+export const berichtFactuur = f => ({ ernst: 'altijd', titel: 'Nieuwe factuur', tekst: `${f.nr}, te betalen voor ${f.verval.split('-').reverse().join('-')}`, naar: '#abonnement', tag: 'factuur' });
+export const berichtBetaald = f => ({ ernst: 'altijd', titel: 'Factuur betaald', tekst: `${f.orgnaam}, factuur ${f.nr}`, naar: '#facturen', tag: 'betaald' });
 export const berichtInteresse = a => ({ ernst: 'altijd', titel: 'Nieuwe aanvraag', tekst: `${WENS[a.soort] ?? 'Vraag'}${a.plek === 'locatie' ? ' op locatie' : ''}: ${a.org}`, naar: '#aanvragen', tag: 'interesse' });
 export const berichtTicket = (t, titel) => ({ ernst: 'altijd', titel, tekst: `${titel.startsWith('Ticket van') ? '' : 'Je ticket: '}${t.titel}`, naar: '#tickets', tag: 'ticket' });
 export const berichtBewoner = (b, naam) => ({ ernst: 'altijd', titel: 'Melding van een bewoner', tekst: `${naam}: ${(PROBLEEM[b.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `b${b.device}` });
