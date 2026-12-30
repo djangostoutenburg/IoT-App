@@ -65,12 +65,12 @@ export const ticket = onDocumentCreated('tickets/{id}', e => naarHoofd(berichtTi
 export const ticketnieuws = onDocumentUpdated('tickets/{id}', async e => {
   const na = e.data.after.data(), van = e.data.before.data(), erbij = na.berichten.length > van.berichten.length, laatste = na.berichten.at(-1);
   if (erbij && laatste.van === 'klant') return naarHoofd(berichtTicket(na, `Ticket van ${na.orgnaam}`));
-  if (!na.gelezen && (erbij || na.status !== van.status)) await stuur(na.org, berichtTicket(na, na.status === 'klaar' ? 'Opgelost' : 'Antwoord van BOR-IoT'), s => s.uid === na.uid);
+  if (!na.gelezen && (erbij || na.status !== van.status)) await stuur(na.org, berichtTicket(na, na.status === 'klaar' ? 'Opgelost' : 'Antwoord op je ticket'), s => s.uid === na.uid);
 });
 /** Het hoofdaccount stuurt een bericht naar iedereen met meldingen aan, bij alle bedrijven, of alleen naar zichzelf: meteen of na 10 seconden zodat je de app kunt sluiten. */
 export const pushtest = onDocumentWritten({ document: 'pushtest/{uid}', timeoutSeconds: 300 }, async e => {
   const d = e.data.after.data(), uid = e.params.uid; if (!d || d.klaar) return; const u = (await db.doc('users/' + uid).get()).data(); if (!u || u.org !== d.org || !await isHoofd(u.email)) return;
-  if (d.na) await new Promise(r => setTimeout(r, 10000)); const l = [], bericht = berichtTest(d.ts.toMillis(), d.tekst); // vaste tag: biedt Firebase het twee keer aan, dan zie je het toch maar één keer
+  if (d.na) await new Promise(r => setTimeout(r, 10000)); const l = [], bericht = berichtTest(d.ts.toMillis(), d.tekst, d.kop); // vaste tag: biedt Firebase het twee keer aan, dan zie je het toch maar één keer
   if (!d.allen) l.push(...await stuur(d.org, bericht, s => s.uid === uid));
   else for (const orgs = (await db.collection('orgs').select().get()).docs.map(o => o.id); orgs.length;) l.push(...(await Promise.all(orgs.splice(0, 5).map(o => stuur(o, bericht)))).flat());
   await e.data.after.ref.set({ ...d, klaar: true, goed: l.filter(c => !c).length, fout: l.filter(Boolean) });

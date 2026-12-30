@@ -407,7 +407,7 @@ const table = [
     await wacht(F.setDoc(docIn('push', await pushId(s)), { uid: L.uid, endpoint: s.endpoint, p256dh: b64(s.getKey('p256dh')), auth: b64(s.getKey('auth')), wat: b.wat === 'alles' ? 'alles' : 'dringend', ts: F.serverTimestamp() })); return ok;
   }],
   ['POST', /^\/push\/test$/, async (_, b) => { // een bericht naar iedereen met meldingen aan, of alleen naar jezelf; wacht op de uitslag van de server
-    need(L.me.hoofd, 'Alleen het hoofdaccount kan dit versturen'); const tekst = String(b.tekst ?? '').trim(); need(tekst.length <= 150, 'Houd het bericht onder 150 tekens'); const na = b.na ? 10 : 0, ref = F.doc(db, 'pushtest', L.uid); await wacht(F.setDoc(ref, { org: L.org, na, allen: !!b.allen, tekst, ts: F.serverTimestamp() }));
+    need(L.me.hoofd, 'Alleen het hoofdaccount kan dit versturen'); const tekst = String(b.tekst ?? '').trim(); need(tekst.length <= 150, 'Houd het bericht onder 150 tekens'); const kop = String(b.kop ?? '').trim(); need(kop.length <= 40, 'Houd de koptekst onder 40 tekens'); need(!kop || tekst, 'Typ ook een bericht'); const na = b.na ? 10 : 0, ref = F.doc(db, 'pushtest', L.uid); await wacht(F.setDoc(ref, { org: L.org, na, allen: !!b.allen, tekst, kop, ts: F.serverTimestamp() }));
     let stop, t; try { return await new Promise((ja, nee) => { t = setTimeout(() => nee(new Error('De server antwoordt niet. Zet eerst de nieuwste versie live: npm run firebase:push')), (na + (b.allen ? 180 : 40)) * 1000); stop = F.onSnapshot(ref, s => { const d = s.data(); if (d?.klaar) ja({ goed: d.goed, fout: d.fout }); }, nee); }); } finally { clearTimeout(t); stop?.(); }
   }],
   ['DELETE', /^\/push$/, async () => { await pushAf(); return ok; }],
