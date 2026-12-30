@@ -25,6 +25,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Telefoon / computer | `mobiel.js`, `mobiel.css` / `pc.js`, `pc.css` | |
 | Kaart en route tekenen | `map.js`, `kaart.js`, `thuis.js` | |
 | Rollen, gebruikers, bedrijven | `gebruikers.js` | `rechten.js`, `team.js` |
+| Gebieden (wie beheert welk deel) | `gebieden.js` | `gebied.js` (ook de vakjes voor `firestore.rules`) |
 | Rondes: weekbord / samenstellen / navigeren | `rittenbord.js` / `ronde.js` / `navi.js` | `extra.js`, `route.js`, `weg.js` |
 | Planning en klussen | `planning.js` | `plan.js`, `beurt.js` |
 | Problemen, scannen, eigen rondes | `werk.js` | `extra.js` |
@@ -42,6 +43,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 - `html` maakt tekst vanzelf veilig; `put` tekent, `renew` alleen wat veranderde. Knoppen: `data-act` → `act`, formulieren: `data-form` → `form(f, el)`. `data-sure` vraagt een tweede klik.
 - Een module krijgt van `app.js` een `x` met alleen wat daar is doorgegeven: mist er iets, voeg het daar toe.
 - Nieuw veld in Firestore? Pas ook `hasOnly([...])` in `firestore.rules` aan en zet een controle in `scripts/firebase-regels.js`.
+- Nieuwe route voor een asset? Controleer het gebied: `inPerk`/`device(user, id)` op de server, `L.devices` in `cloud.js`, `k.perk` in `shared/`, `binnen()` in de regels. `L.alle` is alles, ook buiten het gebied.
 - Nieuw recht? `shared/rechten.js`, `firestore.rules` en `app.js` (`ZIEN`).
 
 ## Vaste afspraken
@@ -60,4 +62,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `bgt` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

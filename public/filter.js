@@ -6,12 +6,12 @@ const LET_OP = ['crit', 'warn', 'offline'];
 
 /** x: toegang tot de app. Geeft de keuze van het huidige project. */
 export function kaartfilter(x) {
-  const sleutel = () => 'laag-' + x.P.id, lees = () => { const k = x.store.get(sleutel()); return { uit: Array.isArray(k.uit) ? k.uit : [], letop: k.letop === true }; }, zet = k => x.store.set(sleutel(), k);
+  const sleutel = () => 'laag-' + x.P.id, lees = () => { const k = x.store.get(sleutel()); return { uit: Array.isArray(k.uit) ? k.uit : [], letop: k.letop === true, perk: k.perk === true }; }, zet = k => x.store.set(sleutel(), k);
   return {
     lees, zet,
     zien: l => { const k = lees(); return l.filter(d => !k.uit.includes(d.type) && (!k.letop || LET_OP.includes(d.status))); },
     /** Zorgt dat deze asset te zien is, bijvoorbeeld omdat je hem net hebt geplaatst of opent. */
-    laatZien: d => { const k = lees(), uit = k.uit.filter(t => t !== d.type), letop = k.letop && LET_OP.includes(d.status); if (uit.length !== k.uit.length || letop !== k.letop) zet({ uit, letop }); },
+    laatZien: d => { const k = lees(), uit = k.uit.filter(t => t !== d.type), letop = k.letop && LET_OP.includes(d.status); if (uit.length !== k.uit.length || letop !== k.letop) zet({ ...k, uit, letop }); },
   };
 }
 
@@ -23,12 +23,12 @@ export function filtervak(el, x, f, anders) {
   function update() {
     const k = f.lees(), l = x.S.devices, n = f.zien(l).length, knop = $('[data-knop=filter]', el); if (knop) { knop.classList.toggle('aan', n < l.length); knop.title = n < l.length ? `Lagen kiezen, ${l.length - n} verborgen` : 'Lagen kiezen'; knop.setAttribute('aria-label', knop.title); knop.setAttribute('aria-expanded', !paneel.hidden); }
     if (paneel.hidden) return;
-    renew($('.lijst', paneel), html`<label class="laagrij los"><i>${icon('bell', 20)}</i><span>Alleen wat aandacht nodig heeft</span><input type="checkbox" role="switch" data-soort="" ${k.letop && 'checked'}></label>${soorten().map(t => html`<label class="laagrij"><i>${icon(t, 20)}</i><span>${TYPES[t].plural}<small>${l.filter(d => d.type === t).length}</small></span><input type="checkbox" role="switch" data-soort="${t}" ${!k.uit.includes(t) && 'checked'}></label>`)}`);
+    renew($('.lijst', paneel), html`<label class="laagrij los"><i>${icon('bell', 20)}</i><span>Alleen wat aandacht nodig heeft</span><input type="checkbox" role="switch" data-soort="" ${k.letop && 'checked'}></label>${x.S.gebieden?.length > 0 && !x.eigenGebied() && html`<label class="laagrij los"><i>${icon('gebied', 20)}</i><span>Gebieden inkleuren</span><input type="checkbox" role="switch" data-soort="*" ${k.perk && 'checked'}></label>`}${soorten().map(t => html`<label class="laagrij"><i>${icon(t, 20)}</i><span>${TYPES[t].plural}<small>${l.filter(d => d.type === t).length}</small></span><input type="checkbox" role="switch" data-soort="${t}" ${!k.uit.includes(t) && 'checked'}></label>`)}`);
     $('p', paneel).textContent = n === l.length ? `Alle ${l.length} assets staan op de kaart.` : `${n} van ${l.length} assets op de kaart.`;
   }
-  paneel.onchange = e => { const t = e.target.dataset.soort, k = f.lees(); if (t === undefined) return; f.zet(t ? { ...k, uit: e.target.checked ? k.uit.filter(y => y !== t) : [...k.uit, t] } : { ...k, letop: e.target.checked }); anders(); $(`[data-soort="${t}"]`, paneel)?.focus(); };
+  paneel.onchange = e => { const t = e.target.dataset.soort, k = f.lees(); if (t === undefined) return; f.zet(t === '*' ? { ...k, perk: e.target.checked } : t ? { ...k, uit: e.target.checked ? k.uit.filter(y => y !== t) : [...k.uit, t] } : { ...k, letop: e.target.checked }); anders(); $(`[data-soort="${t}"]`, paneel)?.focus(); };
   let weg = 0; // op de telefoon schuift de kaart omhoog, zodat je boven het venster ziet wat er verandert
   const open = (aan = paneel.hidden) => { if (aan !== paneel.hidden) return; paneel.hidden = !aan; el.classList.toggle('lagenaan', aan); update(); if (!x.tel()) return; if (aan) weg = Math.round(paneel.offsetHeight / 2 - 30); x.map.panBy([0, aan ? weg : -weg], { duration: .25 }); };
-  paneel.onclick = e => { const w = e.target.closest('[data-f]')?.dataset.f; if (w === 'dicht') open(false); if (w === 'alles') { f.zet({ uit: [], letop: false }); anders(); } if (w === 'niets') { f.zet({ uit: soorten(), letop: false }); anders(); } };
+  paneel.onclick = e => { const w = e.target.closest('[data-f]')?.dataset.f; if (w === 'dicht') open(false); if (w === 'alles') { f.zet({ ...f.lees(), uit: [], letop: false }); anders(); } if (w === 'niets') { f.zet({ ...f.lees(), uit: soorten(), letop: false }); anders(); } };
   return { open, update };
 }

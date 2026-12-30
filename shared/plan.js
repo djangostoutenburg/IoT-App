@@ -1,5 +1,6 @@
 // De planning: welk werk op welke dag valt. De beurten komen uit de assets zelf; 'klussen' bevat wat iemand heeft verplaatst of toegewezen, en
 // losse klussen. Een dag is altijd een Nederlandse datum als tekst: 2026-12-31.
+import { magGeven } from './gebied.js';
 import { TAKEN, TYPES } from './types.js';
 import { heelKlaar, taakVan } from './beurt.js';
 import { heeft, zonderNamen } from './rechten.js';
@@ -75,11 +76,11 @@ const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 const kort = (v, max, wat) => { v = String(v ?? '').trim(); need(v.length <= max, `${wat} is te lang, houd het onder ${max} tekens`); return v; };
 /** Dag en persoon. De dag mag voorbij zijn: wie werk verdeelt dat te laat is, laat de datum staan. */
 const wanneer = b => { need(isDag(b.dag), 'Kies een datum'); const n = tussenDagen(dagVan(Date.now()), b.dag); need(Math.abs(n) <= 3660, 'Deze datum is te ver weg'); return { dag: b.dag, voor: b.voor ? String(b.voor) : '', voor_naam: b.voor ? kort(b.voor_naam, 120, 'De naam') : '' }; };
-const klusVan = (k, b) => { const titel = kort(b.titel, 80, 'De klus'), d = b.device && k.devices().find(y => y.id === b.device); need(titel, 'Vul in wat er moet gebeuren'); need(!b.device || d, 'Deze asset bestaat niet meer'); return { titel, notitie: kort(b.notitie, 300, 'De notitie'), device: d?.id ?? null, ...wanneer(b) }; };
+const klusVan = (k, b) => { const titel = kort(b.titel, 80, 'De klus'), d = b.device && k.devices().find(y => y.id === b.device); need(titel, 'Vul in wat er moet gebeuren'); need(!b.device || d, 'Deze asset bestaat niet meer'); if (d) magGeven(k, b.voor, b.voor_naam, [d]); return { titel, notitie: kort(b.notitie, 300, 'De notitie'), device: d?.id ?? null, ...wanneer(b) }; };
 export const planRoutes = [
   ['POST', /^\/planning$/, 'ronde', async (k, _, b) => { // verplaatsen en toewijzen; zonder dag volgt de asset weer zijn eigen ritme
     const ids = [...new Set(b.devices ?? [])], l = ids.map(id => k.devices().find(d => d.id === id)); need(l.length && l.length <= 200, 'Kies 1 tot 200 assets'); need(l.every(Boolean), 'Een van deze assets bestaat niet meer');
-    const w = b.dag == null ? null : wanneer(b), oud = k.open('klussen').filter(y => !y.titel && ids.includes(y.device));
+    if (b.dag != null) magGeven(k, b.voor, b.voor_naam, l); const w = b.dag == null ? null : wanneer(b), oud = k.open('klussen').filter(y => !y.titel && ids.includes(y.device));
     if (w) await Promise.all(l.map(d => k.zet('klussen', k.id(), { titel: '', notitie: '', device: d.id, project: d.project, ...w, by: k.me.name, ts: k.NU, status: 'open' })));
     await Promise.all(oud.map(y => k.weg('klussen', y.id))); return { ok: true };
   }],
@@ -87,9 +88,9 @@ export const planRoutes = [
     need(k.projects().some(p => p.id === b.project), 'Project niet gevonden'); const oud = k.open('klussen').filter(y => y.vast && y.project === b.project), vast = { ...vastVan(oud).get(b.project) }, l = Object.entries(b.vast ?? {}); need(l.length, 'Er is niets gewijzigd');
     for (const [s, w] of l) {
       need(Object.hasOwn(TAKEN, s) || k.devices().some(d => 'd' + d.id === s && d.project === b.project), 'Deze asset bestaat niet meer');
-      if (w?.voor) vast[s] = { voor: String(w.voor).slice(0, 128), voor_naam: kort(w.voor_naam, 120, 'De naam') }; else delete vast[s];
+      if (w?.voor && s[0] === 'd' && !Object.hasOwn(TAKEN, s)) magGeven(k, w.voor, w.voor_naam, k.devices().filter(d => 'd' + d.id === s)); if (w?.voor) vast[s] = { voor: String(w.voor).slice(0, 128), voor_naam: kort(w.voor_naam, 120, 'De naam') }; else delete vast[s];
     }
-    for (const s of Object.keys(vast)) if (s[0] === 'd' && !Object.hasOwn(TAKEN, s) && !k.devices().some(d => 'd' + d.id === s)) delete vast[s]; // intussen verwijderd
+    for (const s of Object.keys(vast)) if (s[0] === 'd' && !Object.hasOwn(TAKEN, s) && !k.perk && !k.devices().some(d => 'd' + d.id === s)) delete vast[s]; // intussen verwijderd
     if (Object.keys(vast).length) await k.zet('klussen', k.id(), { titel: '', notitie: '', device: null, project: b.project, dag: dagVan(Date.now()), voor: '', voor_naam: '', vast, by: k.me.name, ts: k.NU, status: 'open' });
     await Promise.all(oud.map(y => k.weg('klussen', y.id))); return { ok: true };
   }],

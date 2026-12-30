@@ -60,7 +60,7 @@ export function kleurlaag(pane, verf, opties) {
 /** Tekent een vorm op zo'n doekje. Wat kleiner is dan een stipje, wordt een stipje. */
 export function verfVorm(c, v, { x, y, z }, kleur, dekking = .45) {
   const p = schaal(z), lijn = z > 15 ? 3 : 2;
-  for (const d of leesVorm(v) ?? []) {
+  for (const d of leesVorm(v, 4e5) ?? []) {
     let a = 1e9, b = 1e9, e = -1e9, f = -1e9; c.beginPath();
     for (const r of d.ringen) { let px = 1e9, py = 1e9; r.forEach(([lat, lng], i) => { const u = wx(lng) * p - x * 256, w = wy(lat) * p - y * 256; a = Math.min(a, u); e = Math.max(e, u); b = Math.min(b, w); f = Math.max(f, w); if (!i) c.moveTo(u, w); else if (Math.abs(u - px) + Math.abs(w - py) > .7 || i === r.length - 1) c.lineTo(u, w); else return; px = u; py = w; }); if (d.soort === 'V') c.closePath(); }
     if (a > 260 || b > 260 || e < -4 || f < -4) continue; c.fillStyle = c.strokeStyle = kleur;

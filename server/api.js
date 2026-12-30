@@ -12,6 +12,7 @@ import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoutes, extraStand, geleegd, l
 import { sha, newToken, hashPassword, checkPassword, startSession, cookie, sidOf, limited, hoofdMail } from './auth.js';
 import { zicht, zonderNamen, alleRollen, heeft } from '../shared/rechten.js';
 import { limiet, vol } from '../shared/abonnement.js';
+import { BUITEN, binnen, perkVan } from '../shared/gebied.js';
 import { teamRoutes } from '../shared/team.js';
 import { geldig } from '../shared/hulp.js';
 import { ingest, changed, reevaluate } from './ingest.js';
@@ -41,7 +42,12 @@ const project = (org, id) => get('SELECT * FROM projects WHERE id = ? AND org = 
 const projectOf = b => { need(Object.hasOwn(KINDS, b.kind ?? ''), 'Kies een soort'); return { kind: b.kind, name: str(b.name, 'een naam'), lat: num(b.lat, -90, 90, 'Breedtegraad'), lng: num(b.lng, -180, 180, 'Lengtegraad'), zoom: kaartZoom(b.zoom) }; };
 const refill = id => sync(id).catch(e => console.warn('Openbare bron:', e.message));
 
-const device = (org, id) => get('SELECT * FROM devices WHERE id = ? AND org = ?', Number(id), org) ?? need(false, 'Apparaat niet gevonden', 404);
+/** Wie aan een gebied is gekoppeld, komt alleen bij wat daarbinnen ligt. */
+const perk = user => perkVan(user.id, all("SELECT id, data FROM zaken WHERE org = ? AND soort = 'gebieden'", user.org).map(r => ({ ...JSON.parse(r.data), id: Number(r.id) })));
+const inPerk = (user, p) => { const f = perk(user); need(!f || f(p), BUITEN, 403); };
+/** De nummers van de assets in het gebied, als JSON voor een zoekvraag. null: alles. */
+const mijnIds = user => { const f = perk(user); return f && JSON.stringify(all('SELECT id, lat, lng FROM devices WHERE org = ?', user.org).filter(f).map(d => d.id)); }, HIER = '(?1 IS NULL OR d.id IN (SELECT value FROM json_each(?1)))';
+const device = (user, id) => { const d = get('SELECT * FROM devices WHERE id = ? AND org = ?', Number(id), user.org) ?? need(false, 'Apparaat niet gevonden', 404); inPerk(user, d); return d; };
 const view = d => ({ id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, dev_eui: d.dev_eui, config: JSON.parse(d.config),
   gezet: d.gezet, last: JSON.parse(d.last), last_seen: d.last_seen, eta: d.eta });
 
@@ -78,8 +84,9 @@ const csv = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^-?[
 const NU = Symbol('nu'), vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? Date.now() : v]));
 const zaak = r => ({ ...JSON.parse(r.data), id: r.soort === 'borden' ? r.id : Number(r.id) });
 let laatsteId = 0;
-const kast = user => ({
-  NU, me: user, id: () => laatsteId = Math.max(Date.now() * 1000, laatsteId + 1), devices: () => all('SELECT * FROM devices WHERE org = ?', user.org).map(view), projects: () => all('SELECT * FROM projects WHERE org = ?', user.org),
+const kast = user => { const grens = user.org ? perk(user) : null; return {
+  perk: grens,
+  NU, me: user, id: () => laatsteId = Math.max(Date.now() * 1000, laatsteId + 1), devices: () => { const l = all('SELECT * FROM devices WHERE org = ?', user.org).map(view); return grens ? l.filter(grens) : l; }, projects: () => all('SELECT * FROM projects WHERE org = ?', user.org),
   open: s => all("SELECT * FROM zaken WHERE org = ? AND soort = ? AND (status IS NULL OR status = 'open')", user.org, s).map(zaak),
   klaar: s => all("SELECT * FROM zaken WHERE org = ? AND soort = ? AND status = 'klaar' ORDER BY ts DESC LIMIT 50", user.org, s).map(zaak),
   tussen: (s, van, tot) => all('SELECT * FROM zaken WHERE org = ? AND soort = ? AND ts >= ? AND ts < ?', user.org, s, van, tot).map(zaak),
@@ -89,7 +96,7 @@ const kast = user => ({
   foto: id => JSON.parse((get("SELECT data FROM zaken WHERE soort = 'fotos' AND id = ? AND org = ?", String(id), user.org) ?? need(false, 'Deze foto is er niet meer', 404)).data).data,
   stijl: o => { run('UPDATE orgs SET stijl = ? WHERE id = ?', JSON.stringify(o), user.org); changed(user.org); },
   bezoeken: van => bezoeken(user.org, van - 14 * 864e5),
-});
+}; };
 const bezoeken = (org, van = Infinity) => all('SELECT v.device, v.by, v.ts, v.vol, v.kijk, v.vak, v.heel FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Math.min(van, Date.now() - LEER));
 /** Een bak zonder metende sensor rekent met zijn legingen, een andere asset met de tijd sinds de laatste beurt. */
 const schatbaar = d => (d.type === 'bin' || !!TYPES[d.type].taak) && !d.source && !(d.last_seen > Math.max(Date.now() - VERS, get('SELECT MAX(ts) AS ts FROM visits WHERE device = ?', d.id)?.ts ?? 0)); // wat iemand daarna aantikt, gaat voor
@@ -140,6 +147,7 @@ const team = me => {
     zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
     offertes: () => all('SELECT id, data FROM offertes').map(r => ({ ...JSON.parse(r.data), id: r.id })), offerte: leesOfferte, wegOfferte: id => run('DELETE FROM offertes WHERE id = ?', id),
     zetOfferte: (id, o) => run('INSERT INTO offertes(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data', id, JSON.stringify(o)), wijzigOfferte: zetInOfferte, offertegegevens: () => abo(me.org).offerte, zetOffertegegevens: offerte => zetAbo(me.org, { offerte }),
+    gebieden: () => kast(me).open('gebieden'), zetGebieden: l => { tx(() => { for (const [id, g] of l) if (g) run("INSERT INTO zaken(soort,id,org,ts,data) VALUES('gebieden',?,?,?,?) ON CONFLICT(soort, id) DO UPDATE SET data = excluded.data", String(id), me.org, Date.now(), JSON.stringify(g)); else run("DELETE FROM zaken WHERE soort = 'gebieden' AND id = ? AND org = ?", String(id), me.org); }); changed(me.org); },
     nieuwId: () => kast({}).id(), mails: () => all('SELECT id, data FROM mail').map(r => ({ ...JSON.parse(r.data), id: r.id })), mail: leesMail, maakMail: (id, o) => run('INSERT INTO mail(id,data) VALUES(?,?)', id, JSON.stringify(o)),
     zetMails: l => tx(() => { for (const [id, o] of l) { const { id: _, ...oud } = leesMail(id); run('UPDATE mail SET data = ? WHERE id = ?', JSON.stringify({ ...oud, ...o }), id); } }), wegMails: l => tx(() => l.forEach(id => run('DELETE FROM mail WHERE id = ?', id))),
     contract: id => abo(id).contract, wens: id => abo(id).wens, contracten: () => perOrg('contract'), wensen: () => perOrg('wens'), zetContract: (id, contract) => zetAbo(id, { contract }), zetWens: (id, wens) => zetAbo(id, { wens }),
@@ -215,7 +223,7 @@ export const routes = [
 
   ['GET', '/api/state', 'kijker', ({ user }) => {
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
-    return zicht({
+    return zicht(binnen({
       ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw, ...(user.hulp && { hulp: user.hulp }) }, hulp: (h => !user.hulp && geldig(h) && (user.role === 'beheerder' || h.uid === String(user.id)) ? { naam: h.naam, uid: h.uid, ticket: h.ticket, doen: h.doen, tot: h.tot } : null)(hulpVan(user.org)), hulpvraag: (v => !user.hulp && geldig(v) ? v : null)(vraagVan(user.id)),
       org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
@@ -224,16 +232,16 @@ export const routes = [
       devices: l.map(d => ({ ...view(d), ...g.get(d.id)?.d })),
       alerts: [...all('SELECT * FROM alerts WHERE org = ? AND closed IS NULL', user.org).filter(a => !g.has(a.device)), ...[...g.values()].flatMap(x => x.alerts.filter(a => !a.closed))].sort((a, b) => b.opened - a.opened),
       rules: all('SELECT id,type,metric,op,value,severity,enabled FROM rules WHERE org = ? ORDER BY id', user.org),
-    });
+    }));
   }],
   ['GET', '/api/trend', 'zdash|zanalyse', ({ user, query }) => {
     // Hele uren, en het lopende tijdvak telt nog niet mee: dan heeft pas een deel van de apparaten gemeten.
     const p = project(user.org, query.get('project')), type = typeOf(query.get('type')), [span, s] = range(query), step = Math.max(s, 3600e3), metric = query.get('metric') ?? TYPES[type].primary;
     need(TYPES[type].metrics.includes(metric), 'Onbekende meetwaarde');
-    if (type === 'bin') { const g = schat(user.org, kast(user), all('SELECT * FROM devices WHERE project = ? AND type = ?', p.id, type)); if (g.size) return vakken([...g.values()].flatMap(x => x.punten), metric, Date.now() - span, step); }
-    return all(`SELECT r.ts / CAST(? AS INTEGER) * CAST(? AS INTEGER) ts, AVG(r.value) value FROM readings r JOIN devices d ON d.id = r.device
-      WHERE d.project = ? AND d.type = ? AND r.metric = ? AND r.ts > ? AND r.ts < ? GROUP BY 1 ORDER BY 1`,
-      step, step, p.id, type, metric, Date.now() - span, Math.floor(Date.now() / step) * step);
+    if (type === 'bin') { const g = schat(user.org, kast(user), all('SELECT * FROM devices WHERE project = ? AND type = ?', p.id, type).filter(d => perk(user)?.(d) ?? true)); if (g.size) return vakken([...g.values()].flatMap(x => x.punten), metric, Date.now() - span, step); }
+    return all(`SELECT r.ts / CAST(?2 AS INTEGER) * CAST(?2 AS INTEGER) ts, AVG(r.value) value FROM readings r JOIN devices d ON d.id = r.device
+      WHERE d.project = ?3 AND d.type = ?4 AND r.metric = ?5 AND r.ts > ?6 AND r.ts < ?7 AND ${HIER} GROUP BY 1 ORDER BY 1`,
+      mijnIds(user), step, p.id, type, metric, Date.now() - span, Math.floor(Date.now() / step) * step);
   }],
 
   ['POST', '/api/projects', 'project', ({ user, body }) => {
@@ -266,7 +274,7 @@ export const routes = [
     const p = project(user.org, body.project ?? get('SELECT MIN(id) id FROM projects WHERE org = ?', user.org).id);
     const type = typeOf(body.type), name = str(body.name, 'een naam');
     const lat = num(body.lat, -90, 90, 'Breedtegraad'), lng = num(body.lng, -180, 180, 'Lengtegraad');
-    const conf = config(type, body.config), dev = eui(body.dev_eui), code = codeOf(body.code), key = code ?? newToken('pp_');
+    inPerk(user, { lat, lng }); const conf = config(type, body.config), dev = eui(body.dev_eui), code = codeOf(body.code), key = code ?? newToken('pp_');
     const id = tx(() => {
       const a = abo(user.org), max = limiet(a).devices;
       need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n < max, vol(a, 'devices'), 402);
@@ -281,6 +289,7 @@ export const routes = [
   ['POST', '/api/devices/lijst', 'plaats', ({ user, body }) => {
     const p = project(user.org, body.project), l = body.lijst; need(Array.isArray(l) && l.length > 0 && l.length <= LIJST, `Stuur 1 tot ${LIJST} assets tegelijk`);
     const rijen = l.map(b => { const type = typeOf(b?.type); need(TYPES[type].groep, 'Kies wat je wilt plaatsen'); return { type, name: str(b.name, 'een naam'), lat: num(b.lat, -90, 90, 'Breedtegraad'), lng: num(b.lng, -180, 180, 'Lengtegraad'), conf: JSON.stringify(config(type, b.config)) }; });
+    const grens = perk(user), buiten = grens ? rijen.filter(r => !grens(r)).length : 0; need(!buiten, `${buiten === 1 ? '1 asset ligt' : `${buiten} assets liggen`} buiten je gebied`, 403);
     const ids = tx(() => {
       const a = abo(user.org); need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n + l.length <= limiet(a).devices, vol(a, 'devices'), 402); const k = kast(user);
       return rijen.map(r => { const id = Number(run('INSERT INTO devices(org,project,type,name,lat,lng,key_hash,config,created) VALUES(?,?,?,?,?,?,?,?,?)', user.org, p.id, r.type, r.name, r.lat, r.lng, sha(newToken('pp_')), r.conf, Date.now()).lastInsertRowid); if (heeftCode(r.type)) k.zet('borden', nieuwBord(), { device: id, naam: TYPES[r.type].label, soort: r.type }); return id; });
@@ -288,7 +297,7 @@ export const routes = [
     changed(user.org); return { ids };
   }],
   ['GET', '/api/devices/:id', 'zgesch', ({ user, id }) => {
-    const d = device(user.org, id), g = schat(user.org, kast(user), [d]).get(d.id);
+    const d = device(user, id), g = schat(user.org, kast(user), [d]).get(d.id);
     return {
       alerts: g?.alerts.slice(0, 20) ?? all('SELECT * FROM alerts WHERE device = ? ORDER BY opened DESC LIMIT 20', d.id),
       commands: all('SELECT * FROM commands WHERE device = ? ORDER BY created DESC LIMIT 20', d.id),
@@ -296,14 +305,15 @@ export const routes = [
     };
   }],
   ['GET', '/api/devices/:id/series', 'zgesch', ({ user, id, query }) => {
-    const d = device(user.org, id), [span, step] = range(query), g = schat(user.org, kast(user), [d]).get(d.id);
+    const d = device(user, id), [span, step] = range(query), g = schat(user.org, kast(user), [d]).get(d.id);
     if (g) return vakken(g.punten, metricOf(query.get('metric')), Date.now() - span, step);
     return all('SELECT ts / CAST(? AS INTEGER) * CAST(? AS INTEGER) ts, AVG(value) value FROM readings WHERE device = ? AND metric = ? AND ts > ? GROUP BY 1 ORDER BY 1',
       step, step, d.id, metricOf(query.get('metric')), Date.now() - span);
   }],
   ['PATCH', '/api/devices/:id', 'pas', ({ user, id, body }) => {
-    const d = device(user.org, id);
+    const d = device(user, id);
     need(!d.source, 'Een openbare sensor kun je niet aanpassen');
+    inPerk(user, { lat: num(body.lat ?? d.lat, -90, 90, 'Breedtegraad'), lng: num(body.lng ?? d.lng, -180, 180, 'Lengtegraad') });
     const code = codeOf(body.code); // een andere sensor op dezelfde plek
     unique(() => run('UPDATE devices SET key_hash = COALESCE(?, key_hash), name = ?, lat = ?, lng = ?, dev_eui = ?, config = ? WHERE id = ?', code && sha(code),
       str(body.name ?? d.name, 'een naam'), num(body.lat ?? d.lat, -90, 90, 'Breedtegraad'), num(body.lng ?? d.lng, -180, 180, 'Lengtegraad'),
@@ -315,11 +325,11 @@ export const routes = [
   // Een net ingelezen lijst ongedaan maken.
   ['POST', '/api/devices/terug', 'weg', ({ user, body }) => {
     const l = body.ids; need(Array.isArray(l) && l.length > 0 && l.length <= LIJST, `Stuur 1 tot ${LIJST} assets tegelijk`);
-    tx(() => { for (const id of l) { const d = device(user.org, num(id, 1, 1e15, 'Nummer')); need(!d.source, 'Dit is een openbare sensor'); run("DELETE FROM zaken WHERE org = ? AND soort = 'borden' AND json_extract(data, '$.device') = ?", user.org, d.id); run('DELETE FROM devices WHERE id = ?', d.id); } });
+    tx(() => { for (const id of l) { const d = device(user, num(id, 1, 1e15, 'Nummer')); need(!d.source, 'Dit is een openbare sensor'); run("DELETE FROM zaken WHERE org = ? AND soort = 'borden' AND json_extract(data, '$.device') = ?", user.org, d.id); run('DELETE FROM devices WHERE id = ?', d.id); } });
     changed(user.org); return { ok: true };
   }],
   ['DELETE', '/api/devices/:id', 'weg', ({ user, id }) => {
-    const d = device(user.org, id);
+    const d = device(user, id);
     if (d.source) run('INSERT OR IGNORE INTO project_skip VALUES(?,?)', d.project, d.source); // komt anders vanzelf terug
     run("DELETE FROM zaken WHERE org = ? AND soort = 'borden' AND json_extract(data, '$.device') = ?", user.org, d.id); run('DELETE FROM devices WHERE id = ?', d.id);
     changed(user.org);
@@ -327,18 +337,18 @@ export const routes = [
   }],
   ['POST', '/api/devices/:id/key', 'beheerder', ({ user, id }) => {
     const key = newToken('pp_');
-    run('UPDATE devices SET key_hash = ? WHERE id = ?', sha(key), device(user.org, id).id);
+    run('UPDATE devices SET key_hash = ? WHERE id = ?', sha(key), device(user, id).id);
     return { key };
   }],
   ['POST', '/api/devices/:id/visit', 'werk', async ({ user, id, body }) => {
-    const vol = body.vol ?? null, kijk = body.kijk === true, d = device(user.org, id); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was');
+    const vol = body.vol ?? null, kijk = body.kijk === true, d = device(user, id); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was');
     const vak = body.vak ?? null; need(vak === null || vakkenVan(view(d).config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld');
     run('INSERT INTO visits(device,by,ts,vol,kijk,vak,heel) VALUES(?,?,?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null, vak, vak && body.heel === true ? 1 : null); if (d.type !== 'bin' && !vak) run("UPDATE devices SET config = json_set(config, '$.laatst', ?) WHERE id = ?", Date.now(), d.id); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
     changed(user.org);
     return { ok: true };
   }],
   ['POST', '/api/devices/:id/water', 'werk', ({ user, id, body }) => {
-    const d = device(user.org, id);
+    const d = device(user, id);
     need(TYPES[d.type].waters, 'Dit apparaat kan geen water geven');
     need(!d.dev_eui, 'Een klep via LoRaWAN aansturen kan nog niet', 409);
     const liters = num(body.liters, 1, 500, 'Aantal liters');
@@ -349,11 +359,12 @@ export const routes = [
   }],
 
   ['GET', '/api/alerts', 'zmeld', ({ user }) => {
-    const g = schat(user.org, kast(user), all('SELECT * FROM devices WHERE org = ?', user.org));
-    return [...all('SELECT a.* FROM alerts a WHERE a.org = ? AND closed IS NOT NULL ORDER BY closed DESC LIMIT 100', user.org).filter(a => !g.has(a.device)), ...[...g.values()].flatMap(x => x.alerts.filter(a => a.closed))].sort((a, b) => b.closed - a.closed).slice(0, 100);
+    const mag = perk(user), l = all('SELECT * FROM devices WHERE org = ?', user.org).filter(d => !mag || mag(d)), er = new Set(l.map(d => d.id)), g = schat(user.org, kast(user), l);
+    return [...all('SELECT a.* FROM alerts a WHERE a.org = ? AND closed IS NOT NULL ORDER BY closed DESC LIMIT 100', user.org).filter(a => er.has(a.device) && !g.has(a.device)), ...[...g.values()].flatMap(x => x.alerts.filter(a => a.closed))].sort((a, b) => b.closed - a.closed).slice(0, 100);
   }],
-  ['POST', /^\/alerts\/(\d+-(?:fill|beurt))\/ack$/, 'werk', ({ user, id }) => { device(user.org, id.split('-')[0]); const k = kast(user); k.zet('acks', k.id(), { alert: id, by: user.name, ts: Date.now() }); return { ok: true }; }],
+  ['POST', /^\/alerts\/(\d+-(?:fill|beurt))\/ack$/, 'werk', ({ user, id }) => { device(user, id.split('-')[0]); const k = kast(user); k.zet('acks', k.id(), { alert: id, by: user.name, ts: Date.now() }); return { ok: true }; }],
   ['POST', '/api/alerts/:id/ack', 'werk', ({ user, id }) => {
+    const a = get('SELECT device FROM alerts WHERE id = ? AND org = ?', Number(id), user.org); if (a) device(user, a.device);
     const r = run('UPDATE alerts SET ack_by = ?, ack_at = ? WHERE id = ? AND org = ? AND ack_by IS NULL', user.name, Date.now(), Number(id), user.org);
     need(r.changes, 'Deze melding is al opgepakt', 409);
     changed(user.org);
@@ -398,7 +409,7 @@ export const routes = [
   ['GET', '/api/export.csv', 'export', ({ user, query, res }) => {
     const p = project(user.org, query.get('project')), type = typeOf(query.get('type')), [span] = range(query);
     const rows = all(`SELECT d.name, r.metric, r.ts, r.value FROM devices d JOIN readings r ON r.device = d.id
-      WHERE d.project = ? AND d.type = ? AND r.ts > ? ORDER BY d.name, r.metric, r.ts LIMIT 500000`, p.id, type, Date.now() - span);
+      WHERE d.project = ?2 AND d.type = ?3 AND r.ts > ?4 AND ${HIER} ORDER BY d.name, r.metric, r.ts LIMIT 500000`, mijnIds(user), p.id, type, Date.now() - span);
     res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="bor-iot-${type}.csv"` });
     res.end('\ufeffnaam;meetwaarde;eenheid;tijd (UTC);waarde\r\n' + rows.map(r =>
       [r.name, METRICS[r.metric].label, METRICS[r.metric].unit, new Date(r.ts).toISOString(), String(r.value).replace('.', ',')].map(csv).join(';')).join('\r\n'));

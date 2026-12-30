@@ -1,4 +1,5 @@
 // Gebruikers, rollen en bedrijven. Eén uitwerking voor Firebase, de eigen server en de proefversie; k is de opslag.
+import { gebiedRoutes, uitGebieden } from './gebied.js';
 import { abonnementVan, contractVan, limiet, vol, PLANS } from './abonnement.js';
 import { BEWAAR, opvolging } from './interesse.js';
 import { offerteRoutes } from './offerte.js';
@@ -26,6 +27,7 @@ export const teamRoutes = [
   ...offerteRoutes(tariefNu),
   ...ticketRoutes,
   ...mailRoutes,
+  ...gebiedRoutes,
   ['GET', /^\/users$/, 'beheerder|ronde', async k => { const l = (await k.users(k.me.org)).map(toon); return heeft(k.me, 'beheerder') ? l : l.filter(u => !u.uit).map(({ id, name, role }) => ({ id, name, role })); }],
   ['POST', /^\/users$/, 'beheerder', async (k, _, b) => {
     const org = b.org && k.me.hoofd ? await k.org(b.org) : await k.org(k.me.org); need(org, 'Niet gevonden');
@@ -34,10 +36,10 @@ export const teamRoutes = [
   ['PATCH', /^\/users\/(\w+)$/, 'beheerder', async (k, id, b) => {
     const u = await doel(k, id), org = await k.org(u.org), zelf = String(u.id) === String(k.me.id), role = b.role === undefined ? u.role : rolIn(org, b.role), uit = b.uit === undefined ? !!u.uit : b.uit === true;
     need(!zelf || role === u.role && !uit, 'Je kunt je eigen rol niet aanpassen of jezelf uitzetten. Vraag dat een andere beheerder.');
-    await k.zetUser(u, { name: naam(b.name ?? u.name), ...(!zelf && { role, uit, rechten: rechtenVan(role, org.rollen) }) }); return { ok: true };
+    await k.zetUser(u, { name: naam(b.name ?? u.name), ...(!zelf && { role, uit, rechten: rechtenVan(role, org.rollen) }) }); if (role === 'beheerder' && String(u.org) === String(k.me.org)) await uitGebieden(k, u.id); return { ok: true };
   }],
   ['POST', /^\/users\/(\w+)\/reset$/, 'beheerder', async (k, id) => { const u = await doel(k, id); need(String(u.id) !== String(k.me.id), 'Je eigen wachtwoord wijzig je bij Instellingen'); return k.reset(u); }],
-  ['DELETE', /^\/users\/(\w+)$/, 'beheerder', async (k, id) => { const u = await doel(k, id); need(String(u.id) !== String(k.me.id), 'Je kunt jezelf niet verwijderen'); await k.wegUser(u); return { ok: true }; }],
+  ['DELETE', /^\/users\/(\w+)$/, 'beheerder', async (k, id) => { const u = await doel(k, id); need(String(u.id) !== String(k.me.id), 'Je kunt jezelf niet verwijderen'); if (String(u.org) === String(k.me.org)) await uitGebieden(k, u.id); await k.wegUser(u); return { ok: true }; }],
 
   ['POST', /^\/rollen$/, 'beheerder', async (k, _, b) => {
     const org = await k.org(k.me.org), l = alleRollen(org.rollen); magRollen(org); need(l.length < ROLLEN_MAX, `Je kunt ${ROLLEN_MAX} rollen hebben`);

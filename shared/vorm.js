@@ -1,7 +1,9 @@
 // De vorm van een asset die geen gewoon punt is, zoals een grasveld, een haag of een paar vlakken samen. Bewaard als korte tekst: delen met een ! ertussen.
 // Elk deel begint met V (vlak), L (lijn) of P (punt), daarna per ring de punten, ring na ring met een spatie ertussen.
 const MAX = 4000, SAMEN = 16000, GOED = /^[VLP][?-~ ]{2,}(![VLP][?-~ ]{2,})*$/;
-export const isVorm = v => typeof v === 'string' && v.length <= SAMEN && GOED.test(v);
+export const isVorm = (v, max = SAMEN) => typeof v === 'string' && v.length <= max && GOED.test(v);
+/** Alleen vlakken, geen lijnen of punten. */
+export const isVlak = (v, max) => isVorm(v, max) && v.split('!').every(d => d[0] === 'V') && leesVorm(v, max).every(d => d.ringen[0].length > 2 && d.ringen.every(r => r.every(([a, b]) => Math.abs(a) <= 90 && Math.abs(b) <= 180)));
 
 const getal = v => { let n = v < 0 ? -2 * v - 1 : 2 * v, s = ''; while (n >= 32) { s += String.fromCharCode(n % 32 + 95); n = Math.floor(n / 32); } return s + String.fromCharCode(n + 63); };
 const pak = ring => { let a = 0, b = 0; return ring.map(([lng, lat]) => { const y = Math.round(lat * 1e6), x = Math.round(lng * 1e6), s = getal(y - a) + getal(x - b); a = y; b = x; return s; }).join(''); };
@@ -37,8 +39,10 @@ export function vormVan(g) {
   const vlak = g.type.endsWith('Polygon'), c = g.type.startsWith('Multi') ? g.coordinates[0] : g.coordinates; if (!vlak && !g.type.endsWith('LineString')) return null;
   return schrijf([vlak ? { soort: 'V', ringen: c.map(r => r.slice(0, -1)) } : { soort: 'L', ringen: [c] }], MAX);
 }
+/** Alle vlakken uit GeoJSON, zoals een wijk of gemeente die uit een paar stukken bestaat. */
+export const vlakkenUit = (g, max = 14000) => schrijf((g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map(c => ({ soort: 'V', ringen: c.map(r => r.slice(0, -1)) })), max);
 /** Terug naar een lijst delen { soort, ringen: [[[lat, lng], …], …] }, of null. */
-export const leesVorm = v => isVorm(v) ? v.split('!').map(d => ({ soort: d[0], ringen: d.slice(1).split(' ').filter(Boolean).map(open) })) : null;
+export const leesVorm = (v, max) => isVorm(v, max) ? v.split('!').map(d => ({ soort: d[0], ringen: d.slice(1).split(' ').filter(Boolean).map(open) })) : null;
 const onthoud = new Map();
 /** De losse vakken (vlakken) van een vorm: [{ k, vorm }]. k is een korte vaste code, zodat de app per vak kan bewaren wanneer het gemaaid is. */
 export function vakkenVan(v) {

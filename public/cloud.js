@@ -10,6 +10,7 @@ import { vakkenVan } from './shared/vorm.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
 import { heeft, isHoofd, rechtenVan, zicht, zonderNamen } from './shared/rechten.js';
 import { abonnementVan, limiet, vol } from './shared/abonnement.js';
+import { BUITEN, binnen, perkVan } from './shared/gebied.js';
 import { teamRoute } from './shared/team.js';
 import { GEENHULP, geldig, hulpMag, hulpRechten, hulpTekst } from './shared/hulp.js';
 import { LEER, VERS, bekijkBak, isVol } from './shared/schatting.js';
@@ -83,6 +84,7 @@ async function openen(l, ref, ikke) {
     volg('hulp', F.doc(db, 'hulp', l.org), s => { const h = s.data() ?? null; if (l.helpt && (!geldig(h) || h.uid !== l.helpt.uid || h.doen !== l.helpt.doen || h.tot !== l.helpt.tot)) verlaat(); return h; }).catch(e => { if (l.helpt) throw e; }), // vlak na een update kunnen de regels nog even de oude zijn
     !l.helpt && volg('hulpvraag', F.doc(db, 'hulpvraag', l.uid), s => s.data() ?? null).catch(() => {}),
     volg('projects', col('projects'), lijst), volgAssets(l, volg),
+    volg('gebieden', col('gebieden'), s => { l.gebieden = lijst(s); if (l.alle) zeef(l); return l.gebieden; }).catch(e => { if (e.code !== 'permission-denied') throw e; l.gebieden = []; }), // vlak na een update kunnen de regels nog even de oude zijn
     ...['problemen', 'ritten', 'klussen'].map(n => volg(n, F.query(col(n), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) })))),
     volg('bewoners', F.query(F.collection(db, 'bewoners'), F.where('org', '==', l.org), F.where('status', '==', 'open')), s => lijst(s).map(x => ({ ...x, ts: ms(x.ts) }))),
     volg('stijl', F.doc(db, 'stijl', l.org), s => s.data() ?? null), volg('push', F.doc(db, 'openbaar', 'push'), s => s.data()?.sleutel ?? null),
@@ -98,13 +100,16 @@ async function openen(l, ref, ikke) {
 /* ---------- assets en hun codes bewaren op dit toestel: daarna komt alleen binnen wat er is veranderd ---------- */
 // Elke wijziging krijgt de tijd van de server mee (gw), en wat is verwijderd laat een briefje achter in 'weg'. Eens per week wordt alles een keer helemaal opgehaald.
 const MARGE = 30e3, OPNIEUW = 7 * DAG, naTijd = t => F.where('gw', '>', F.Timestamp.fromMillis(Math.max(0, t - MARGE)));
+/** Wie aan een gebied is gekoppeld, werkt alleen met wat daarbinnen ligt. l.alle blijft alles, voor de limiet en de kopie op dit toestel. */
+const zeef = l => { l.perk = perkVan(l.me?.id, l.gebieden); l.devices = l.perk ? l.alle.filter(l.perk) : l.alle; };
+const inPerk = p => need(!L.perk || L.perk(p), BUITEN);
 async function volgAssets(l, volg) {
   const alle = async q => { const s = await F.getDocs(q); if (s.metadata.fromCache) throw Object.assign(new Error('Geen verbinding'), { code: 'unavailable' }); return s.docs; };
   const DEV = F.collection(db, 'orgs', l.org, 'devices'), BORD = F.collection(db, 'borden'), VAN = F.where('org', '==', l.org), bewaard = await winkel('readonly', k => k.get('assets')), goed = bewaard?.org === l.org && bewaard.sinds > Date.now() - OPNIEUW;
   const k = l.kluis = { d: new Map(goed ? bewaard.d.map(x => [x.id, x]) : []), b: new Map(goed ? bewaard.b.map(x => [x.id, x]) : []), tot: goed ? bewaard.tot : 0, sinds: goed ? bewaard.sinds : Date.now() }; let wekker;
   const lees = s => { const { gw, ...v } = s.data({ serverTimestamps: 'estimate' }), t = ms(gw) ?? 0; if (!s.metadata.hasPendingWrites) k.tot = Math.max(k.tot, t); return { ...v, gw: t }; };
   const zet = { d: s => k.d.set(Number(s.id), { ...lees(s), id: Number(s.id) }), b: s => { const { gezien, laatste, ...v } = lees(s); k.b.set(s.id, { ...v, id: s.id }); } };
-  k.klaar = () => { l.devices = [...k.d.values()]; l.borden = [...k.b.values()]; clearTimeout(wekker); wekker = setTimeout(() => { if (L === l) winkel('readwrite', w => w.put({ org: l.org, sinds: k.sinds, tot: k.tot, d: l.devices, b: l.borden }, 'assets')); }, 1500); };
+  k.klaar = () => { l.alle = [...k.d.values()]; zeef(l); l.borden = [...k.b.values()]; clearTimeout(wekker); wekker = setTimeout(() => { if (L === l) winkel('readwrite', w => w.put({ org: l.org, sinds: k.sinds, tot: k.tot, d: l.alle, b: l.borden }, 'assets')); }, 1500); };
   if (!goed) { const [d, b] = await Promise.all([alle(DEV), alle(F.query(BORD, VAN))]); d.forEach(zet.d); b.forEach(zet.b); }
   const start = k.tot; k.klaar();
   /** Een wijziging die toch niet doorging, of iets dat verdween: kijk wat er nu echt staat. */
@@ -205,7 +210,7 @@ let perAsset = null; const bezoekVan = id => {
   return perAsset.m.get(id) ?? [];
 };
 const kistje = () => ({
-  NU, me: ik(), id: nieuwId, devices: () => L.devices, projects: () => L.projects, 
+  NU, me: ik(), perk: L.perk, id: nieuwId, devices: () => L.devices, projects: () => L.projects,
   open: soort => L[soort], klaar: async soort => uit(await wacht(F.getDocs(F.query(...bron(soort), F.orderBy('klaar_ts', 'desc'), F.limit(50))))),
   tussen: async (soort, van, tot) => uit(await wacht(F.getDocs(F.query(...bron(soort), F.where('ts', '>=', F.Timestamp.fromMillis(van)), F.where('ts', '<', F.Timestamp.fromMillis(tot)))))),
   zet: async (soort, id, o) => {
@@ -292,6 +297,7 @@ const teamkast = () => {
     user: async id => { const s = await wacht(F.getDoc(van(id))).catch(() => null); return s?.exists() ? persoon(s) : null; }, org: async id => { const s = await wacht(F.getDoc(F.doc(db, 'orgs', String(id)))); return s.exists() ? { id: s.id, ...s.data() } : null; },
     orgs: async () => (await wacht(F.getDocs(F.collection(db, 'orgs')))).docs.map(d => ({ id: d.id, ...d.data() })),
     maakUser: (org, u) => maakLogin(u.email, async user => { await wacht(F.setDoc(van(user.uid), { org: org.id, name: u.name, email: user.email, role: u.role, rechten: u.rechten, nieuw: 2, ...(org.dicht && { dicht: true }), ...(org.tot && { tot: org.tot }) })); }),
+    gebieden: () => L.gebieden, nieuwId, zetGebieden: (l, wie) => { const batch = F.writeBatch(db); for (const [id, g] of l) if (g) batch.set(docIn('gebieden', id), g); else batch.delete(docIn('gebieden', id)); for (const [uid, v] of wie) batch.update(van(uid), { gebied: v }); return wacht(batch.commit()); },
     zetUser: (u, o) => wacht(F.updateDoc(van(u.id), o)), wegUser: u => wacht(F.deleteDoc(van(u.id))), reset: async u => { await F.sendPasswordResetEmail(auth, u.email); return { mail: true }; },
     zetRollen: (org, rollen, l, rechten) => bij(org, { rollen }, l, { rechten }), maakOrg: (o, u) => maakLogin(u.email, user => nieuwBedrijf(o, { id: user.uid, name: u.name, email: user.email }, 2)), zetOrg: (org, o, l) => bij(org, o, l, { dicht: o.dicht, tot: o.tot }),
     tarief: async () => { const [t, o] = await Promise.all([los('tarief', 'nu'), los('openbaar', 'prijzen')]); if (t && (!o || 'contact' in o)) F.setDoc(F.doc(db, 'openbaar', 'prijzen'), openbaar(t)).catch(() => {}); return t; }, // opgeslagen voordat het inlogscherm prijzen had
@@ -325,8 +331,8 @@ const pushAf = async () => { const s = await abonnement().catch(() => null); if 
 const table = [
   ['GET', /^\/state$/, () => {
     const x = alles();
-    return zicht({ now: Date.now(), me: ik(), hulp: geldig(L.hulp) && !L.helpt && (L.me.role === 'beheerder' || L.hulp.uid === L.uid) ? L.hulp : null, hulpvraag: geldig(L.hulpvraag) ? L.hulpvraag : null, tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, ...abonnementVan({}, L.info), limiet: limiet(L.info), rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
-      projects: L.projects.map(p => ({ ...p })), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)).sort((a, b) => b.opened - a.opened), rules: regels() });
+    return zicht(binnen({ now: Date.now(), me: ik(), hulp: geldig(L.hulp) && !L.helpt && (L.me.role === 'beheerder' || L.hulp.uid === L.uid) ? L.hulp : null, hulpvraag: geldig(L.hulpvraag) ? L.hulpvraag : null, tiles: 'pdok', push: L.push, ...extraStand(kistje(), bezoeken()), org: { name: L.info.name, ...abonnementVan({}, L.info), limiet: limiet(L.info), rollen: L.info.rollen ?? {}, demo: false, kleur: L.stijl?.kleur ?? KLEUR, logo: L.stijl?.logo ?? '' },
+      projects: L.projects.map(p => ({ ...p })), devices: x.map(y => y.d), alerts: x.flatMap(y => y.alerts.filter(a => !a.closed)).sort((a, b) => b.opened - a.opened), rules: regels() }));
   }],
   ['GET', /^\/alerts$/, () => mag('zmeld') && alles().flatMap(y => y.alerts.filter(a => a.closed)).sort((a, b) => b.closed - a.closed).slice(0, 100)],
   ['GET', /^\/trend$/, (_, b, q) => {
@@ -338,14 +344,14 @@ const table = [
   ['GET', /^\/devices\/(\d+)$/, id => mag('zgesch') && ({ alerts: bekijk(vind(L.devices, id), regels()).alerts.slice(0, 20), commands: [], visits: zonderNamen(ik(), [...bezoekVan(Number(id))].reverse().slice(0, 20)) })],
   ['POST', /^\/devices$/, async (_, b) => {
     mag('plaats'); need(isAsset(b.type), 'Kies wat je wilt plaatsen');
-    need(L.devices.length < limiet(L.info).devices, vol(L.info, 'devices'));
-    const id = nieuwId(), bord = heeftCode(b.type) ? nieuwBord() : undefined, batch = F.writeBatch(db), d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: conf(b.type, b.config ?? {}) };
+    need(L.alle.length < limiet(L.info).devices, vol(L.info, 'devices'));
+    const id = nieuwId(), bord = heeftCode(b.type) ? nieuwBord() : undefined, batch = F.writeBatch(db), d = { type: b.type, project: vind(L.projects, b.project).id, name: naam(b.name), ...plek(b), config: conf(b.type, b.config ?? {}) }; inPerk(d);
     batch.set(docIn('devices', id), { ...d, ...TIJD() }); const kaartje = { org: L.org, device: id, naam: TYPES[d.type].label, soort: d.type }; if (bord) batch.set(F.doc(db, 'borden', bord), { ...kaartje, ...TIJD() });
     await wacht(batch.commit()); meteen('d', id, d); if (bord) meteen('b', bord, kaartje); return { id, bord };
   }],
   ['POST', /^\/devices\/lijst$/, async (_, b) => { // een hele lijst uit een bestand
-    mag('plaats'); const l = b.lijst, project = vind(L.projects, b.project).id; need(Array.isArray(l) && l.length > 0 && l.length <= LIJST, `Stuur 1 tot ${LIJST} assets tegelijk`); need(L.devices.length + l.length <= limiet(L.info).devices, vol(L.info, 'devices'));
-    const nu = nieuwId(), rij = l.map((o, i) => { need(isAsset(o?.type), 'Kies wat je wilt plaatsen'); const id = nu + i * 1000; return { id, bord: heeftCode(o.type) ? nieuwBord() : null, d: { type: o.type, project, name: naam(o.name), ...plek(o), config: conf(o.type, o.config ?? {}) } }; }), ids = [], delen = [];
+    mag('plaats'); const l = b.lijst, project = vind(L.projects, b.project).id; need(Array.isArray(l) && l.length > 0 && l.length <= LIJST, `Stuur 1 tot ${LIJST} assets tegelijk`); need(L.alle.length + l.length <= limiet(L.info).devices, vol(L.info, 'devices'));
+    const nu = nieuwId(), rij = l.map((o, i) => { need(isAsset(o?.type), 'Kies wat je wilt plaatsen'); const id = nu + i * 1000; return { id, bord: heeftCode(o.type) ? nieuwBord() : null, d: { type: o.type, project, name: naam(o.name), ...plek(o), config: conf(o.type, o.config ?? {}) } }; }), ids = [], delen = [], buiten = L.perk ? rij.filter(r => !L.perk(r.d)).length : 0; need(!buiten, `${buiten === 1 ? '1 asset ligt' : `${buiten} assets liggen`} buiten je gebied`);
     for (let i = 0; i < rij.length; i += 10) delen.push(rij.slice(i, i + 10)); // de regels zoeken per QR-code de asset op, en dat mag maar een paar keer per keer
     const uit = await Promise.allSettled(delen.map(async deel => {
       const batch = F.writeBatch(db), kaartje = r => ({ org: L.org, device: r.id, naam: TYPES[r.d.type].label, soort: r.d.type }); for (const r of deel) { batch.set(docIn('devices', r.id), { ...r.d, ...TIJD() }); if (r.bord) batch.set(F.doc(db, 'borden', r.bord), { ...kaartje(r), ...TIJD() }); }
@@ -354,7 +360,7 @@ const table = [
   }],
   ['PATCH', /^\/devices\/(\d+)$/, async (id, b) => {
     mag('pas'); const d = vind(L.devices, id), batch = F.writeBatch(db);
-    const anders = { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: conf(d.type, { ...d.config, ...b.config }) }; batch.update(docIn('devices', id), { ...anders, ...TIJD() });
+    const anders = { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: conf(d.type, { ...d.config, ...b.config }) }; inPerk(anders); batch.update(docIn('devices', id), { ...anders, ...TIJD() });
     const bord = L.borden.find(x => x.device === d.id); if (bord && bord.naam !== TYPES[d.type].label) batch.update(F.doc(db, 'borden', bord.id), { naam: TYPES[d.type].label, ...TIJD() }); // openbaar: alleen de soort
     await wacht(batch.commit()); meteen('d', d.id, anders); return ok;
   }],
@@ -374,13 +380,13 @@ const table = [
     codes.forEach(c => { L.reeks.delete(c); winkel('readwrite', k => k.delete(c)); }); return ok;
   }],
   ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('werk'); const vol = b?.vol ?? null, kijk = b?.kijk === true; need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); const d = vind(L.devices, id), vak = b?.vak ?? null; need(vak === null || vakkenVan(d.config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld'); await zetActie(b, { visit: Number(id), ...(vol !== null && { vol }), ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) { const laatst = Math.max(d.config.laatst ?? 0, b?.op ?? Date.now()); await wacht(F.updateDoc(docIn('devices', id), { 'config.laatst': laatst, ...TIJD() })); meteen('d', d.id, { config: { ...d.config, laatst } }); } if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
-  ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('werk'); return zetActie(b, { alert: id }); }],
+  ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('werk'); if (L.perk) vind(L.devices, id.split('-')[0]); return zetActie(b, { alert: id }); }],
   ['POST', /^\/projects$/, async (_, b) => {
     mag('project'); need(L.projects.length < limiet(L.info).projects, vol(L.info, 'projects'));
     const id = nieuwId(); await wacht(F.setDoc(docIn('projects', id), project(b))); return { id };
   }],
   ['PUT', /^\/projects\/(\d+)$/, async (id, b) => { mag('project'); await wacht(F.updateDoc(docIn('projects', id), project(b))); return ok; }],
-  ['DELETE', /^\/projects\/(\d+)$/, async id => { mag('project'); need(!L.devices.some(d => String(d.project) === id), 'Verwijder eerst de assets in dit project'); await wacht(F.deleteDoc(docIn('projects', id))); return ok; }],
+  ['DELETE', /^\/projects\/(\d+)$/, async id => { mag('project'); need(!L.alle.some(d => String(d.project) === id), 'Verwijder eerst de assets in dit project'); await wacht(F.deleteDoc(docIn('projects', id))); return ok; }],
   ['PUT', /^\/rules\/([\w-]+)$/, async (id, b) => {
     mag('regels'); const r = regels().find(x => x.id === id), m = METRICS[r?.metric]; need(r, 'Regel niet gevonden');
     const value = b.value ?? r.value; need(Number.isFinite(value) && value >= m.min && value <= m.max, `${m.label} moet tussen ${m.min} en ${m.max} liggen`);

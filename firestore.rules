@@ -17,6 +17,10 @@ service cloud.firestore {
     // Wat een rol mag staat bij de gebruiker zelf; de beheerder past dat aan. Zie shared/rechten.js.
     function recht(org, r) { return mijnrecht(org, r) || helptmet(org, r); }
     function mijnrecht(org, r) { return eigen(org) && loopt() && (ik().role == 'beheerder' || r in ik().get('rechten', ik().role == 'medewerker' ? ['werk', 'meld', 'ticket'] : [])); }
+    // Wie aan een gebied is gekoppeld, wijzigt alleen wat daarbinnen ligt. Bij de gebruiker staan de vakjes die het gebied raken; zie shared/gebied.js.
+    function grens(org) { return eigen(org) ? ik().get('gebied', null) : gever(org).get('gebied', null); }
+    function binnen(org, p) { let g = grens(org); return g == null || (string(int(math.floor(p.lat * g.maat))) + '_' + string(int(math.floor(p.lng * g.maat)))) in g.cel; }
+    function binnenAsset(org, id) { return grens(org) == null || binnen(org, get(/databases/$(db)/documents/orgs/$(org)/devices/$(string(id))).data); }
     // Het hoofdaccount van BOR-IoT, herkend aan de sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan.
     function hoofdmail(m) { return hashing.sha256(m.lower()).toHexString().lower() == '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'; }
     function hoofd() { return request.auth != null && hoofdmail(request.auth.token.email); }
@@ -34,14 +38,15 @@ service cloud.firestore {
       allow update: if goed() && (
         (request.auth.uid == uid && beheert(resource.data.org) && wijzigt(['name'])) // je eigen rol pas je niet zelf aan
         || (request.auth.uid == uid && wijzigt(['nieuw']) && request.resource.data.nieuw < resource.data.get('nieuw', 0)) // eigen wachtwoord gekozen (1), uitleg gezien (0)
-        || (request.auth.uid != uid && !hoofdmail(resource.data.email) && ((beheert(resource.data.org) && wijzigt(['name', 'role', 'rechten', 'uit'])) || (hoofd() && wijzigt(['name', 'role', 'rechten', 'uit', 'dicht', 'tot'])))));
+        || (request.auth.uid != uid && !hoofdmail(resource.data.email) && ((beheert(resource.data.org) && wijzigt(['name', 'role', 'rechten', 'uit', 'gebied'])) || (hoofd() && wijzigt(['name', 'role', 'rechten', 'uit', 'gebied', 'dicht', 'tot'])))));
       allow delete: if request.auth.uid != uid && !hoofdmail(resource.data.email) && (beheert(resource.data.org) || hoofd());
       function wijzigt(l) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(l); }
       function goed() {
         return request.auth != null && tekst(request.resource.data.name, 120) && request.resource.data.role.matches('^[a-z0-9]{2,20}$')
           && request.resource.data.get('rechten', []).hasOnly(['zmeld', 'zronde', 'zplan', 'zprob', 'zlijst', 'zdash', 'zanalyse', 'zregels', 'zproject', 'zgesch', 'zteam', 'znamen', 'werk', 'vrij', 'meld', 'oplos', 'ronde', 'plaats', 'pas', 'weg', 'code', 'blok', 'export', 'project', 'regels', 'stijl', 'ticket'])
-          && request.resource.data.get('uit', false) is bool && request.resource.data.get('dicht', false) is bool && request.resource.data.get('tot', 0) is int && request.resource.data.get('nieuw', 0) in [0, 1, 2];
+          && request.resource.data.get('uit', false) is bool && request.resource.data.get('dicht', false) is bool && request.resource.data.get('tot', 0) is int && request.resource.data.get('nieuw', 0) in [0, 1, 2] && gebied(request.resource.data.get('gebied', null));
       }
+      function gebied(g) { return g == null || (g.keys().hasOnly(['maat', 'cel']) && g.maat is int && g.cel is list && g.cel.size() <= 800); }
     }
 
     match /orgs/{org} {
@@ -57,12 +62,18 @@ service cloud.firestore {
         allow create, update: if recht(org, 'project');
         allow delete: if mijnrecht(org, 'project');
       }
+      // Gebieden met de mensen die erin werken. Alleen de beheerder verdeelt.
+      match /gebieden/{id} {
+        allow read: if lid(org);
+        allow create, update: if beheert(org) && loopt() && request.resource.data.keys().hasOnly(['naam', 'kleur', 'delen', 'leden']) && tekst(request.resource.data.naam, 80) && request.resource.data.kleur.matches('^#[0-9a-f]{6}$') && request.resource.data.delen is list && request.resource.data.delen.size() <= 150 && request.resource.data.leden is list;
+        allow delete: if beheert(org);
+      }
       match /devices/{id} {
         allow read: if lid(org);
-        allow create: if recht(org, 'plaats') && tijdNieuw();
+        allow create: if recht(org, 'plaats') && tijdNieuw() && binnen(org, request.resource.data);
         // Wie werk afvinkt, zet alleen de datum van de laatste keer.
-        allow update: if tijdAnders() && (recht(org, 'pas') || (recht(org, 'werk') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['config', 'gw']) && request.resource.data.config.diff(resource.data.config).affectedKeys().hasOnly(['laatst'])));
-        allow delete: if recht(org, 'weg');
+        allow update: if tijdAnders() && binnen(org, resource.data) && binnen(org, request.resource.data) && (recht(org, 'pas') || (recht(org, 'werk') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['config', 'gw']) && request.resource.data.config.diff(resource.data.config).affectedKeys().hasOnly(['laatst'])));
+        allow delete: if recht(org, 'weg') && binnen(org, resource.data);
       }
       // Een briefje dat een asset (d) of code (b) weg is, zodat andere toestellen hem ook weghalen.
       match /weg/{id} {
@@ -73,7 +84,7 @@ service cloud.firestore {
       // Wie een melding heeft opgepakt, of een bak heeft geleegd of ander werk heeft gedaan.
       match /acties/{id} {
         allow read: if lid(org);
-        allow create: if recht(org, 'werk') && request.resource.data.by == ik().name && request.resource.data.ts == request.time
+        allow create: if recht(org, 'werk') && request.resource.data.by == ik().name && request.resource.data.ts == request.time && (!('visit' in request.resource.data) || binnenAsset(org, request.resource.data.visit))
           // op: wanneer iemand zonder internet op Geleegd tikte
           && (!('vol' in request.resource.data) || request.resource.data.vol in [0, 25, 50, 75, 100]) // hoe vol de bak was
           && (!('kijk' in request.resource.data) || (request.resource.data.kijk == true && 'vol' in request.resource.data)) // stand ingevuld zonder te legen
@@ -86,9 +97,9 @@ service cloud.firestore {
       match /problemen/{id} {
         allow read: if lid(org);
         allow create: if recht(org, 'meld') && vers() && request.resource.data.keys().hasOnly(['soort', 'tekst', 'project', 'device', 'lat', 'lng', 'foto', 'by', 'ts', 'status'])
-          && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && request.resource.data.status == 'open';
-        allow update: if (recht(org, 'oplos') || (recht(org, 'werk') && resource.data.soort == 'vol')) && afgerond(); // geleegd lost een melding over een volle bak ook op
-        allow delete: if recht(org, 'weg');
+          && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && request.resource.data.status == 'open' && binnen(org, request.resource.data);
+        allow update: if binnen(org, resource.data) && (recht(org, 'oplos') || (recht(org, 'werk') && resource.data.soort == 'vol')) && afgerond(); // geleegd lost een melding over een volle bak ook op
+        allow delete: if recht(org, 'weg') && binnen(org, resource.data);
       }
       match /fotos/{id} {
         allow get: if lid(org);
@@ -252,9 +263,9 @@ service cloud.firestore {
         && existsAfter(/databases/$(db)/documents/orgs/$(request.resource.data.org)/devices/$(string(request.resource.data.device)));
       allow update: if (recht(resource.data.org, 'pas') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam', 'gw']) && tijdAnders() && tekst(request.resource.data.naam, 120))
         // Er is een NFC-tag met deze link gekoppeld.
-        || (recht(resource.data.org, 'code') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nfc', 'gw']) && tijdAnders() && request.resource.data.nfc == true)
+        || (recht(resource.data.org, 'code') && binnenAsset(resource.data.org, resource.data.device) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nfc', 'gw']) && tijdAnders() && request.resource.data.nfc == true)
         // Blokkeren en weer aanzetten: een apart recht. Met een geblokkeerde code komt er geen melding meer door.
-        || (recht(resource.data.org, 'blok') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blok', 'gw']) && tijdAnders() && request.resource.data.blok is bool)
+        || (recht(resource.data.org, 'blok') && binnenAsset(resource.data.org, resource.data.device) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blok', 'gw']) && tijdAnders() && request.resource.data.blok is bool)
         // Een bewoner: alleen samen met een nieuwe melding, hooguit één per minuut per asset.
         || (!(resource.data.get('blok', false)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gezien', 'laatste']) && request.resource.data.gezien == request.time && request.resource.data.laatste is string
           && (!('gezien' in resource.data) || request.time > resource.data.gezien + duration.value(60, 's')) && !exists(melding(request.resource.data.laatste)) && getAfter(melding(request.resource.data.laatste)).data.bord == code);
@@ -265,7 +276,7 @@ service cloud.firestore {
       allow read: if lid(resource.data.org);
       allow create: if request.resource.data.keys().hasOnly(['org', 'bord', 'device', 'soort', 'tekst', 'ts', 'status']) && request.resource.data.status == 'open' && request.resource.data.ts == request.time
         && request.resource.data.soort in ['kapot', 'gevaar', 'groen', 'vol', 'naast', 'vies', 'graffiti', 'anders'] && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 300 && zelfde(getAfter(bordje()).data);
-      allow update: if (recht(resource.data.org, 'oplos') || (recht(resource.data.org, 'werk') && resource.data.soort == 'vol')) && afgerond();
+      allow update: if (recht(resource.data.org, 'oplos') || (recht(resource.data.org, 'werk') && resource.data.soort == 'vol')) && afgerond() && binnenAsset(resource.data.org, resource.data.device);
       allow delete: if recht(resource.data.org, 'weg');
       function bordje() { return /databases/$(db)/documents/borden/$(request.resource.data.bord); }
       function zelfde(b) { return b.org == request.resource.data.org && b.device == request.resource.data.device && b.laatste == id && b.gezien == request.time; }

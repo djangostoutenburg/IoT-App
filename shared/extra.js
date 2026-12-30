@@ -7,6 +7,7 @@ import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
 import { taakVan, heelKlaar } from './beurt.js';
+import { BUITEN, magGeven } from './gebied.js';
 import { dagVan, isDag, planRoutes, tussenDagen } from './plan.js';
 
 export const PROBLEEM = { kapot: 'Kapot of beschadigd', gevaar: 'Gevaarlijke situatie', groen: 'Dode takken of zieke plant', vol: 'Vol', naast: 'Afval ernaast', vies: 'Vies', graffiti: 'Graffiti of stickers', anders: 'Iets anders' };
@@ -50,9 +51,13 @@ const ritDatum = d => { need(isDag(d) && Math.abs(tussenDagen(dagVan(Date.now())
 /** Wat er in de toestand bij komt. */
 export function extraStand(k, visits) {
   const eigen = k.open('problemen'), ids = new Set(k.open('bewoners').map(b => b.device)), plek = new Map(ids.size ? k.devices().filter(d => ids.has(d.id)).map(d => [d.id, d]) : []), bewoner = k.open('bewoners').flatMap(b => { const d = plek.get(b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
-  return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), klussen: k.open('klussen'), visits: visits.filter(heelKlaar),
+  return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), klussen: k.open('klussen'), gebieden: k.open('gebieden') ?? [], visits: visits.filter(heelKlaar),
     borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])), geblokkeerd: k.open('borden').filter(b => b.blok).map(b => b.device), nfc: k.open('borden').filter(b => b.nfc).map(b => b.device) };
 }
+
+/** Een probleem hoort bij een asset of een plek; wie een gebied heeft, ziet alleen wat daarbinnen ligt. */
+const zichtbaar = (k, p) => !k.perk || (p.device ? k.devices().some(d => d.id === p.device) : k.perk(p));
+const hier = (k, id, bewoner) => { if (!k.perk) return; const p = k.open(bewoner ? 'bewoners' : 'problemen').find(y => String(y.id) === String(id)); need(p && zichtbaar(k, p), BUITEN); };
 
 /** [methode, pad, rol, afhandeling(kast, id, invoer, vraag)] */
 export const extraRoutes = [
@@ -60,7 +65,7 @@ export const extraRoutes = [
   ['POST', /^\/problemen$/, 'meld', async (k, _, b) => {
     const { soort, tekst: t } = bewonerMelding(b), d = b.device && k.devices().find(x => x.id === b.device), p = d?.project ?? k.projects().find(x => x.id === b.project)?.id;
     need(p, 'Project niet gevonden'); const lat = d?.lat ?? b.lat, lng = d?.lng ?? b.lng;
-    need(Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180, 'Kies de plek op de kaart');
+    need(Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180, 'Kies de plek op de kaart'); need(d || !k.perk || k.perk({ lat, lng }), BUITEN);
     need(soort !== 'anders' || t, 'Vertel kort wat er aan de hand is');
     need(!b.foto || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.foto) && b.foto.length <= FOTO_MAX), 'Deze foto kan niet gebruikt worden');
     const id = /^\d{1,17}$/.test(b.id ?? '') ? Number(b.id) : k.id();
@@ -70,11 +75,11 @@ export const extraRoutes = [
   }],
   ['GET', /^\/problemen\/klaar$/, 'zprob', async k => {
     const l = await Promise.all([k.klaar('problemen'), k.klaar('bewoners')]);
-    return zonderNamen(k.me, [...l[0], ...l[1].flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project }] : []; })].sort((a, b) => b.klaar_ts - a.klaar_ts).slice(0, 60));
+    return zonderNamen(k.me, [...l[0].filter(p => zichtbaar(k, p)), ...l[1].flatMap(b => { const d = k.devices().find(x => x.id === b.device); return d ? [{ ...b, bewoner: true, project: d.project }] : []; })].sort((a, b) => b.klaar_ts - a.klaar_ts).slice(0, 60));
   }],
   ['GET', /^\/problemen\/(\d+)\/foto$/, 'zprob', async (k, id) => ({ data: await k.foto(id) })],
-  ['POST', /^\/problemen\/(\d+)\/klaar$/, 'oplos', async (k, id, b) => { await k.wijzig(b.bewoner ? 'bewoners' : 'problemen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
-  ['DELETE', /^\/problemen\/(\d+)$/, 'weg', async (k, id, _, q) => { const b = q.get('bewoner'); if (!b && await k.foto(id).catch(() => null)) await k.weg('fotos', id); await k.weg(b ? 'bewoners' : 'problemen', id); return { ok: true }; }],
+  ['POST', /^\/problemen\/(\d+)\/klaar$/, 'oplos', async (k, id, b) => { hier(k, id, b.bewoner); await k.wijzig(b.bewoner ? 'bewoners' : 'problemen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
+  ['DELETE', /^\/problemen\/(\d+)$/, 'weg', async (k, id, _, q) => { const b = q.get('bewoner'); hier(k, id, b); if (!b && await k.foto(id).catch(() => null)) await k.weg('fotos', id); await k.weg(b ? 'bewoners' : 'problemen', id); return { ok: true }; }],
 
   ['GET', /^\/ritten\/klaar$/, 'zronde', async k => zonderNamen(k.me, (await k.klaar('ritten')).filter(r => heeft(k.me, 'zteam') || String(r.voor) === String(k.me.id)))],
   ['POST', /^\/ritten$/, 'vrij|ronde', async (k, _, b) => {
@@ -82,11 +87,11 @@ export const extraRoutes = [
     const l = stops.map(id => k.devices().find(d => d.id === id)); need(l.every(d => d && d.project === l[0].project), 'Deze stops horen niet bij hetzelfde project');
     const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam');
     need(String(b.voor) === String(k.me.id) || heeft(k.me, 'ronde'), 'Je mag geen ronde aan een ander geven');
-    const id = k.id(); await k.zet('ritten', id, { naam, project: l[0].project, stops, dag: ritDatum(b.dag ?? dagVan(Date.now())), voor: b.voor, voor_naam: String(b.voor) === String(k.me.id) ? k.me.name : tekst(b.voor_naam, 120, 'De naam'), by: k.me.name, ts: k.NU, status: 'open' });
+    magGeven(k, b.voor, b.voor_naam, l); const id = k.id(); await k.zet('ritten', id, { naam, project: l[0].project, stops, dag: ritDatum(b.dag ?? dagVan(Date.now())), voor: b.voor, voor_naam: String(b.voor) === String(k.me.id) ? k.me.name : tekst(b.voor_naam, 120, 'De naam'), by: k.me.name, ts: k.NU, status: 'open' });
     return { id };
   }],
   ['PUT', /^\/ritten\/(\d+)$/, 'ronde', async (k, id, b) => { // naar een andere dag of een andere medewerker
-    const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam'); need(b.voor, 'Kies een medewerker');
+    const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam'); need(b.voor, 'Kies een medewerker'); const stops = new Set(k.open('ritten').find(y => String(y.id) === id)?.stops); magGeven(k, b.voor, b.voor_naam, k.devices().filter(d => stops.has(d.id)));
     await k.wijzig('ritten', id, { naam, dag: ritDatum(b.dag), voor: b.voor, voor_naam: tekst(b.voor_naam, 120, 'De naam') }); return { ok: true };
   }],
   ['DELETE', /^\/ritten\/(\d+)$/, 'ronde|weg|vrij', async (k, id) => { const r = k.open('ritten').find(y => String(y.id) === id); need(r, 'Niet gevonden'); need(heeft(k.me, 'ronde|weg') || String(r.voor) === String(k.me.id), 'Deze ronde is van een collega'); await k.weg('ritten', id); return { ok: true }; }],
@@ -98,10 +103,10 @@ export const extraRoutes = [
     return { nieuw: nodig.length };
   }],
   ['POST', /^\/borden\/(\d+)\/blok$/, 'blok', async (k, id, b) => { // een misbruikte of verdwenen sticker: scannen doet niets meer, tot de beheerder hem weer aanzet
-    const x = k.open('borden').find(y => y.device === Number(id)); need(x, 'Deze asset heeft nog geen QR-code'); await k.wijzig('borden', x.id, { blok: !!b?.aan }); return { ok: true };
+    const x = k.open('borden').find(y => y.device === Number(id) && zichtbaar(k, y)); need(x, 'Deze asset heeft nog geen QR-code'); await k.wijzig('borden', x.id, { blok: !!b?.aan }); return { ok: true };
   }],
   ['POST', /^\/borden\/(\d+)\/nfc$/, 'code', async (k, id) => { // op de tag staat de link van deze code; bij een nieuwe code vervalt de koppeling dus vanzelf
-    const b = k.open('borden').find(y => y.device === Number(id)); need(b, 'Deze asset heeft nog geen code'); need(!b.blok, GEBLOKKEERD); await k.wijzig('borden', b.id, { nfc: true }); return { ok: true };
+    const b = k.open('borden').find(y => y.device === Number(id) && zichtbaar(k, y)); need(b, 'Deze asset heeft nog geen code'); need(!b.blok, GEBLOKKEERD); await k.wijzig('borden', b.id, { nfc: true }); return { ok: true };
   }],
   ['POST', /^\/borden\/(\d+)\/nieuw$/, 'blok', async (k, id) => { // een gekopieerde sticker: de oude link stopt voorgoed. Eerst weg, want gaat het daarna mis, dan maakt /borden er vanzelf een
     const d = k.devices().find(y => y.id === Number(id)); need(d, 'Deze asset bestaat niet meer'); need(heeftCode(d.type), 'Deze soort heeft geen QR-code');
@@ -121,7 +126,7 @@ export const extraRoutes = [
     const m = /^(\d{4})-(\d{2})$/.exec(q.get('maand') ?? ''); need(m && m[2] >= 1 && m[2] <= 12, 'Kies een maand');
     const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), alle = (await k.bezoeken(van, tot)).filter(v => v.kijk || heelKlaar(v)), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
     const bakken = k.devices().filter(d => String(d.project) === p && d.type === 'bin' && !d.config.public).map(d => ({ id: d.id, name: d.name, ...legingRapport(alle.filter(v => v.device === d.id), van, tot, d.config.vol_dagen) }));
-    const [eigen, bewoner] = await Promise.all(['problemen', 'bewoners'].map(async s => (await k.tussen(s, van, tot)).filter(hier)));
+    const [eigen, bewoner] = await Promise.all(['problemen', 'bewoners'].map(async s => (await k.tussen(s, van, tot)).filter(y => hier(y) && zichtbaar(k, y))));
     const werk = new Map(); for (const d of k.devices().filter(d => String(d.project) === p && d.type !== 'bin' && !d.config.public)) { const n = alle.filter(v => v.device === d.id && v.ts >= van && v.ts < tot).length; if (!n) continue; const taak = taakVan(d), s = d.type + taak, w = werk.get(s) ?? { type: d.type, taak, aantal: 0, assets: 0 }; w.aantal += n; w.assets++; werk.set(s, w); }
     return { van, tot: Math.min(tot, Date.now()), bakken, werk: [...werk.values()].sort((a, b) => b.aantal - a.aantal), problemen: { eigen: eigen.length, bewoner: bewoner.length, klaar: [...eigen, ...bewoner].filter(x => x.status === 'klaar').length } };
   }],

@@ -8,6 +8,7 @@ import * as webpush from 'web-push';
 import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
+import { perkVan } from './shared/gebied.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
 const db = getFirestore(), geheim = db.doc('geheim/push');
@@ -33,6 +34,9 @@ async function stuur(org, bericht, filter = () => true, recht = 'kijker') {
     catch (e) { if ([404, 410].includes(e.statusCode)) await d.ref.delete(); else console.warn('Push mislukt', e.statusCode ?? e.message); }
   }));
 }
+/** Wie aan een gebied is gekoppeld, krijgt alleen bericht over assets daarbinnen. */
+const gebieden = async org => (await db.collection(`orgs/${org}/gebieden`).get()).docs.map(d => ({ ...d.data(), id: d.id }));
+const inGebied = async (org, d) => { const l = await gebieden(org); return s => perkVan(s.uid, l)?.(d) ?? true; };
 async function naarHoofd(bericht) { for (const u of (await db.collection('users').get()).docs) if (await isHoofd(u.data().email)) await stuur(u.data().org, bericht, s => s.uid === u.id); }
 /** Leest de plek en de regels bij een sensor. Een sensor die is vervangen, telt niet meer. */
 async function plek(code, s) {
@@ -47,11 +51,11 @@ export const meting = onDocumentUpdated('sensoren/{code}', async e => {
     const oud = (await t.get(ref)).data(); if (oud?.laatste === na.laatste) return null; // Firebase kan hetzelfde bericht twee keer aanbieden
     const r = bijMeting(p.device, na, oud?.stand ?? {}, p.rules); t.set(ref, { laatste: na.laatste, stand: r.stand }); return r.bericht;
   });
-  if (bericht) await stuur(na.org, bericht, undefined, 'zmeld');
+  if (bericht) await stuur(na.org, bericht, await inGebied(na.org, p.device), 'zmeld');
 });
 export const ronde = onDocumentCreated('orgs/{org}/ritten/{id}', async e => { const r = e.data.data(), van = (await db.collection('users').where('org', '==', e.params.org).where('name', '==', r.by).get()).docs.map(d => d.id); if (!van.includes(r.voor)) await stuur(e.params.org, berichtRit(r), s => s.uid === r.voor); });
 export const klus = onDocumentCreated('orgs/{org}/klussen/{id}', async e => { const k = e.data.data(); if (!k.titel || !k.voor || (await db.doc('users/' + k.voor).get()).data()?.name === k.by) return; await stuur(e.params.org, berichtKlus(k), s => s.uid === k.voor); });
-export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name), undefined, 'zprob'); });
+export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name), await inGebied(b.org, d.data()), 'zprob'); });
 /** Iemand vraagt op het inlogscherm een offerte of demo aan: een bericht naar het hoofdaccount. */
 export const interesse = onDocumentCreated('interesse/{id}', e => naarHoofd(berichtInteresse(e.data.data())));
 /** De klant geeft antwoord op een offerte. */
@@ -72,8 +76,9 @@ export const ochtend = onSchedule({ schedule: '0 7 * * *', timeZone: 'Europe/Ams
     if ((await o.ref.collection('push').limit(1).get()).empty) continue; // niemand krijgt meldingen
     const vol = q => q.where('status', '==', 'open').where('soort', '==', 'vol').get(), [d, l, kl, p, b] = await Promise.all([o.ref.collection('devices').get(), o.ref.collection('acties').where('ts', '>', Timestamp.fromMillis(nu - LEER)).get(), o.ref.collection('klussen').where('status', '==', 'open').get(), vol(o.ref.collection('problemen')), vol(db.collection('bewoners').where('org', '==', o.id))]);
     const alle = d.docs.map(y => ({ ...y.data(), id: Number(y.id) })), acties = l.docs.map(ms), klussen = kl.docs.map(ms), gemeld = [...p.docs, ...b.docs].map(ms), wetten = regels(o.data().rules), leden = (await db.collection('users').where('org', '==', o.id).get()).docs;
+    const kaart = await gebieden(o.id);
     for (const u of leden) { // een beheerder ziet al het werk, een ander alleen het eigen werk en wat nog niet is verdeeld
-      const mijn = u.data().role === 'beheerder' ? { assets: alle, klussen } : werkVoor(u.id, alle, klussen), plan = planVandaag(mijn.assets, mijn.klussen, acties, nu), eigen = mijn.assets.filter(y => !plan.elders.has(y.id));
+      const perk = perkVan(u.id, kaart), mijn = u.data().role === 'beheerder' ? { assets: alle, klussen } : werkVoor(u.id, perk ? alle.filter(perk) : alle, klussen), plan = planVandaag(mijn.assets, mijn.klussen, acties, nu), eigen = mijn.assets.filter(y => !plan.elders.has(y.id));
       const beurten = [...plan.extra, ...beurtenVandaag(eigen, acties, nu)], bakken = volleBakken(eigen, acties, gemeld, wetten, nu);
       if (bakken.length || beurten.length) await stuur(o.id, berichtOchtend(bakken, beurten), s => s.uid === u.id);
     }
