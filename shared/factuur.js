@@ -41,7 +41,6 @@ export function mailVan(b) {
   const host = tekst(b.host, 200, 'de uitgaande mailserver').toLowerCase(), poort = Number(b.poort); need(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && /[a-z]/.test(host), 'De mailserver klopt niet. Het is iets als smtp.jouwprovider.nl.'); need([465, 587].includes(poort), 'Kies poort 465 of 587');
   return { host, poort, gebruiker: tekst(b.gebruiker, 200, 'de gebruikersnaam'), wachtwoord: tekst(b.wachtwoord, 300, 'het wachtwoord'), afzender: mailadres(b.afzender, 'het e-mailadres van de afzender', true) };
 }
-export function mollieVan(b) { const sleutel = String(b.sleutel ?? '').trim(); need(/^(live|test)_\w{20,100}$/.test(sleutel), 'Dit is geen sleutel van Mollie. Hij begint met live_ of test_.'); return { sleutel }; }
 
 /* ---------- de factuur zelf ---------- */
 export const totaal = f => metBtw(f.regels.reduce((s, r) => s + r.bedrag, 0), f.btw);
@@ -57,26 +56,25 @@ export function volgendeFactuur({ org, contract: c, nr, dubbel }, geg, nu = Date
   const van = f.volgende, na = erbij(van, c.per, f.dag || undefined), contract = { ...c, factuur: { ...f, volgende: na, extra: dubbel ? f.extra : [] } }; if (dubbel) return { contract };
   const n = nummer(nr, vandaag), { afspraken, dagen, btw, ...wie } = geg;
   return { contract, nr: n.nr, nieuw: { id: nieuwBord(), org: org.id, orgnaam: org.name, nr: n.tekst, soort: 'factuur', van: wie, aan: { naam: f.naam, tav: f.tav, adres: f.adres, plaats: f.plaats, email: f.email }, kenmerk: c.kenmerk ?? '', per: c.per, periode: { van, tot: plusDag(na, -1) },
-    regels: [{ tekst: `Abonnement BOR-IoT, 1 ${c.per}`, bedrag: c.prijs }, ...f.extra], btw, ts: nu, dag: vandaag, verval: plusDag(vandaag, geg.termijn), status: 'open', betaald: null, mollie: null, mail: { status: 'wacht', pogingen: 0, ts: 0, fout: '' } } };
+    regels: [{ tekst: `Abonnement BOR-IoT, 1 ${c.per}`, bedrag: c.prijs }, ...f.extra], btw, ts: nu, dag: vandaag, verval: plusDag(vandaag, geg.termijn), status: 'open', betaald: null, mail: { status: 'wacht', pogingen: 0, ts: 0, fout: '' } } };
 }
 /** Draait een factuur helemaal terug. De oude blijft staan, want een nummer mag niet verdwijnen. */
 export function creditFactuur({ factuur: f, nr }, nu = Date.now()) {
   need(f, 'Deze factuur bestaat niet'); need(f.soort === 'factuur' && f.status !== 'credit', 'Deze factuur is al gecrediteerd'); const vandaag = dagVan(nu), n = nummer(nr, vandaag), { id, herinnerd, ...oud } = f, weg = ['verstuurd', 'bezig'].includes(f.mail.status), mail = { status: weg ? 'wacht' : 'niet', pogingen: 0, ts: 0, fout: '' }; // is de factuur nooit verstuurd, dan hoeft de klant ook de creditfactuur niet te krijgen
-  return { nr: n.nr, wijzig: { status: 'credit', ...(!weg && { mail }) }, nieuw: { ...oud, id: nieuwBord(), nr: n.tekst, soort: 'credit', bij: f.nr, regels: f.regels.map(r => ({ ...r, bedrag: -r.bedrag })), ts: nu, dag: vandaag, verval: '', status: 'klaar', betaald: null, mollie: null, mail } };
+  return { nr: n.nr, wijzig: { status: 'credit', ...(!weg && { mail }) }, nieuw: { ...oud, id: nieuwBord(), nr: n.tekst, soort: 'credit', bij: f.nr, regels: f.regels.map(r => ({ ...r, bedrag: -r.bedrag })), ts: nu, dag: vandaag, verval: '', status: 'klaar', betaald: null, mail } };
 }
 /** Wat vast binnenkomt per maand, in centen: jaarbetalers tellen voor een twaalfde. */
 export const vastPerMaand = l => Math.round(l.filter(c => c?.factuur?.aan && c.prijs > 0).reduce((s, c) => s + (c.per === 'jaar' ? c.prijs / 12 : c.prijs), 0));
 
 /* ---------- routes; k is de opslag, zie team.js ---------- */
 export const TAKEN = ['nu', 'betaald', 'open', 'credit', 'mail', 'herinner', 'gemaild', 'mailtest'];
-export const alleGegevens = (g, i) => { const { nr, ...geg } = g ?? {}, { mail, mollie, ...ins } = i ?? {}; return { ...GEGEVENS, ...geg, ...INSTEL, ...ins }; };
+export const alleGegevens = (g, i) => { const { nr, ...geg } = g ?? {}, { mail, ...ins } = i ?? {}; return { ...GEGEVENS, ...geg, ...INSTEL, ...ins }; };
 const nieuwste = l => l.sort((a, b) => b.ts - a.ts || b.nr.localeCompare(a.nr));
 export const factuurRoutes = [
-  ['GET', /^\/facturen$/, 'hoofd', async k => { const [l, g, i] = await Promise.all([k.facturen(), k.offertegegevens(), k.factuurinstel()]), gegevens = alleGegevens(g, i); return { lijst: nieuwste(l), gegevens, mist: ontbreekt(gegevens), mail: i?.mail ?? null, mollie: i?.mollie ?? null, kanMailen: !!k.kanMailen }; }],
+  ['GET', /^\/facturen$/, 'hoofd', async k => { const [l, g, i] = await Promise.all([k.facturen(), k.offertegegevens(), k.factuurinstel()]), gegevens = alleGegevens(g, i); return { lijst: nieuwste(l), gegevens, mist: ontbreekt(gegevens), mail: i?.mail ?? null, kanMailen: !!k.kanMailen }; }],
   ['PUT', /^\/facturen\/gegevens$/, 'hoofd', async (k, _, b) => { const oud = await k.offertegegevens() ?? {}, ins = instelVan(b), g = gegevensVan({ ...GEGEVENS, ...oud, ...b }), mist = ontbreekt({ ...g, ...ins }); need(!mist.length, `Vul ook ${mist.join(' en ')} in`); await k.zetOffertegegevens({ ...oud, ...g }); await k.zetFactuurinstel(ins); return { ok: true }; }],
   ['PUT', /^\/facturen\/mail$/, 'hoofd', async (k, _, b) => { need(k.kanMailen, 'Mailen kan alleen in de versie op Firebase'); const m = mailVan(b), { wachtwoord, ...toon } = m; await k.zetGeheim('mail', m, toon); return { ok: true }; }],
-  ['PUT', /^\/facturen\/mollie$/, 'hoofd', async (k, _, b) => { const m = mollieVan(b); await k.zetGeheim('mollie', m, m.sleutel.slice(0, 4)); return { ok: true }; }],
-  ['DELETE', /^\/facturen\/(mail|mollie)$/, 'hoofd', async (k, wat) => { await k.zetGeheim(wat, null, null); return { ok: true }; }],
+  ['DELETE', /^\/facturen\/(mail)$/, 'hoofd', async (k, wat) => { await k.zetGeheim(wat, null, null); return { ok: true }; }],
   ['POST', /^\/facturen\/taak$/, 'hoofd', async (k, _, b) => { need(TAKEN.includes(b.soort), 'Dit kan niet'); need(['nu', 'mailtest'].includes(b.soort) || /^[0-9A-Z]{16}$/.test(b.id ?? ''), 'Deze factuur bestaat niet'); return k.factuurtaak({ soort: b.soort, id: b.id ?? '' }); }],
   ['GET', /^\/abonnement\/facturen$/, 'beheerder', async k => nieuwste(await k.mijnFacturen())],
 ];

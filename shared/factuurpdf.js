@@ -1,5 +1,5 @@
 // De factuur als pdf. Werkt in de browser en op de server, want hij gaat ook als bijlage met de mail mee.
-import { breedte, kort, pdf } from './pdf.js';
+import { kort, pdf } from './pdf.js';
 import { MERK } from './merk.js';
 import { mooiIban, totaal } from './factuur.js';
 
@@ -25,9 +25,10 @@ export function factuurPdf(f, link) {
   if (!f.btw) { d.tekst(L, y, KOR, { maat: 9.5, kleur: GRIJS }); y += 20; }
   if (credit) d.tekst(L, y + 4, `Factuur ${f.bij} vervalt hiermee. Heb je hem al betaald, dan krijg je het bedrag terug.`, { maat: 10 });
   else {
-    const knop = f.status === 'open' && f.mollie?.url; d.rond(L, y, B, 92, 14, ZACHT).tekst(L + 18, y + 25, f.status === 'betaald' ? 'Deze factuur is betaald' : 'Zo betaal je', { maat: 13, vet: true, kleur: DIEP });
-    [['Rekening', mooiIban(v.iban)], ['Op naam van', v.naam], ['Kenmerk', f.nr]].forEach(([a, b], i) => d.tekst(L + 18, y + 46 + i * 16, a, { maat: 10, kleur: GRIJS }).tekst(L + 92, y + 46 + i * 16, kort(b, 10, true, 210), { maat: 10, vet: true }));
-    if (knop) d.rond(R - 158, y + 30, 140, 34, 10, KL).tekst(R - 88 - breedte('Betaal online', 11.5, true) / 2, y + 51, 'Betaal online', { maat: 11.5, vet: true, kleur: '#ffffff' }).link(R - 158, y + 30, 140, 34, f.mollie.url); y += 114;
+    d.rond(L, y, B, 92, 14, ZACHT).tekst(L + 18, y + 25, f.status === 'betaald' ? 'Deze factuur is betaald' : 'Zo betaal je', { maat: 13, vet: true, kleur: DIEP });
+    [['Rekening', mooiIban(v.iban)], ['Op naam van', v.naam], ['Betaalkenmerk', f.nr]].forEach(([a, b], i) => d.tekst(L + 18, y + 46 + i * 16, a, { maat: 10, kleur: GRIJS }).tekst(L + 104, y + 46 + i * 16, kort(b, 10, true, 210), { maat: 10, vet: true }));
+    if (f.status === 'open') d.rond(R - 178, y + 18, 160, 56, 11, '#ffffff').tekst(R - 164, y + 38, 'Zet dit bij je betaling', { maat: 9.5, kleur: GRIJS }).tekst(R - 164, y + 60, f.nr, { maat: 17, vet: true, kleur: DIEP });
+    y += 114;
     if (link) { d.tekst(L, y, 'Deze factuur staat ook online. Klik hier om hem te openen.', { maat: 9.5, kleur: KL }).link(L, y - 10, 270, 15, link); }
   }
   const voet = [v.naam, v.email, v.tel].filter(Boolean).join('  |  '); d.vlak(L, 806, B, .6, '#cfdad2').tekst(L, 822, kort(voet, 8.5, false, B), { maat: 8.5, kleur: GRIJS });

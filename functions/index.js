@@ -5,11 +5,11 @@ import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebas
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtBetaald, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 import { perkVan } from './shared/gebied.js';
-import { betalingen, factuurRonde, factuurtaak } from './shared/factuurwerk.js';
+import { factuurRonde, factuurtaak } from './shared/factuurwerk.js';
 import { nlTijd } from './shared/toets.js';
 import { opslag } from './factuur.js';
 
@@ -78,9 +78,9 @@ export const pushtest = onDocumentWritten({ document: 'pushtest/{uid}', timeoutS
   else for (const orgs = (await db.collection('orgs').select().get()).docs.map(o => o.id); orgs.length;) l.push(...(await Promise.all(orgs.splice(0, 5).map(o => stuur(o, bericht)))).flat());
   await e.data.after.ref.set({ ...d, klaar: true, goed: l.filter(c => !c).length, fout: l.filter(Boolean) });
 });
-/** Facturen: elk uur kijken of er een aan de beurt is en of er betaald is. Versturen gebeurt overdag. */
-const factuurpost = async (soort, f) => { try { if (soort === 'nieuw') await stuur(String(f.org), berichtFactuur(f), () => true, 'beheerder'); else await naarHoofd(berichtBetaald(f)); } catch (e) { console.warn('Bericht bij factuur', e.message); } };
-export const facturen = onSchedule({ schedule: '10 * * * *', timeZone: 'Europe/Amsterdam', timeoutSeconds: 540 }, async () => { const k = opslag(db, factuurpost); await betalingen(k); const { uur } = nlTijd(Date.now()); if (uur >= 8 && uur < 20) await factuurRonde(k); });
+/** Facturen: elk uur overdag kijken of er een aan de beurt is. */
+const factuurpost = async (soort, f) => { try { await stuur(String(f.org), berichtFactuur(f), () => true, 'beheerder'); } catch (e) { console.warn('Bericht bij factuur', e.message); } };
+export const facturen = onSchedule({ schedule: '10 * * * *', timeZone: 'Europe/Amsterdam', timeoutSeconds: 540 }, async () => { const { uur } = nlTijd(Date.now()); if (uur >= 8 && uur < 20) await factuurRonde(opslag(db, factuurpost)); });
 /** Een knop van het hoofdaccount bij Facturen. De uitslag komt in hetzelfde document. */
 export const factuurknop = onDocumentWritten({ document: 'factuurtaak/{uid}', timeoutSeconds: 300 }, async e => {
   const d = e.data.after.data(), ref = e.data.after.ref; if (!d || d.klaar) return; const u = (await db.doc('users/' + e.params.uid).get()).data(); if (!u || !await isHoofd(u.email)) return;

@@ -32,7 +32,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Problemen, scannen, eigen rondes | `werk.js` | `extra.js` |
 | Prijzen, calculator | `prijzen.js`, `kosten.js` | `prijs.js`, `abonnement.js` |
 | Aanvragen, offertes, pdf | `interesse.js`, `offertes.js`, `offertebrief.js` | `interesse.js`, `offerte.js` |
-| Facturen (elke maand of elk jaar vanzelf) | `facturen.js`, `factuurbrief.js` | `factuur.js` (regels), `factuurwerk.js` (maken, mailen, Mollie), `factuurpdf.js`; opslag in `functions/factuur.js` en `server/factuur.js` |
+| Facturen (elke maand of elk jaar vanzelf) | `facturen.js`, `factuurbrief.js` | `factuur.js` (regels), `factuurwerk.js` (maken, mailen), `factuurpdf.js`; opslag in `functions/factuur.js` en `server/factuur.js` |
 | Groot scherm voor een tv, verkoopblad | `grootscherm.js`, `verkoopblad.js` | |
 | Mail van het hoofdaccount | `mail.js` | `mail.js` |
 | Tickets, belafspraken | `tickets.js`, `agenda.js` | `tickets.js` |
@@ -56,7 +56,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 - Grafisch en eigen, niet standaard. Vlot: geen haperingen op de telefoon. Op de telefoon voelt het als een echte app.
 - De repository is openbaar: geen e-mailadressen of sleutels erin.
 - Meekijken: het hoofdaccount vraagt, de klant accepteert, allebei kunnen stoppen. Nooit zonder akkoord, tijdelijk, met logboek, en nooit met meer rechten dan die klant. Nieuwe route? Zet hem alleen bewust in `shared/hulp.js`.
-- Facturen: alleen de server schrijft ze, nooit verwijderen maar crediteren, nooit twee voor dezelfde periode. Wachtwoord van de mail en sleutel van Mollie staan in `geheim/` en zijn voor niemand leesbaar.
+- Facturen: alleen de server schrijft ze, nooit verwijderen maar crediteren, nooit twee voor dezelfde periode. De klant maakt over met het factuurnummer als betaalkenmerk, het hoofdaccount vinkt af; geen betaaldienst. Het wachtwoord van de mail staat in `geheim/` en is voor niemand leesbaar.
 - Een `//` midden op een lange regel zet de rest uit: controleer met `node --check`.
 
 ## Testen
