@@ -1,9 +1,9 @@
-// Meekijken: een klant laat BOR-IoT tijdelijk toe in het eigen account. Alleen de klant kan dat aanzetten, en het stopt vanzelf.
+// Meekijken: een klant laat BOR-IoT toe in het eigen account. Het hoofdaccount vraagt, de klant accepteert, en allebei zetten het uit.
 // firestore.rules controleert dezelfde grenzen.
 import { kijkt } from './rechten.js';
 
-/** Hoe lang iemand toegang kan geven, in minuten. */
-export const DUUR = [30, 60, 120];
+/** Vangnet: vergeet iedereen het uit te zetten, dan stopt het na een dag. */
+export const VANGNET = 864e5;
 /** Dit mag nooit tijdens meekijken, ook niet als de klant het zelf wel mag. */
 export const NOOIT = ['weg', 'export', 'blok', 'stijl', 'ticket'];
 /** Wat BOR-IoT mag: nooit meer dan de klant zelf, en zonder toestemming om te helpen alleen kijken. */

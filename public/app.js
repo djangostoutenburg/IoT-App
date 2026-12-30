@@ -162,7 +162,7 @@ let balkKlok = null, balkWas = '';
 function hulpbalk() {
   if (!S.me.hulp && !S.me.hoofd) hulp.verzoek(); const h = S.me.hulp ?? S.hulp, nu = h && h.tot > Date.now() ? [!!S.me.hulp, h.tot, h.doen].join() : ''; if (nu === balkWas) return; if (!S.me.hulp) hulp.ververs(); balkWas = nu; clearTimeout(balkKlok); $('#hulpbalk')?.remove(); document.body.classList.toggle('hulp', !!nu); if (!nu) return;
   const b = document.createElement('div'); b.id = 'hulpbalk'; b.setAttribute('role', 'status');
-  put(b, html`${icon('eye', 20)}<span>${S.me.hulp ? html`<b>${S.org.name}</b> met ${h.naam}` : html`<b>BOR-IoT mag ${h.doen ? 'meehelpen' : 'meekijken'}</b>`}<small>${S.me.hulp && !h.doen ? 'Alleen kijken, tot' : 'Tot'} ${clock(h.tot)}</small></span><button data-act="hulpstop">Stop</button>`); document.body.append(b); balkKlok = setTimeout(() => S.me.hulp ? CLOUD ? hulpbalk() : hulpUit() : hulpbalk(), h.tot - Date.now() + 500);
+  put(b, html`${icon('eye', 20)}<span>${S.me.hulp ? html`<b>${S.org.name}</b> met ${h.naam}` : html`<b>BOR-IoT mag ${h.doen ? 'meehelpen' : 'meekijken'}</b>`}<small>${S.me.hulp ? h.doen ? 'Kijken en helpen' : 'Alleen kijken' : 'Zet het uit wanneer je wilt'}</small></span><button data-act="hulpstop">Stop</button>`); document.body.append(b); balkKlok = setTimeout(() => S.me.hulp ? CLOUD ? hulpbalk() : hulpUit() : hulpbalk(), h.tot - Date.now() + 500);
 }
 
 /* ---------- dashboard ---------- */

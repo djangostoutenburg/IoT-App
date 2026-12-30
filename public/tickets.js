@@ -1,8 +1,7 @@
 // Tickets: hulp vragen aan BOR-IoT. Een gebruiker ziet de eigen tickets, het hoofdaccount die van alle klanten.
 import { $, html, icon, put, renew, toast } from './ui.js';
 import { SOORT, STAND, tijdstip } from './shared/tickets.js';
-import { DUUR } from './shared/hulp.js';
-import { agenda, blaadje, inAgenda, kiesTijd, klok } from './agenda.js';
+import { agenda, blaadje, inAgenda, kiesTijd } from './agenda.js';
 
 const wanneer = ts => new Date(ts).toLocaleString('nl-NL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 /** Op welk toestel iemand werkt, zodat een probleem sneller te vinden is. */
@@ -19,24 +18,23 @@ export function tickets(x) {
   function extra(t) {
     const h = hulpBij(t), v = (baas() ? gevraagd : [x.S.hulpvraag]).find(y => y && y.ticket === t.id && y.tot > Date.now()), bel = t.bel?.ts + 18e5 > Date.now() && t.bel, mijn = !baas() && x.S.hulp?.uid === t.uid;
     return html`${bel && html`<div class="tstrook">${blaadje(bel.ts)}<div><b>${tijdstip(bel.ts)}</b><small>${baas() ? 'Je belt' : 'We bellen'} ${bel.tel}</small></div><p>${baas() && html`<a class="btn" href="tel:${bel.tel.replace(/[^\d+]/g, '')}">${icon('bel', 18)}Bel</a>`}<button type="button" class="btn quiet" data-act="tics" data-id="${t.id}">Zet in agenda</button>${bel.ts > Date.now() && html`<button type="button" class="btn quiet" data-act="tbel" data-id="${t.id}">Verzet</button><button type="button" class="btn quiet" data-act="tbelaf" data-sure data-id="${t.id}">Zeg af</button>`}</p></div>`}
-      ${h && html`<div class="tstrook kijk"><span class="oog">${icon('eye', 26)}</span><div><b>${baas() ? `${h.naam} laat je ${h.doen ? 'meehelpen' : 'meekijken'}` : `BOR-IoT mag ${h.doen ? 'meekijken en helpen' : 'alleen meekijken'}`}</b><small>Tot ${klok(h.tot)}, daarna stopt het vanzelf</small></div><p>${baas() && html`<button type="button" class="btn" data-act="tin" data-org="${h.org}">${icon('eye', 18)}Open account</button><button type="button" class="btn quiet" data-act="tstop" data-id="${t.id}">Stop</button>`}${mijn && html`<button type="button" class="btn quiet" data-act="hulpstop">Stop nu</button>`}</p></div>`}
-      ${v && !h && html`<div class="tstrook"><span class="oog licht">${icon('eye', 26)}</span><div><b>${baas() ? `Wacht op akkoord van ${t.naam}` : `BOR-IoT wil ${v.doen ? 'meekijken en helpen' : 'meekijken'}`}</b><small>${v.doen ? 'Kijken en helpen' : 'Alleen kijken'}, ${duur(v.duur)}</small></div><p>${baas() ? html`<button type="button" class="btn quiet" data-act="tstop" data-id="${t.id}">Trek in</button>` : html`<button type="button" class="btn" data-act="hulpbekijk">Bekijk verzoek</button>`}</p></div>`}
+      ${h && html`<div class="tstrook kijk"><span class="oog">${icon('eye', 26)}</span><div><b>${baas() ? `${h.naam} laat je ${h.doen ? 'meehelpen' : 'meekijken'}` : `BOR-IoT mag ${h.doen ? 'meekijken en helpen' : 'alleen meekijken'}`}</b><small>${baas() ? 'Tot jij of de klant het stopt' : 'Tot jij of BOR-IoT het stopt'}</small></div><p>${baas() && html`<button type="button" class="btn" data-act="tin" data-org="${h.org}">${icon('eye', 18)}Open account</button><button type="button" class="btn quiet" data-act="tstop" data-id="${t.id}">Stop</button>`}${mijn && html`<button type="button" class="btn quiet" data-act="hulpstop">Stop nu</button>`}</p></div>`}
+      ${v && !h && html`<div class="tstrook"><span class="oog licht">${icon('eye', 26)}</span><div><b>${baas() ? `Wacht op akkoord van ${t.naam}` : `BOR-IoT wil ${v.doen ? 'meekijken en helpen' : 'meekijken'}`}</b><small>${v.doen ? 'Kijken en helpen' : 'Alleen kijken'}</small></div><p>${baas() ? html`<button type="button" class="btn quiet" data-act="tstop" data-id="${t.id}">Trek in</button>` : html`<button type="button" class="btn" data-act="hulpbekijk">Bekijk verzoek</button>`}</p></div>`}
       ${t.status !== 'klaar' && html`<div class="acts tdoe">${!bel && html`<button type="button" class="btn quiet" data-act="tbel" data-id="${t.id}">${icon('calendar', 18)}Plan belafspraak</button>`}${!h && !v && baas() && html`<button type="button" class="btn quiet" data-act="tvraagin" data-id="${t.id}">${icon('eye', 18)}Vraag om mee te kijken</button>`}</div>`}
       ${t.log?.length > 0 && html`<details class="tlog"><summary>Wat BOR-IoT in ${baas() ? 'dit' : 'je'} account deed (${t.log.length})</summary><ol>${[...t.log].reverse().map(r => html`<li><time>${wanneer(r.ts)}</time>${r.wat}</li>`)}</ol></details>`}`;
   }
-  /** Het hoofdaccount vraagt of het mag meekijken: hoe lang, en alleen kijken of ook helpen. */
+  /** Het hoofdaccount vraagt of het mag meekijken: alleen kijken of ook helpen. */
   function vraag(t) {
     put(dlg, html`<header><h2>Vraag om mee te kijken</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header><form data-form="tvraag" data-id="${t.id}" class="vraagaan"><p>${t.naam} krijgt dit in beeld en moet het eerst accepteren.</p>
       <div class="keus2"><label><input type="radio" name="doen" value="" checked><span>${icon('eye', 24)}<b>Alleen kijken</b><small>Je kunt niets veranderen</small></span></label><label><input type="radio" name="doen" value="1"><span>${icon('klus', 24)}<b>Kijken en helpen</b><small>Je mag ook dingen aanpassen</small></span></label></div>
-      <fieldset class="duur"><legend>Hoe lang?</legend><div class="persoort drie">${DUUR.map((m, i) => html`<label><input type="radio" name="duur" value="${m}" ${i === 0 && 'checked'}><span>${duur(m)}</span></label>`)}</div></fieldset><div class="acts"><button class="btn">Stuur verzoek</button></div></form>`);
+      <div class="acts"><button class="btn">Stuur verzoek</button></div></form>`);
     if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
   }
-  const duur = m => m < 60 ? `${m} minuten` : m === 60 ? '1 uur' : `${m / 60} uur`;
   /** De klant krijgt de vraag in beeld, maar niet midden in ander werk. */
   let gezien = 0;
   function verzoek(altijd) {
     const v = x.S.hulpvraag, staat = $('.verzoek', dlg); if (!v || v.tot < Date.now()) { if (staat) dlg.close(); return; } if (!altijd && (v.tot === gezien || dlg.open || document.body.dataset.scherm === 'navigeer')) return; gezien = v.tot;
-    put(dlg, html`<div class="verzoek"><span class="oog groot">${icon('eye', 40)}</span><h2>BOR-IoT wil ${v.doen ? 'meekijken en helpen' : 'meekijken'}</h2><p>${v.naam} van BOR-IoT vraagt ${duur(v.duur)} toegang tot jouw account${v.doen ? ' en wil ook dingen kunnen aanpassen' : ' en kan niets veranderen'}.</p>
+    put(dlg, html`<div class="verzoek"><span class="oog groot">${icon('eye', 40)}</span><h2>BOR-IoT wil ${v.doen ? 'meekijken en helpen' : 'meekijken'}</h2><p>${v.naam} van BOR-IoT vraagt toegang tot jouw account${v.doen ? ' en wil ook dingen kunnen aanpassen' : ' en kan niets veranderen'}.</p>
       <ul class="veilig"><li>${icon('check', 18)}Je stopt het wanneer je wilt, met één tik</li>${v.doen && html`<li>${icon('check', 18)}Elke wijziging komt in het logboek van je ticket</li>`}<li>${icon('check', 18)}Verwijderen, wachtwoorden, gebruikers en je abonnement blijven dicht</li></ul>
       <button type="button" class="btn" data-act="hulpja" data-v="${v.doen ? 1 : ''}">Accepteren</button>${v.doen && html`<button type="button" class="btn quiet" data-act="hulpja" data-v="">Alleen laten kijken</button>`}<button type="button" class="btn quiet" data-act="hulpnee">Weigeren</button></div>`);
     if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
@@ -103,7 +101,7 @@ export function tickets(x) {
     },
     form: {
       belaf: async (f, el) => { await x.api('POST', `/tickets/${el.dataset.id}/bel`, { ts: Number(f.ts), tel: f.tel }); dlg.close(); toast(`Afspraak op ${tijdstip(Number(f.ts))}`); await bij(); },
-      tvraag: async (f, el) => { await x.api('POST', `/tickets/${el.dataset.id}/hulp`, { doen: f.doen === '1', duur: Number(f.duur) }); dlg.close(); volgt = open = el.dataset.id; toast('Je verzoek is verstuurd'); await bij(); },
+      tvraag: async (f, el) => { await x.api('POST', `/tickets/${el.dataset.id}/hulp`, { doen: f.doen === '1' }); dlg.close(); volgt = open = el.dataset.id; toast('Je verzoek is verstuurd'); await bij(); },
       ticket: async f => { await x.api('POST', '/tickets', { ...f, toestel: toestel() }); dlg.close(); toast('Je ticket is verstuurd'); await haal(true); },
       treactie: async (f, el) => { await x.api('PATCH', '/tickets/' + el.dataset.id, { tekst: f.tekst, ...(f.status && { status: f.status }) }); toast(f.status ? 'Verstuurd en opgelost' : 'Verstuurd'); await bij(); },
     },
