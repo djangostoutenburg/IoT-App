@@ -174,7 +174,7 @@ function geschat(d, rules) {
 }
 const reeks = d => meet(d) ? punten(d) : d.type === 'bin' ? geschat(d, regels()).punten : [];
 function bekijk(d, rules) {
-  const vast = { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config };
+  const vast = { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, ...(d.codes?.length && { gekoppeld: true }) };
   if (d.type === 'bin' && !meet(d)) { const g = geschat(d, rules); return { d: { ...vast, ...g.d }, alerts: g.alerts.map(a => opgepakt(a, acks())) }; }
   if (!meet(d) && TYPES[d.type].taak) { const g = bekijkBeurt(d, { bezoeken: bezoekVan(d.id) }); return { d: { ...vast, ...g.d }, alerts: g.alerts.map(a => opgepakt(a, acks())) }; }
   if (!meet(d)) return { d: { ...vast, last: {}, last_seen: null, eta: null }, alerts: [] };
@@ -405,6 +405,10 @@ const table = [
     const reg = await navigator.serviceWorker.ready, sleutel = Uint8Array.from(atob(L.push.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
     const s = await reg.pushManager.getSubscription() ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: sleutel });
     await wacht(F.setDoc(docIn('push', await pushId(s)), { uid: L.uid, endpoint: s.endpoint, p256dh: b64(s.getKey('p256dh')), auth: b64(s.getKey('auth')), wat: b.wat === 'alles' ? 'alles' : 'dringend', ts: F.serverTimestamp() })); return ok;
+  }],
+  ['POST', /^\/push\/test$/, async (_, b) => { // een testbericht naar je eigen toestellen; wacht op de uitslag van de server
+    need(L.me.hoofd, 'Alleen het hoofdaccount kan dit testen'); const na = b.na ? 10 : 0, ref = F.doc(db, 'pushtest', L.uid); await wacht(F.setDoc(ref, { org: L.org, na, ts: F.serverTimestamp() }));
+    let stop, t; try { return await new Promise((ja, nee) => { t = setTimeout(() => nee(new Error('De server antwoordt niet. Zet eerst de nieuwste versie live: npm run firebase:push')), (na + 40) * 1000); stop = F.onSnapshot(ref, s => { const d = s.data(); if (d?.klaar) ja({ goed: d.goed, fout: d.fout }); }, nee); }); } finally { clearTimeout(t); stop?.(); }
   }],
   ['DELETE', /^\/push$/, async () => { await pushAf(); return ok; }],
   ['POST', /^\/logout$/, async () => {

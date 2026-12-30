@@ -254,6 +254,11 @@ service cloud.firestore {
     }
     // De publieke sleutel voor pushberichten; alleen de server schrijft hem.
     match /openbaar/prijzen { allow get: if true; allow create, update: if hoofd() && !request.resource.data.keys().hasAny(['kostKlant', 'kostAsset']); } // de calculator op het inlogscherm
+    // Een testbericht voor het hoofdaccount, alleen naar de eigen toestellen. De server schrijft de uitslag erbij.
+    match /pushtest/{uid} {
+      allow get: if hoofd() && request.auth.uid == uid;
+      allow create, update: if hoofd() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['org', 'na', 'ts']) && request.resource.data.org == ik().org && request.resource.data.na in [0, 10] && request.resource.data.ts == request.time;
+    }
     match /openbaar/push { allow get: if request.auth != null; }
     // De QR-sticker op een asset. De code is te lang om te raden; wie hem scant, ziet alleen de soort.
     match /borden/{code} {

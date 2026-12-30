@@ -1,11 +1,11 @@
 // Pushberichten. Draait alleen met het Blaze-abonnement; zonder dit werkt de rest van de app gewoon.
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtBewoner, berichtInteresse, berichtKlus, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 import { perkVan } from './shared/gebied.js';
@@ -19,20 +19,20 @@ async function sleutels() {
   await db.runTransaction(async t => { if ((await t.get(geheim)).exists) return; t.set(geheim, k); t.set(db.doc('openbaar/push'), { sleutel: k.publicKey }); });
   return (await geheim.get()).data();
 }
-/** recht: alleen naar wie dit mag zien. */
+/** recht: alleen naar wie dit mag zien. Geeft per toestel terug of het bericht is aangenomen: 0 is goed, anders de foutcode. */
 async function stuur(org, bericht, filter = () => true, recht = 'kijker') {
-  const l = (await db.collection(`orgs/${org}/push`).get()).docs.filter(d => voor(bericht, d.data()) && filter(d.data())); if (!l.length) return;
+  const l = (await db.collection(`orgs/${org}/push`).get()).docs.filter(d => voor(bericht, d.data()) && filter(d.data())); if (!l.length) return [];
   const k = await sleutels(), rollen = recht === 'kijker' ? {} : (await db.doc('orgs/' + org).get()).data()?.rollen, vapid = { subject: `https://${process.env.GCLOUD_PROJECT}.web.app`, publicKey: k.publicKey, privateKey: k.privateKey };
   const { ernst, ...inhoud } = bericht;
-  await Promise.all(l.map(async d => {
+  return (await Promise.all(l.map(async d => {
     const s = d.data(), u = await db.doc('users/' + s.uid).get();
-    if (u.data()?.org !== org || !goedAdres(s.endpoint)) return d.ref.delete(); // collega verwijderd
+    if (u.data()?.org !== org || !goedAdres(s.endpoint)) { await d.ref.delete(); return; } // collega verwijderd
     if (u.data().uit || u.data().dicht) return; // account staat uit
     if (!heeft({ role: u.data().role, rechten: rechtenVan(u.data().role, rollen) }, recht)) return;
-    if (process.env.FUNCTIONS_EMULATOR) return console.log('PUSH', JSON.stringify(inhoud));
-    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(inhoud), { vapidDetails: vapid, TTL: 6 * 3600, urgency: 'high' }); }
-    catch (e) { if ([404, 410].includes(e.statusCode)) await d.ref.delete(); else console.warn('Push mislukt', e.statusCode ?? e.message); }
-  }));
+    if (process.env.FUNCTIONS_EMULATOR) { console.log('PUSH', JSON.stringify(inhoud)); return 0; }
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(inhoud), { vapidDetails: vapid, TTL: 6 * 3600, urgency: 'high' }); return 0; }
+    catch (e) { if ([404, 410].includes(e.statusCode)) await d.ref.delete(); else console.warn('Push mislukt', e.statusCode ?? e.message); return e.statusCode ?? 1; }
+  }))).filter(c => c !== undefined);
 }
 /** Wie aan een gebied is gekoppeld, krijgt alleen bericht over assets daarbinnen. */
 const gebieden = async org => (await db.collection(`orgs/${org}/gebieden`).get()).docs.map(d => ({ ...d.data(), id: d.id }));
@@ -66,6 +66,11 @@ export const ticketnieuws = onDocumentUpdated('tickets/{id}', async e => {
   const na = e.data.after.data(), van = e.data.before.data(), erbij = na.berichten.length > van.berichten.length, laatste = na.berichten.at(-1);
   if (erbij && laatste.van === 'klant') return naarHoofd(berichtTicket(na, `Ticket van ${na.orgnaam}`));
   if (!na.gelezen && (erbij || na.status !== van.status)) await stuur(na.org, berichtTicket(na, na.status === 'klaar' ? 'Opgelost' : 'Antwoord van BOR-IoT'), s => s.uid === na.uid);
+});
+/** Het hoofdaccount test of berichten aankomen, meteen of na 10 seconden zodat je de app kunt sluiten. */
+export const pushtest = onDocumentWritten('pushtest/{uid}', async e => {
+  const d = e.data.after.data(), uid = e.params.uid; if (!d || d.klaar) return; const u = (await db.doc('users/' + uid).get()).data(); if (!u || u.org !== d.org || !await isHoofd(u.email)) return;
+  if (d.na) await new Promise(r => setTimeout(r, 10000)); const l = await stuur(d.org, berichtTest(Date.now()), s => s.uid === uid); await e.data.after.ref.set({ ...d, klaar: true, goed: l.filter(c => !c).length, fout: l.filter(Boolean) });
 });
 /** Elk kwartier: sleutels klaarzetten, zodat iedereen meldingen kan aanzetten. */
 export const klok = onSchedule('every 15 minutes', async () => { await sleutels(); });

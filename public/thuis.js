@@ -6,6 +6,7 @@ import { makeMap, markers, fit, randkleur } from './map.js';
 import { maaibaar, maaivakken } from './shared/maaien.js';
 import { zoeker } from './zoek.js';
 import { filtervak, kaartfilter } from './filter.js';
+import { wisser } from './wissen.js';
 import { gebiedLaag, kaderVan } from './gebieden.js';
 import { bgt, vormenErbij } from './bgt.js';
 
@@ -41,8 +42,9 @@ export function thuis(x) {
     uit = false; el.classList.remove('uitgeklapt', 'gekozen');
     put(el, html`<div id="map"></div>${!n && html`<button class="tklap eerst" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel"><span>${leegkop()}</span>${icon('down', 18)}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${leeg()}</section>`}<div id="tkaart"></div>`);
-    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(); }), zoek: () => zoekt(), bgt: x.can('plaats') && !x.S.org.zonder?.includes('bgt') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
-    const basis = bgt(map, el, x, f.laatZien), lagen = filtervak(el, x, f, () => update()), eigen = x.eigenGebied(), perk = gebiedLaag(map, { buitenDof: eigen }); let perkWas = ''; // wie zelf een gebied heeft, ziet altijd waar het ophoudt
+    const magWis = n > 0 && x.can('beheerder') && !x.PRE; let wis = null;
+    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); wis?.open(false); lagen.open(); }), wis: magWis && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(false); wis.open(); }), zoek: () => zoekt(), bgt: x.can('plaats') && !x.S.org.zonder?.includes('bgt') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); wis?.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
+    const basis = bgt(map, el, x, f.laatZien), lagen = filtervak(el, x, f, () => update()), eigen = x.eigenGebied(), perk = gebiedLaag(map, { buitenDof: eigen }); wis = magWis ? wisser(map, el, x, () => f.zien(x.S.devices)) : null; let perkWas = ''; // wie zelf een gebied heeft, ziet altijd waar het ophoudt
     const perken = () => { const l = eigen || f.lees().perk ? x.S.gebieden ?? [] : [], k = l.map(g => g.id + g.kleur + g.delen.map(d => d.vorm.length + d.vorm.slice(0, 30))).join(); if (k !== perkWas) { perkWas = k; perk(l); } };
     // Bij het openen de hele stad in beeld, of de zoom die bij het project is ingesteld.
     const begin = x.P.zoom ?? (tel ? 12 : 13);
@@ -72,7 +74,7 @@ export function thuis(x) {
     function update() {
       if (!!x.S.devices.length !== !!n || x.P.id !== project) return x.go();
       const zie = f.zien(x.S.devices); if (gekozen && !zie.some(d => d.id === gekozen)) gekozen = null; // bijvoorbeeld net geleegd terwijl je alleen volle bakken ziet
-      draw(zie, true); pinnen(); perken(); basis.update(); lagen.update();
+      draw(zie, true); pinnen(); perken(); basis.update(); lagen.update(); wis?.update();
       toon();
     }
     map.on('click', () => uit && klap(false)); el.onkeydown = e => { if (e.key === 'Escape' && uit) klap(false); };

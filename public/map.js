@@ -1,4 +1,4 @@
-import { icon, html, put, share, opDag } from './ui.js';
+import { icon, html, put, share, opDag, toast } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
 import { leesVorm } from './shared/vorm.js';
 import { maaivakken } from './shared/maaien.js';
@@ -9,8 +9,24 @@ const L = window.L;
 const PRE = window.borPreview?.kaart && window.borPreview; let source; // de demo gebruikt gewoon de echte kaart
 const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';
 
+/** De knop naar je eigen plek: springt erheen en laat een blauwe stip meelopen. Sta je er al, dan brengt nog een tik alles weer in beeld. */
+function naarMij(map, alles, pad) {
+  let plek = null, ruw = Infinity, wacht = null, volg = false, stip, kring, knop; const los = () => { volg = false; knop?.setAttribute('aria-pressed', false); }, stop = () => { if (wacht !== null) navigator.geolocation.clearWatch(wacht); wacht = null; }, hoort = () => document.hidden && stop();
+  const spring = () => fit(map, [plek], pad?.(), ruw > 150 ? 16 : 18);
+  function gps({ coords: c }) {
+    const eerst = !plek, beter = ruw > 60 && c.accuracy < ruw / 2; plek = { lat: c.latitude, lng: c.longitude }; ruw = c.accuracy; knop.classList.remove('zoekt');
+    if (!stip) { kring = L.circle(plek, { radius: ruw, interactive: false, stroke: false, fillColor: '#1a5fd0', fillOpacity: .13 }).addTo(map); stip = L.marker(plek, { interactive: false, keyboard: false, zIndexOffset: 3000, icon: L.divIcon({ className: 'pinwrap', html: '<span class="nik"></span>', iconSize: [0, 0] }) }).addTo(map); }
+    stip.setLatLng(plek); kring.setLatLng(plek).setRadius(ruw); if (volg && (eerst || beter)) spring();
+  }
+  map.on('dragstart', los); map.on('unload', () => { stop(); document.removeEventListener('visibilitychange', hoort); }); document.addEventListener('visibilitychange', hoort);
+  return b => {
+    knop = b; if (!navigator.geolocation) return toast('Dit apparaat kan je locatie niet bepalen'); if (volg) { los(); return plek && alles(); }
+    volg = true; b.setAttribute('aria-pressed', true); if (plek) spring(); else b.classList.add('zoekt');
+    wacht ??= navigator.geolocation.watchPosition(gps, e => { if (plek && e.code !== 1) return; b.classList.remove('zoekt'); los(); stop(); toast(e.code === 1 ? 'BOR-IoT mag je locatie niet gebruiken. Sta locatie toe bij de instellingen van je telefoon of browser' : 'Je locatie is niet gevonden. Probeer het buiten of met wifi aan'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+  };
+}
 /** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */
-export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt, filter } = {}) {
+export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt, filter, wis } = {}) {
   const map = L.map(el, { zoomControl: false, fadeAnimation: false, minZoom: 7, maxZoom: 21, maxBounds: PRE && [[50.3, 2.6], [54, 7.8]] }), pdok = state.tiles === 'pdok';
   // Leaflet geeft de kaart focus bij het indrukken; zonder dit verspringt het scherm en mist de klik.
   el.focus = () => HTMLElement.prototype.focus.call(el, { preventScroll: true });
@@ -21,7 +37,7 @@ export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt, filt
   bar.onAdd = () => {
     const box = L.DomUtil.create('div', 'leaflet-bar'); L.DomEvent.disableClickPropagation(box);
     const btn = (ic, label, f) => { const b = L.DomUtil.create('button', 'mapbtn', box); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); put(b, icon(ic, 19)); b.onclick = () => f(b); };
-    if (all) btn('target', 'Alle plekken in beeld', () => fit(map, all(), pad?.(), 16));
+    const alles = () => fit(map, all(), pad?.(), 16); if (all) PRE ? btn('target', 'Alle plekken in beeld', alles) : btn('target', 'Naar mijn locatie', naarMij(map, alles, pad));
     if (pdok && !PRE) { let photo; btn('map', 'Luchtfoto aan of uit', b => { if (photo) { photo.remove(); photo = null; base.addTo(map); } else { photo = L.tileLayer(PHOTO, { maxNativeZoom: 21, maxZoom: 21, detectRetina: true }).addTo(map); base.remove(); } b.setAttribute('aria-pressed', !!photo); }); }
     return box;
   };
@@ -39,6 +55,11 @@ export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt, filt
   if (bgt && pdok && !PRE) {
     const c = L.control({ position: 'topright' });
     c.onAdd = () => { const box = L.DomUtil.create('div', 'leaflet-bar'), b = L.DomUtil.create('button', 'mapbtn', box); L.DomEvent.disableClickPropagation(box); b.type = 'button'; b.title = 'Assets kiezen uit de BGT'; b.setAttribute('aria-label', b.title); put(b, icon('layers', 21)); b.onclick = () => bgt(); return box; };
+    c.addTo(map);
+  }
+  if (wis) {
+    const c = L.control({ position: 'topright' });
+    c.onAdd = () => { const box = L.DomUtil.create('div', 'leaflet-bar'), b = L.DomUtil.create('button', 'mapbtn', box); L.DomEvent.disableClickPropagation(box); b.type = 'button'; b.dataset.knop = 'wis'; b.title = 'Verwijderen met een gebied'; b.setAttribute('aria-label', b.title); put(b, icon('wis', 21)); b.onclick = () => wis(); return box; };
     c.addTo(map);
   }
   const ro = new ResizeObserver(() => map.invalidateSize()); ro.observe(el);
