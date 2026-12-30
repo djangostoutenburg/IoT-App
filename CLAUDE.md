@@ -1,0 +1,59 @@
+# BOR-IoT
+
+App om alles in de buitenruimte te beheren (bakken, bomen, speeltoestellen). Live op bor-iot.web.app. De eigenaar is geen programmeur.
+
+## Antwoorden
+- Nederlands, gewone taal, kort: wat er nieuw is, waar je het vindt, wat opvalt, hoe het live gaat. Geen code of bestandsnamen.
+- Eerlijk over wat niet getest is (de eigen Firebase, een echte iPhone, echte pushberichten).
+- Live zetten doet de eigenaar in Cloud Shell: `cd ~/iot-app && git pull && npm run firebase`. Alleen als `functions/` of iets dat functions gebruikt is gewijzigd ook `npm run firebase:push`.
+
+## Zuinig werken
+- Lees niet het hele project. Zoek met Grep in het bestand uit de kaart hieronder en lees alleen die regels. Regels zijn lang: gebruik `cut -c1-400`.
+- Lees `styles.css`, `demo-plekken.js` en `vendor/` nooit helemaal. Nieuwe css komt onderaan `styles.css`.
+- Doe samenhangende wijzigingen in één keer, test daarna in één keer. Test alleen de schermen die geraakt zijn, en `npm test` altijd.
+- Bekijk hooguit een paar schermafdrukken, samengevoegd en verkleind (`convert ... +append`).
+- Geen agents. Kleine dingen (tekst, kleur) niet uitgebreid plannen.
+
+## Kaart
+Node 22, geen npm-pakketten, losse ES-modules, Leaflet in `public/vendor`. Drie manieren van draaien met dezelfde schermen:
+eigen server (`server/api.js`, `server/db.js`), Firebase (`public/cloud.js`, `firestore.rules`) en demo (`public/preview.js`, `public/demo.js`).
+Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, functie]` en krijgen een opslag `k`.
+
+| Onderwerp | Scherm | Regels en routes |
+|---|---|---|
+| Menu, routes, inloggen, kaartpagina's | `app.js` | `server/api.js`, `cloud.js` |
+| Telefoon / computer | `mobiel.js`, `mobiel.css` / `pc.js`, `pc.css` | |
+| Kaart en route tekenen | `map.js`, `kaart.js`, `thuis.js` | |
+| Rollen, gebruikers, bedrijven | `gebruikers.js` | `rechten.js`, `team.js` |
+| Rondes: weekbord / samenstellen / navigeren | `rittenbord.js` / `ronde.js` / `navi.js` | `extra.js`, `route.js`, `weg.js` |
+| Planning en klussen | `planning.js` | `plan.js`, `beurt.js` |
+| Problemen, scannen, eigen rondes | `werk.js` | `extra.js` |
+| Prijzen, calculator | `prijzen.js`, `kosten.js` | `prijs.js`, `abonnement.js` |
+| Aanvragen, offertes, pdf | `interesse.js`, `offertes.js`, `offertebrief.js` | `interesse.js`, `offerte.js` |
+| Tickets | `tickets.js` | `tickets.js` |
+| QR, NFC, 3D-plaatje, huisstijl | `beheer.js`, `nfc.js`, `plaat3d.js`, `bambu.js` | `bord.js` |
+| BGT, maaien per vak | `bgt.js`, `maaien.js` | `bgt.js`, `maaien.js`, `vorm.js` |
+| Demo en rondleiding | `demo.js`, `demogeven.js`, `uitleg.js`, `demorit.js` | |
+| Pushberichten | | `functions/index.js`, `functions/push.js` |
+
+- `html` maakt tekst vanzelf veilig; `put` tekent, `renew` alleen wat veranderde. Knoppen: `data-act` → `act`, formulieren: `data-form` → `form(f, el)`. `data-sure` vraagt een tweede klik.
+- Een module krijgt van `app.js` een `x` met alleen wat daar is doorgegeven: mist er iets, voeg het daar toe.
+- Nieuw veld in Firestore? Pas ook `hasOnly([...])` in `firestore.rules` aan en zet een controle in `scripts/firebase-regels.js`.
+- Nieuw recht? `shared/rechten.js`, `firestore.rules` en `app.js` (`ZIEN`).
+
+## Vaste afspraken
+- Geen nepgegevens in de app; alleen in de demo, met "(voorbeeld)" erbij. In de demo is niets te downloaden of blijvend te wijzigen.
+- Geen interne nummers van assets op stickers, plaatjes of aan bewoners tonen. Meldingen van bewoners zijn anoniem.
+- Alleen het hoofdaccount maakt bedrijven aan. Medewerkers zien standaard weinig en rijden alleen toegewezen rondes.
+- Grafisch en eigen, niet standaard. Vlot: geen haperingen op de telefoon. Op de telefoon voelt het als een echte app.
+- De repository is openbaar: geen e-mailadressen of sleutels erin.
+- Een `//` midden op een lange regel zet de rest uit: controleer met `node --check`.
+
+## Testen
+```
+npm test                                      # alle regels, 10 seconden
+scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen fouten; ALLES=1 toont alles
+npm run test:firebase                         # alleen als firestore.rules is gewijzigd
+node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
+```
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets` met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
