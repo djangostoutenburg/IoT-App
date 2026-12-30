@@ -9,7 +9,7 @@ export function grootscherm(x) {
   let pid = null, om = true, stop = () => {};
   const projecten = () => x.S.projects.filter(p => x.S.all.some(d => d.project === p.id));
   const licht = uur => uur < 7 || uur >= 21 ? 'nacht' : uur < 9 || uur >= 17 ? 'schemer' : 'dag';
-  const speld = (soort, n, naam) => html`<div class="gspeld ${soort}"><svg viewBox="0 0 100 124" aria-hidden="true"><path d="M50 122C44 104 4 86 4 48a46 46 0 0 1 92 0c0 38-40 56-46 74z"/></svg><b class="${String(n).length > 3 && 'lang'}">${n}</b><span>${naam}</span></div>`;
+  const speld = (soort, n, naam) => html`<div class="gspeld ${soort}"><svg viewBox="0 0 100 124" aria-hidden="true"><path d="M50 122C44 104 4 86 4 48a46 46 0 0 1 92 0c0 38-40 56-46 74z"/></svg><b class="${typeof n === "string" && n.length > 3 && 'lang'}">${n}</b><span>${naam}</span></div>`;
   function scherm(el) {
     const l = projecten(); if (!l.some(p => p.id === pid)) pid = l.find(p => p.id === x.P.id)?.id ?? l[0]?.id ?? null; om = om && l.length > 1;
     put(el, html`<div class="groots" id="groots"><canvas id="gstad" aria-hidden="true"></canvas><div class="glucht" aria-hidden="true"><i class="gzon"></i></div>
@@ -34,7 +34,7 @@ export function grootscherm(x) {
       const d = mijn(), n = s => d.filter(y => y.status === s).length, ids = new Set(d.map(y => y.id)), vandaag = dagVan(Date.now()), klaar = (x.S.visits ?? []).filter(v => ids.has(v.device) && dagVan(v.ts) === vandaag).length, nu = n('crit');
       const ritten = x.ziet('rondes') ? (x.S.ritten ?? []).filter(r => ritDag(r) <= vandaag && r.stops.some(s => ids.has(s))) : [], mee = ritten.slice(0, 4), rest = ritten.length - mee.length;
       $('#snaam').textContent = x.S.projects.find(p => p.id === pid)?.name ?? x.S.org.name;
-      renew($('#scijfers'), html`${speld('klaar', nl(klaar), 'Vandaag gedaan')}${speld('warn', nl(n('warn')), 'Binnenkort')}${nu ? speld('crit', nl(nu), 'Nu doen') : speld('goed', icon('check', 90), 'Alles is bij')}`);
+      renew($('#scijfers'), html`${speld('klaar', nl(klaar), 'Vandaag gedaan')}${speld('warn', nl(n('warn')), 'Binnenkort')}${nu ? speld('crit', nl(nu), 'Nu doen') : speld('goed', html`<svg class="gvink" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="40"/><path d="M22 41.500 35 54.500 59 28"/></svg>`, 'Alles is bij')}`);
       const gedaan = r => voortgang(r, x.S.visits ?? []).klaar.length;
       renew($('#gritten'), html`${mee.map(r => { const k = gedaan(r), m = r.stops.length; return html`<p class="grit" data-rit="${r.id}"><span><b>${r.voor_naam}</b>${k === m ? 'Klaar' : `${k} van ${m}`}<i><u style="width:${(k / m * 100).toFixed(1)}%"></u></i></span></p>`; })}${rest > 0 && html`<p class="grest">en nog ${rest} ${rest === 1 ? 'ronde' : 'rondes'}</p>`}`);
       stadstand.karren = mee.map(r => { const k2 = karren.get(r.id) ?? {}, k = Object.assign(k2, { zet: (a, b) => { k2.plek = [a, b]; const e = $(`.grit[data-rit="${r.id}"]`), t = `translate(${a.toFixed(1)}px,${b.toFixed(1)}px)`; if (e && e.style.transform !== t) e.style.transform = t; } }); karren.set(r.id, k); k.deel = gedaan(r) / r.stops.length; return k; });
