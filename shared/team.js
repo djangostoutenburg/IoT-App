@@ -3,6 +3,7 @@ import { abonnementVan, contractVan, limiet, vol, PLANS } from './abonnement.js'
 import { BEWAAR, opvolging } from './interesse.js';
 import { offerteRoutes } from './offerte.js';
 import { ticketRoutes } from './tickets.js';
+import { mailRoutes } from './mail.js';
 import { TARIEF, tariefVan } from './prijs.js';
 import { ROLLEN_MAX, alleRollen, heeft, rechtenVan, schoon } from './rechten.js';
 
@@ -24,6 +25,7 @@ const tariefNu = async k => { const t = await k.tarief(); return t ? tariefVan(t
 export const teamRoutes = [
   ...offerteRoutes(tariefNu),
   ...ticketRoutes,
+  ...mailRoutes,
   ['GET', /^\/users$/, 'beheerder|ronde', async k => { const l = (await k.users(k.me.org)).map(toon); return heeft(k.me, 'beheerder') ? l : l.filter(u => !u.uit).map(({ id, name, role }) => ({ id, name, role })); }],
   ['POST', /^\/users$/, 'beheerder', async (k, _, b) => {
     const org = b.org && k.me.hoofd ? await k.org(b.org) : await k.org(k.me.org); need(org, 'Niet gevonden');

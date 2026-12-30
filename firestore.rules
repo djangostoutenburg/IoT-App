@@ -223,6 +223,14 @@ service cloud.firestore {
           && d.ts == request.time && d.status == 'nieuw' && d.notitie == '';
       }
     }
+    // Mail van het hoofdaccount. Niemand anders leest of schrijft hier; binnengekomen post zet straks alleen de koppeling met de mailbox erin.
+    match /mail/{id} {
+      allow read, delete: if hoofd();
+      allow create: if hoofd() && id.matches('^[0-9]{1,17}$') && request.resource.data.keys().hasOnly(['map', 'aan', 'cc', 'bcc', 'onderwerp', 'tekst', 'ts', 'gelezen', 'vlag']) && request.resource.data.map in ['concept', 'uit'] && post(request.resource.data);
+      allow update: if hoofd() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['map', 'was', 'aan', 'cc', 'bcc', 'onderwerp', 'tekst', 'ts', 'gelezen', 'vlag']) && post(request.resource.data);
+      function lang(v, max) { return v is string && v.size() <= max; }
+      function post(d) { return d.map in ['in', 'concept', 'uit', 'verzonden', 'archief', 'weg'] && lang(d.aan, 4000) && lang(d.cc, 4000) && lang(d.bcc, 4000) && lang(d.onderwerp, 300) && lang(d.tekst, 100000) && d.ts is int && d.gelezen is bool && d.vlag is bool; }
+    }
     match /openbaar/interesse {
       allow create, update: if request.resource.data.keys().hasOnly(['gezien', 'laatste']) && request.resource.data.gezien == request.time && request.resource.data.laatste is string && request.resource.data.laatste.matches('^[0-9]{1,17}$')
         && (resource == null || request.time > resource.data.gezien + duration.value(5, 's')) && !exists(/databases/$(db)/documents/interesse/$(request.resource.data.laatste)) && existsAfter(/databases/$(db)/documents/interesse/$(request.resource.data.laatste));

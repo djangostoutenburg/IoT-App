@@ -115,6 +115,7 @@ export function hulpLog(user, tekst, pad) {
   const t = get('SELECT data FROM tickets WHERE id = ?', user.hulp.ticket), d = t && JSON.parse(t.data); need(d, 'Het ticket bestaat niet meer'); need((d.log?.length ?? 0) < 300, 'Het logboek van dit ticket is vol. Maak een nieuw ticket.');
   const naam = get('SELECT name FROM devices WHERE id = ? AND org = ?', Number(/^\/devices\/(\d+)/.exec(pad)?.[1] ?? 0), user.org)?.name; run('UPDATE tickets SET data = ? WHERE id = ?', JSON.stringify({ ...d, log: [...d.log ?? [], { ts: Date.now(), wat: tekst(naam) }] }), user.hulp.ticket);
 }
+const leesMail = id => { const r = get('SELECT data FROM mail WHERE id = ?', id); return r && { ...JSON.parse(r.data), id }; };
 const team = me => {
   const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role,nieuw) VALUES(?,?,?,?,?,2)', o, email(u.email), u.name, hash, u.role)) }; };
   return {
@@ -139,6 +140,8 @@ const team = me => {
     zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
     offertes: () => all('SELECT id, data FROM offertes').map(r => ({ ...JSON.parse(r.data), id: r.id })), offerte: leesOfferte, wegOfferte: id => run('DELETE FROM offertes WHERE id = ?', id),
     zetOfferte: (id, o) => run('INSERT INTO offertes(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data', id, JSON.stringify(o)), wijzigOfferte: zetInOfferte, offertegegevens: () => abo(me.org).offerte, zetOffertegegevens: offerte => zetAbo(me.org, { offerte }),
+    nieuwId: () => kast({}).id(), mails: () => all('SELECT id, data FROM mail').map(r => ({ ...JSON.parse(r.data), id: r.id })), mail: leesMail, maakMail: (id, o) => run('INSERT INTO mail(id,data) VALUES(?,?)', id, JSON.stringify(o)),
+    zetMails: l => tx(() => { for (const [id, o] of l) { const { id: _, ...oud } = leesMail(id); run('UPDATE mail SET data = ? WHERE id = ?', JSON.stringify({ ...oud, ...o }), id); } }), wegMails: l => tx(() => l.forEach(id => run('DELETE FROM mail WHERE id = ?', id))),
     contract: id => abo(id).contract, wens: id => abo(id).wens, contracten: () => perOrg('contract'), wensen: () => perOrg('wens'), zetContract: (id, contract) => zetAbo(id, { contract }), zetWens: (id, wens) => zetAbo(id, { wens }),
     maakOrg: async (o, u) => { const m = await maak(null, { ...u, role: 'beheerder' }), id = tx(() => { const nr = createOrg(o.name); run('UPDATE orgs SET plan = ? WHERE id = ?', o.plan, nr); zetAbo(nr, delen(o)); m.voeg(nr); return Number(nr); }); return { id, password: m.password }; },
     zetOrg: (o, n) => { run('UPDATE orgs SET name = ?, plan = ?, dicht = ? WHERE id = ?', n.name, n.plan, n.dicht ? 1 : 0, o.id); zetAbo(o.id, delen(n)); if (n.dicht) run('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE org = ?)', o.id); changed(o.id); },

@@ -30,6 +30,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Problemen, scannen, eigen rondes | `werk.js` | `extra.js` |
 | Prijzen, calculator | `prijzen.js`, `kosten.js` | `prijs.js`, `abonnement.js` |
 | Aanvragen, offertes, pdf | `interesse.js`, `offertes.js`, `offertebrief.js` | `interesse.js`, `offerte.js` |
+| Mail van het hoofdaccount | `mail.js` | `mail.js` |
 | Tickets, belafspraken | `tickets.js`, `agenda.js` | `tickets.js` |
 | Meekijken bij een klant | `tickets.js`, `app.js` (`HULP`) | `hulp.js` |
 | QR, NFC, 3D-plaatje, huisstijl | `beheer.js`, `nfc.js`, `plaat3d.js`, `bambu.js` | `bord.js` |
@@ -59,4 +60,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen` met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail` met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
