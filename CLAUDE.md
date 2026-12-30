@@ -40,6 +40,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Speeltoestellen keuren (lijst, logboek, pdf) | `keuringen.js` | `keuring.js` (punten, stand, routes), `keurpdf.js`. Een keuring is nooit te wijzigen |
 | Maandrapport (zelf maken, elke maand per mail) | `beheer.js` (`rapportPdf`, `rapportVak`) | `maandrapport.js`, `rapport.js` (vormgeving pdf), `functions/rapport.js` (mailen) |
 | Slimme rondes (welke bak kan wachten) | `ronde.js`, `rittenbord.js` | `slim.js`, `schatting.js` |
+| Resultaat: besparing, cijfer per wijk, kaart toen en nu | `resultaat.js` | `resultaat.js` (stand per dag, cijfer, legingen per maand in `instel/resultaat`) |
 | Kosten per asset | `assetkosten.js` | `assetkosten.js` |
 | Groot scherm voor een tv, verkoopblad | `grootscherm.js`, `verkoopblad.js` | |
 | Mail van het hoofdaccount | `mail.js` | `mail.js` |
@@ -74,4 +75,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `pushberichten`, `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

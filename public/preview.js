@@ -22,7 +22,7 @@ const teamkast = { me: S.me, users: () => [S.me, ...team], user: id => [S.me, ..
   contract: () => null, mijnFacturen: () => [], wens: () => keep.wens ?? null, zetWens: (_, w) => { keep.wens = w; }, zetRollen: (_, rollen) => { S.org.rollen = rollen; } };
 const kast = { NU, me: S.me, id: () => next++, devices: () => S.devices, projects: () => S.projects, open: s => lijst(s).filter(x => x.status !== 'klaar'), klaar: async s => lijst(s).filter(x => x.status === 'klaar'),
   tussen: async (s, van, tot) => lijst(s).filter(x => x.ts >= van && x.ts < tot), zet: async (s, id, o) => { (zaken[s] ??= []).push({ ...vul(o), id }); }, wijzig: async (s, id, o) => { Object.assign(lijst(s).find(x => String(x.id) === String(id)), vul(o)); },
-  weg: async (s, id) => { zaken[s] = lijst(s).filter(x => String(x.id) !== String(id)); }, foto: async id => lijst('fotos').find(x => String(x.id) === String(id))?.data, bezoeken: async () => bezoeken(), stijl: async o => { Object.assign(S.org, o); },
+  weg: async (s, id) => { zaken[s] = lijst(s).filter(x => String(x.id) !== String(id)); }, foto: async id => lijst('fotos').find(x => String(x.id) === String(id))?.data, bezoeken: async () => [...(keep.eerder ?? []), ...bezoeken()], stijl: async o => { Object.assign(S.org, o); },
   kosteninstel: async () => keep.kosten ?? null, zetKosteninstel: async o => { keep.kosten = o; }, instel: async naam => (naam === 'kosten' ? keep.kosten : keep.instel?.[naam]) ?? null, zetInstel: async (naam, o) => { (keep.instel ??= {})[naam] = o; }, van: async (s, id) => lijst(s).filter(x => x.device === id), bestellingen: async () => [], plaatprijs: async () => 0 };
 const bezoeken = () => Object.entries(visits).flatMap(([d, l]) => l.map(v => ({ device: +d, ...v }))).sort((a, b) => a.ts - b.ts);
 const need = (ok, msg) => { if (!ok) throw new Error(msg); }, conf = (type, c) => ({ ...(type === 'bin' && { vol_dagen: c.vol_dagen ?? null }), ...gegevens(type, c, need) });
@@ -57,7 +57,7 @@ window.borPreview = {
     const vrij = S.devices.filter(d => d.type === 'bin' && !lijst('bewoners').some(b => b.device === d.id && b.status !== 'klaar')).map(d => ({ d, v: bekijk(d).d.value ?? 0 })).sort((a, b) => a.v - b.v), { d } = vrij[Math.floor(Math.random() * Math.min(5, vrij.length))] ?? {};
     need(d, 'Alle bakken zijn al gemeld'); (zaken.bewoners ??= []).push({ id: next++, soort: 'vol', tekst: 'Er past niets meer bij', device: d.id, bord: lijst('borden').find(b => b.device === d.id)?.id, ts: Date.now(), status: 'open' }); ping(); return d.name;
   },
-  kaart, demo: !!DEMO, vrij: VRIJ, auto: VRIJ ? DEMO.auto : null, rondleiding: !!DEMO && !VRIJ, live: f => { ping = f; },
+  kaart, wijken: DEMO?.wijken ?? [], demo: !!DEMO, vrij: VRIJ, auto: VRIJ ? DEMO.auto : null, rondleiding: !!DEMO && !VRIJ, live: f => { ping = f; },
   api: async (method, path, body) => {
     if (DEMO && !VRIJ && method !== 'GET' && !DEMO_MAG.test(path)) throw new Error('Dit kan niet in de demo');
     for (const [m, re, fn] of table) { const x = m === method && re.exec(path); if (x) { const r = await fn(...x.slice(1), body); if (method !== 'GET') save(); return r; } }

@@ -7,6 +7,7 @@ import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
 import { maandCijfers, rapportInstel } from './maandrapport.js';
 import { keurRoutes } from './keuring.js';
+import { resultaatRoutes } from './resultaat.js';
 import { nlTijd } from './toets.js';
 import { taakVan, heelKlaar } from './beurt.js';
 import { BUITEN, magGeven } from './gebied.js';
@@ -66,7 +67,7 @@ const hier = (k, id, bewoner) => { if (!k.perk) return; const p = k.open(bewoner
 
 /** [methode, pad, rol, afhandeling(kast, id, invoer, vraag)] */
 export const extraRoutes = [
-  ...planRoutes, ...bestelRoutes, ...kostenRoutes, ...keurRoutes,
+  ...planRoutes, ...bestelRoutes, ...kostenRoutes, ...keurRoutes, ...resultaatRoutes,
   ['GET', /^\/fotos\/(\w{2,24}[vn])$/, 'zgesch|zplan', async (k, id) => ({ data: await k.foto(id) })], // voor (v) of na (n) het werk
   ['POST', /^\/problemen$/, 'meld', async (k, _, b) => {
     const { soort, tekst: t } = bewonerMelding(b), d = b.device && k.devices().find(x => x.id === b.device), p = d?.project ?? k.projects().find(x => x.id === b.project)?.id;

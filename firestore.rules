@@ -143,6 +143,11 @@ service cloud.firestore {
         allow get: if beheert(org);
         allow create, update: if beheert(org) && loopt() && request.resource.data.keys().hasOnly(['aan', 'kosten', 'mee']) && request.resource.data.aan is bool && request.resource.data.kosten is bool && request.resource.data.mee is list && request.resource.data.mee.size() <= 5;
       }
+      // Hoe de besparing wordt berekend, met de maanden die al voorbij zijn.
+      match /instel/resultaat {
+        allow get: if recht(org, 'zanalyse');
+        allow create, update: if beheert(org) && loopt() && request.resource.data.keys().hasOnly(['vast', 'km', 'min', 'liter', 'maanden']) && request.resource.data.maanden is map && request.resource.data.maanden.size() <= 5000;
+      }
       // Wat werk, materiaal en een nieuwe asset kosten. Alleen de beheerder vult het in.
       match /instel/kosten {
         allow get: if recht(org, 'zanalyse');

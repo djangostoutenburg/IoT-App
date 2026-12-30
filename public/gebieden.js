@@ -26,6 +26,8 @@ async function inBeeld(soort, b) {
   if (gehaald.some(g => g.soort === soort && g.b.contains(b))) return; const ruim = b.pad(.25), n = v => v.toFixed(4);
   await haal(soort, { bbox: [n(ruim.getWest()), n(ruim.getSouth()), n(ruim.getEast()), n(ruim.getNorth())].join() }); gehaald.push({ soort, b: ruim });
 }
+/** De wijken of buurten waar deze plekken in liggen. */
+export async function grenzenBij(soort, plekken) { if (!plekken.length) return []; const b = L.latLngBounds(plekken.map(p => [p.lat, p.lng])); await inBeeld(soort, b); return [...stuks.values()].filter(s => s.soort === soort && b.intersects(s.kader ??= L.latLngBounds(ringen(s.vorm).flatMap(r => r[0])))); }
 async function zoekNaam(q, bij) {
   const r = await fetch(ZOEK + 'suggest?' + new URLSearchParams({ q, rows: 8, fq: 'type:(gemeente OR wijk OR buurt)', fl: 'id,type,weergavenaam', lat: bij.lat.toFixed(3), lon: bij.lng.toFixed(3) })); if (!r.ok) throw new Error('zoeken ' + r.status);
   const w = q.toLowerCase().replace(/stadsdeel|amsterdam/g, '').trim(), deel = /stadsdeel|amsterdam/i.test(q) || w.length > 2 ? Object.entries(STADSDEEL).filter(([, n]) => w ? n.toLowerCase().startsWith(w) : true).map(([k, n]) => ({ stadsdeel: k, type: 'stadsdeel', naam: `${n}, Amsterdam` })) : [];

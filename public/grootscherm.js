@@ -16,13 +16,14 @@ export function grootscherm(x) {
       <p class="gklok"><time id="stijd"></time><span id="sdag"></span></p><header><span><b id="snaam"></b><small>${x.S.org.name}</small></span><img class="slogo" src="${x.S.org.logo || 'icon.svg'}" alt=""></header>
       <div id="gritten"></div><div id="scijfers"></div><section class="gloep"><div class="gglas"><div id="skaart"></div></div><div id="gtekst"></div></section>
       <div class="sknop">${l.length > 1 && html`<select id="sproject" aria-label="Kies een project"><option value="om">Alle projecten om de beurt</option>${l.map(p => html`<option value="${p.id}">${p.name}</option>`)}</select>`}<button class="btn quiet" data-act="svol">${icon('monitor', 18)}Volledig scherm</button><a class="btn quiet" href="#kaart">${icon('x', 18)}Sluit</a></div><p id="sstil" hidden></p></div>`);
-    const vak = $('#groots'), glas = $('.gglas'), map = x.map = makeMap($('#skaart'), x.S, { zoom: 'bottomleft' }), punten = markers(map, () => {}); let waker = null, muis, minuut = '', beurt = 0, t3;
+    const vak = $('#groots'), glas = $('.gglas'), map = x.map = makeMap($('#skaart'), x.S, { zoom: 'bottomleft' }), punten = markers(map, () => {}); let spaar = new Map(), waker = null, muis, minuut = '', beurt = 0, t3;
     const stadstand = { karren: [], licht: 'dag' }, karren = new Map(); import('./film.js').then(f => f.stad($('#gstad'), stadstand)).catch(() => {}); // lukt het niet, dan staat de stilstaande tekening er
     const mijn = () => x.S.all.filter(d => d.project === pid), problemen = ids => x.ziet('problemen') ? (x.S.problemen ?? []).filter(p => p.project === pid || ids.has(p.device)) : [];
     /** Waar de loep langs gaat: eerst alles, dan wat gemeld is, dan wat nu moet. */
     const tocht = () => {
       const d = mijn(), prob = problemen(new Set(d.map(y => y.id))), doen = d.filter(y => y.status === 'crit');
       return [{ kop: `${nl(d.length)} ${d.length === 1 ? 'asset' : 'assets'} op de kaart`, sub: prob.length ? `${prob.length} ${prob.length === 1 ? 'melding' : 'meldingen'} open` : 'Geen meldingen open', ic: 'pin', cls: 'alles' },
+        ...(spaar.get(pid)?.minder > 0 ? [{ kop: `${nl(spaar.get(pid).minder)} legingen bespaard`, sub: `± ${nl(spaar.get(pid).km)} km en ${nl(spaar.get(pid).uur)} uur`, ic: 'ster', cls: 'alles' }] : []),
         ...prob.slice(0, 8).map((p, i) => { const a = x.byId(p.device), op = a ?? p; return { op: Number.isFinite(op.lat) ? op : null, kop: PROBLEEM[p.soort] ?? 'Probleem', sub: a?.name ?? 'Op de kaart geprikt', bij: `Melding ${i + 1} van ${prob.length}${p.bewoner ? ', door een bewoner' : ''}`, ic: 'let', cls: 'mis' }; }),
         ...doen.slice(0, 8).map((y, i) => ({ op: y, kop: y.name, sub: stand(y), bij: `Nu doen, ${i + 1} van ${doen.length}`, ic: y.type, cls: 'crit' }))];
     };
@@ -42,6 +43,8 @@ export function grootscherm(x) {
     /** Rijden er karretjes dicht bij elkaar, dan komen hun naambordjes boven elkaar te staan. */
     const borden = () => { const bezet = []; for (const e of vak.querySelectorAll('.grit')) { const p = karren.get(Number(e.dataset.rit))?.plek ?? karren.get(e.dataset.rit)?.plek, v = e.firstElementChild; if (!p) continue; const b = v.offsetWidth / 2 + 6, h = v.offsetHeight + 6, em = parseFloat(getComputedStyle(vak).fontSize); let i = 0; const top = () => p[1] - em * (2 + i * 3.3) - h; while (i < 5 && bezet.some(([x0, y0, b0, h0]) => Math.abs(x0 - p[0]) < b + b0 && Math.abs(y0 - top()) < Math.max(h, h0))) i++; bezet.push([p[0], top(), b, h]); if (e.style.getPropertyValue('--i') !== String(i)) e.style.setProperty('--i', i); } };
     const teken = () => { punten(mijn()); cijfers(); };
+    /** De besparing, eens per uur. Lukt het niet of is hij niet ingesteld, dan slaat het scherm hem over. */
+    const sparen = () => { if (x.ziet('resultaat')) for (const p of projecten()) x.api('GET', `/resultaat?kort=1&project=${p.id}`).then(r => spaar.set(p.id, r.som)).catch(() => {}); }, t4 = setInterval(sparen, 36e5); sparen();
     const klok = () => { borden(); const t = new Date(), m = t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); const s = $('#sstil'); s.hidden = navigator.onLine; s.textContent = 'Geen internet. Dit is de laatste stand.'; if (m === minuut) return; const eerst = !minuut, uur = t.getHours() + t.getMinutes() / 60; minuut = m; $('#stijd').textContent = m; $('#sdag').textContent = t.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
       vak.dataset.licht = stadstand.licht = licht(t.getHours()); const baan = uur >= 7 && uur < 21 ? (uur - 7) / 14 : ((uur + 3) % 24) / 10; vak.style.setProperty('--baan', baan.toFixed(3)); vak.style.setProperty('--hoog', Math.sin(baan * Math.PI).toFixed(3)); if (!eerst) cijfers(); };
     const wakker = async () => { if (document.visibilityState === 'visible') waker = await navigator.wakeLock?.request('screen').catch(() => null); };
@@ -49,7 +52,7 @@ export function grootscherm(x) {
     const ga = id => { pid = id; beurt = 0; teken(); verder(); }, keus = $('#sproject'); if (keus) { keus.value = om ? 'om' : String(pid); keus.onchange = () => { om = keus.value === 'om'; if (!om) ga(Number(keus.value) || keus.value); }; }
     const t1 = setInterval(klok, 1000), t2 = setInterval(() => { if (document.visibilityState !== 'visible') return; const l2 = projecten(); if (++beurt >= tocht().length && om && l2.length > 1) return ga(l2[(l2.findIndex(p => p.id === pid) + 1) % l2.length].id); verder(); }, WISSEL);
     vak.addEventListener('pointermove', toonKnop); vak.addEventListener('pointerdown', toonKnop); vak.addEventListener('focusin', toonKnop); document.addEventListener('visibilitychange', wakker);
-    stop(); stop = () => { clearInterval(t1); clearInterval(t2); clearTimeout(muis); clearTimeout(t3); waker?.release().catch(() => {}); document.removeEventListener('visibilitychange', wakker); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); stop = () => {}; }; map.on('unload', () => stop());
+    stop(); stop = () => { clearInterval(t1); clearInterval(t2); clearInterval(t4); clearTimeout(muis); clearTimeout(t3); waker?.release().catch(() => {}); document.removeEventListener('visibilitychange', wakker); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); stop = () => {}; }; map.on('unload', () => stop());
     klok(); teken(); beeld(); setTimeout(() => { if (vak.isConnected) beeld(); }, 150); wakker(); toonKnop(); return { update: teken };
   }
   return { scherm, act: { svol: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast('Volledig scherm lukt niet in deze browser')) } };

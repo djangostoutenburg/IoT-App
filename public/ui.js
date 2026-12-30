@@ -84,6 +84,7 @@ const P = {
   eye: '<path d="M2 12s3.500-6 10-6 10 6 10 6-3.500 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.500"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
   target: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  ster: '<path d="M12 3.500l2.600 5.300 5.900.900-4.250 4.100 1 5.800L12 16.900l-5.250 2.700 1-5.800L3.500 9.700l5.900-.9z"/>', play: '<path d="M7 4.500v15l12-7.500z"/>',
   keur: '<path d="M9 4H5v17h14V4h-4M9 2.500h6V6H9zM8.500 13.500l2.500 2.500 5-5"/>', calendar: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', copy: '<path d="M8 8h12v12H8zM4 16V4h12"/>',
   chart: '<path d="M4 20V4M4 20h16M8.500 16v-5M13 16V7M17.500 16v-7"/>',
   back: '<path d="m15 5-7 7 7 7"/>', next: '<path d="m9 5 7 7-7 7"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', home: '<path d="M4 11 12 4l8 7v9h-5.500v-5.500h-5V20H4z"/>', phone: '<path d="M7 3h10v18H7zM11 18h2"/>',
