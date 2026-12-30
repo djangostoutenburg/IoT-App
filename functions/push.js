@@ -15,7 +15,7 @@ export const goedAdres = url => { try { const u = new URL(url); return u.protoco
 export function bijMeting(device, sensor, stand, rules) {
   const { stand: na, nieuw } = meldStap({ ...stand, offline: undefined }, duid(device.type, device.config, sensor.mm, sensor.accu), rules, device);
   delete na.offline; const m = nieuw.sort((a, b) => (b.severity === 'crit') - (a.severity === 'crit') || (b.metric !== 'battery') - (a.metric !== 'battery'))[0];
-  return { stand: na, bericht: m && { ernst: m.severity, titel: device.name, tekst: m.metric === 'fill' ? `De bak is ${m.severity === 'crit' ? 'vol' : 'bijna vol'}: ${fmt('fill', m.value)}` : m.metric === 'soil' ? `De boom heeft water nodig: ${fmt('soil', m.value)}` : `${METRICS[m.metric].label} ${fmt(m.metric, m.value)}`, naar: '#apparaat-' + device.id, tag: `d${device.id}` } };
+  return { stand: na, bericht: m && { soort: m.metric === 'fill' ? (m.severity === 'crit' ? 'vol' : 'bijna') : { soil: 'droog', battery: 'accu' }[m.metric] ?? 'meting', ernst: m.severity, titel: device.name, tekst: m.metric === 'fill' ? `De bak is ${m.severity === 'crit' ? 'vol' : 'bijna vol'}: ${fmt('fill', m.value)}` : m.metric === 'soil' ? `De boom heeft water nodig: ${fmt('soil', m.value)}` : `${METRICS[m.metric].label} ${fmt(m.metric, m.value)}`, naar: '#apparaat-' + device.id, tag: `d${device.id}` } };
 }
 /** Welke bakken nu waarschijnlijk vol zijn, het volst eerst. acties: legingen, gemeld: open meldingen dat een bak vol is. */
 export function volleBakken(devices, acties, gemeld, rules, now) {
@@ -27,18 +27,21 @@ export function volleBakken(devices, acties, gemeld, rules, now) {
 export const beurtenVandaag = (devices, acties, now) => devices.filter(d => TYPES[d.type]?.taak && !d.config?.public).map(d => ({ d, b: bekijkBeurt(d, { bezoeken: acties.filter(a => a.visit === d.id && !a.kijk).map(a => ({ ts: a.op ?? a.ts, vak: a.vak })) }, now).d }))
   .filter(({ b }) => b.eta && b.eta <= now + 17 * 36e5 && b.eta > now - 7 * 36e5).sort((a, b) => a.b.eta - b.b.eta).map(({ d, b }) => `${d.name} (${TAKEN[b.beurt.taak][0].toLowerCase()})`);
 /** Een losse klus voor iemand anders. */
-export const berichtKlus = k => ({ ernst: 'altijd', titel: 'Nieuwe klus voor jou', tekst: `${k.titel}, ${new Date(k.dag + 'T12:00:00Z').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })}. Van ${k.by}.`, naar: '#planning', tag: 'klus' });
+export const berichtKlus = k => ({ soort: 'klus', ernst: 'altijd', titel: 'Nieuwe klus voor jou', tekst: `${k.titel}, ${new Date(k.dag + 'T12:00:00Z').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })}. Van ${k.by}.`, naar: '#planning', tag: 'klus' });
 export function berichtOchtend(bakken, beurten = []) {
   const vol = bakken.length === 1 ? '1 bak is waarschijnlijk vol' : `${bakken.length} bakken zijn waarschijnlijk vol`, werk = `${beurten.length} ${beurten.length === 1 ? 'asset is' : 'assets zijn'} aan de beurt`, l = [...bakken, ...beurten];
-  return { ernst: 'altijd', titel: !beurten.length ? vol : !bakken.length ? werk : `${bakken.length} ${bakken.length === 1 ? 'bak' : 'bakken'} vol, ${beurten.length} ${beurten.length === 1 ? 'asset' : 'assets'} aan de beurt`, tekst: l.slice(0, 4).join(', ') + (l.length > 4 ? ` en ${l.length - 4} meer` : ''), naar: beurten.length ? '#planning' : '#rondes', tag: 'ochtend' };
+  return { soort: beurten.length ? 'ochtendwerk' : 'ochtendvol', ernst: 'altijd', titel: !beurten.length ? vol : !bakken.length ? werk : `${bakken.length} ${bakken.length === 1 ? 'bak' : 'bakken'} vol, ${beurten.length} ${beurten.length === 1 ? 'asset' : 'assets'} aan de beurt`, tekst: l.slice(0, 4).join(', ') + (l.length > 4 ? ` en ${l.length - 4} meer` : ''), naar: beurten.length ? '#planning' : '#rondes', tag: 'ochtend' };
 }
 /** De iPhone zet zelf al "from BOR-IoT" onder elke titel; noem de naam daarom niet nog eens. */
 export const berichtTest = (nu, tekst, kop) => ({ ernst: 'altijd', titel: kop || (tekst ? 'Nieuw bericht' : 'Testbericht'), tekst: tekst || 'Gelukt! Meldingen komen aan op dit toestel.', naar: '#kaart', tag: 'test' + nu });
-export const berichtRit = r => ({ ernst: 'altijd', titel: 'Nieuwe ronde voor jou', tekst: `${r.naam}, ${r.stops.length} ${r.stops.length === 1 ? 'stop' : 'stops'}. Uitgezet door ${r.by}.`, naar: '#rondes', tag: 'rit' });
-export const berichtOfferte = o => ({ ernst: 'altijd', titel: o.status === 'akkoord' ? 'Akkoord op je offerte' : 'Offerte afgewezen', tekst: `${o.org}, offerte ${o.nr}`, naar: '#aanvragen', tag: 'offerte' });
-export const berichtFactuur = f => ({ ernst: 'altijd', titel: 'Nieuwe factuur', tekst: `${f.nr}, te betalen voor ${f.verval.split('-').reverse().join('-')}`, naar: '#abonnement', tag: 'factuur' });
-export const berichtInteresse = a => ({ ernst: 'altijd', titel: 'Nieuwe aanvraag', tekst: `${WENS[a.soort] ?? 'Vraag'}${a.plek === 'locatie' ? ' op locatie' : ''}: ${a.org}`, naar: '#aanvragen', tag: 'interesse' });
-export const berichtTicket = (t, titel) => ({ ernst: 'altijd', titel, tekst: `${titel.startsWith('Ticket van') ? '' : 'Je ticket: '}${t.titel}`, naar: '#tickets', tag: 'ticket' });
-export const berichtBewoner = (b, naam) => ({ ernst: 'altijd', titel: 'Melding van een bewoner', tekst: `${naam}: ${(PROBLEEM[b.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `b${b.device}` });
+export const berichtRit = r => ({ soort: 'ronde', ernst: 'altijd', titel: 'Nieuwe ronde voor jou', tekst: `${r.naam}, ${r.stops.length} ${r.stops.length === 1 ? 'stop' : 'stops'}. Uitgezet door ${r.by}.`, naar: '#rondes', tag: 'rit' });
+export const berichtOfferte = o => ({ soort: o.status === 'akkoord' ? 'offerteja' : 'offertenee', ernst: 'altijd', titel: o.status === 'akkoord' ? 'Akkoord op je offerte' : 'Offerte afgewezen', tekst: `${o.org}, offerte ${o.nr}`, naar: '#aanvragen', tag: 'offerte' });
+export const berichtFactuur = f => ({ soort: 'factuur', ernst: 'altijd', titel: 'Nieuwe factuur', tekst: `${f.nr}, te betalen voor ${f.verval.split('-').reverse().join('-')}`, naar: '#abonnement', tag: 'factuur' });
+export const berichtInteresse = a => ({ soort: 'aanvraag', ernst: 'altijd', titel: 'Nieuwe aanvraag', tekst: `${WENS[a.soort] ?? 'Vraag'}${a.plek === 'locatie' ? ' op locatie' : ''}: ${a.org}`, naar: '#aanvragen', tag: 'interesse' });
+export const berichtTicket = (t, titel, soort) => ({ soort, ernst: 'altijd', titel, tekst: `${titel.startsWith('Ticket van') ? '' : 'Je ticket: '}${t.titel}`, naar: '#tickets', tag: 'ticket' });
+export const berichtLaat = f => ({ soort: 'factuurlaat', ernst: 'altijd', titel: 'Factuur te laat', tekst: `${f.nr} van ${f.orgnaam}`, naar: '#facturen', tag: 'laat' + f.nr });
+export const berichtMailfout = n => ({ soort: 'factuurfout', ernst: 'altijd', titel: 'Factuur niet gemaild', tekst: `${n} ${n === 1 ? 'factuur kon' : 'facturen konden'} niet worden verstuurd`, naar: '#facturen', tag: 'mailfout' });
+export const berichtProbleem = (p, naam) => ({ soort: 'probleem', ernst: 'altijd', titel: 'Probleem gemeld', tekst: `${naam ?? 'Op de kaart geprikt'}: ${(PROBLEEM[p.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `p${p.device ?? p.lat}` });
+export const berichtBewoner = (b, naam) => ({ soort: 'bewoner', ernst: 'altijd', titel: 'Melding van een bewoner', tekst: `${naam}: ${(PROBLEEM[b.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `b${b.device}` });
 /** Wie krijgt dit? wat: 'dringend' of 'alles', gekozen per toestel. */
 export const voor = (bericht, toestel) => bericht.ernst === 'altijd' || bericht.ernst === 'crit' || toestel.wat === 'alles';

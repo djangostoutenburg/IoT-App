@@ -41,7 +41,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Assets uit een bestand | `inlezen.js` | `bestand.js` (lezen), `pdflezen.js`, `inlees.js` (kolommen, soorten, plek) |
 | BGT, maaien per vak | `bgt.js`, `maaien.js` | `bgt.js`, `maaien.js`, `vorm.js` |
 | Demo en rondleiding | `demo.js`, `demogeven.js`, `uitleg.js`, `demorit.js` | |
-| Pushberichten | | `functions/index.js`, `functions/push.js` |
+| Pushberichten (welke, naar wie, stille uren) | `pushberichten.js` | `pushkeus.js` (soorten en keuzes), `functions/index.js`, `functions/push.js`. Nieuw bericht? Geef het een `soort` uit `pushkeus.js` |
 
 - `html` maakt tekst vanzelf veilig; `put` tekent, `renew` alleen wat veranderde. Knoppen: `data-act` → `act`, formulieren: `data-form` → `form(f, el)`. `data-sure` vraagt een tweede klik.
 - Een module krijgt van `app.js` een `x` met alleen wat daar is doorgegeven: mist er iets, voeg het daar toe.
@@ -66,4 +66,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `pushberichten`, `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

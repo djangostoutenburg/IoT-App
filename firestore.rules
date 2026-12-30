@@ -146,6 +146,7 @@ service cloud.firestore {
     match /tarief/nu { allow get, create, update: if hoofd(); }
     match /tarief/offerte { allow get, create, update: if hoofd(); } // je bedrijfsgegevens en het laatste offertenummer
     // Facturen. Alleen de server maakt en wijzigt ze; de code in de link is te lang om te raden.
+    match /tarief/push { allow get: if hoofd(); allow create, update: if hoofd() && request.resource.data.keys().hasOnly(['soorten', 'stil', 'zonder']); } // welke pushberichten eruit gaan
     match /tarief/factuur { allow get, create, update: if hoofd(); }
     match /facturen/{code} { allow get: if true; allow list: if hoofd() || beheert(resource.data.org); }
     match /factuurtaak/{uid} {

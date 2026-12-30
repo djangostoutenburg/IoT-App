@@ -317,6 +317,7 @@ const teamkast = () => {
     offertes: async () => (await wacht(F.getDocs(F.collection(db, 'offertes')))).docs.map(offerte), offerte: async id => { const s = await wacht(F.getDoc(F.doc(db, 'offertes', id))); return s.exists() ? offerte(s) : null; }, wegOfferte: id => wacht(F.deleteDoc(F.doc(db, 'offertes', id))),
     zetOfferte: (id, o) => wacht(F.setDoc(F.doc(db, 'offertes', id), o)), wijzigOfferte: (id, o) => wacht(F.updateDoc(F.doc(db, 'offertes', id), o)), offertegegevens: () => los('tarief', 'offerte'), zetOffertegegevens: g => wacht(F.setDoc(F.doc(db, 'tarief', 'offerte'), g)),
     facturen: async () => (await wacht(F.getDocs(F.collection(db, 'facturen')))).docs.map(d => ({ ...d.data(), id: d.id })), mijnFacturen: async () => (await wacht(F.getDocs(F.query(F.collection(db, 'facturen'), F.where('org', '==', L.org))))).docs.map(d => ({ ...d.data(), id: d.id })), kanMailen: true,
+    pushkeus: () => los('tarief', 'push'), zetPushkeus: o => wacht(F.setDoc(F.doc(db, 'tarief', 'push'), o)), kanPush: true,
     factuurinstel: () => los('tarief', 'factuur'), zetFactuurinstel: o => wacht(F.setDoc(F.doc(db, 'tarief', 'factuur'), o, { merge: true })),
     zetGeheim: (soort, inhoud, toon) => { const b = F.writeBatch(db), ref = F.doc(db, 'geheim', soort); if (inhoud) b.set(ref, inhoud); else b.delete(ref); b.set(F.doc(db, 'tarief', 'factuur'), { [soort]: toon }, { merge: true }); return wacht(b.commit()); },
     factuurtaak: async t => {

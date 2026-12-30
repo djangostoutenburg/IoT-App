@@ -1,4 +1,5 @@
 // Gebruikers, rollen en bedrijven. Eén uitwerking voor Firebase, de eigen server en de proefversie; k is de opslag.
+import { pushRoutes } from './pushkeus.js';
 import { factuurRoutes, klantVan, vooruit } from './factuur.js';
 import { dagVan } from './plan.js';
 import { gebiedRoutes, uitGebieden } from './gebied.js';
@@ -28,7 +29,7 @@ const tariefNu = async k => { const t = await k.tarief(); return t ? tariefVan(t
 
 export const teamRoutes = [
   ...offerteRoutes(tariefNu),
-  ...factuurRoutes,
+  ...factuurRoutes, ...pushRoutes,
   ...ticketRoutes,
   ...mailRoutes,
   ...gebiedRoutes,

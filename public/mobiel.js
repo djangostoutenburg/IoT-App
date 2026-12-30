@@ -32,7 +32,7 @@ document.addEventListener('focusout', () => setTimeout(() => { if (TEL.matches &
 const beeld = d => d.type === 'bin' ? bak(d.value, d.status) : html`<span class="rond ${d.status}">${icon(d.type, 22)}</span>`;
 const ORDE = { crit: 0, warn: 1, ok: 3, new: 4 };
 const DIEP = { overzicht: 0, kaart: 0, meldingen: 0, meer: 0, apparaat: 2, navigeer: 3 };
-const TERUG = { planning: 'Planning', problemen: 'Problemen', rondes: 'Rondes', projecten: 'Projecten', gebruikers: 'Gebruikers', gebieden: 'Gebieden', bedrijven: 'Bedrijven', prijzen: 'Prijzen', mail: 'Mail', aanvragen: 'Aanvragen', facturen: 'Facturen', tickets: 'Tickets', abonnement: 'Abonnement', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Alle assets', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
+const TERUG = { planning: 'Planning', problemen: 'Problemen', rondes: 'Rondes', projecten: 'Projecten', gebruikers: 'Gebruikers', gebieden: 'Gebieden', bedrijven: 'Bedrijven', prijzen: 'Prijzen', mail: 'Mail', aanvragen: 'Aanvragen', facturen: 'Facturen', pushberichten: 'Pushberichten', tickets: 'Tickets', abonnement: 'Abonnement', instellingen: 'Instellingen', regels: 'Slimme regels', apparaten: 'Alle assets', analyse: 'Analyse', apparaat: '', navigeer: 'Route' };
 const TITEL = { overzicht: 'Assets', meldingen: 'Meldingen', meer: 'Meer' };
 
 /** x geeft toegang tot de toestand en functies van app.js. */
