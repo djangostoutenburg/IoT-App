@@ -497,3 +497,4 @@ dialog.inlees summary{cursor:pointer;font-weight:700;min-height:44px;display:fle
 /* Eigen plek, verwijderen met een gebied, testbericht */
 .mapbtn[aria-pressed=true]{color:#1a5fd0}.mapbtn.zoekt .icon{animation:zoekt 1s ease-in-out infinite alternate}@keyframes zoekt{to{opacity:.25}}
 .wissen .lijst{max-height:32vh;overflow-y:auto}.wissen .lijst[hidden]{display:none}.ptest{margin-top:18px;padding-top:16px;border-top:1px solid #dfe7e1}.ptest h3{font:600 17px/1.3 var(--head);margin:0 0 4px}
+.ptest{display:grid;gap:12px}.ptest h3{margin:0}.ptest .laagrij{border:0;padding:0}.ptest .laagrij span{flex:1}
