@@ -33,6 +33,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Tickets, belafspraken | `tickets.js`, `agenda.js` | `tickets.js` |
 | Meekijken bij een klant | `tickets.js`, `app.js` (`HULP`) | `hulp.js` |
 | QR, NFC, 3D-plaatje, huisstijl | `beheer.js`, `nfc.js`, `plaat3d.js`, `bambu.js` | `bord.js` |
+| Assets uit een bestand | `inlezen.js` | `bestand.js` (lezen), `pdflezen.js`, `inlees.js` (kolommen, soorten, plek) |
 | BGT, maaien per vak | `bgt.js`, `maaien.js` | `bgt.js`, `maaien.js`, `vorm.js` |
 | Demo en rondleiding | `demo.js`, `demogeven.js`, `uitleg.js`, `demorit.js` | |
 | Pushberichten | | `functions/index.js`, `functions/push.js` |
@@ -58,4 +59,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp` met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen` met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

@@ -2,7 +2,7 @@ import { interesseVan } from '../shared/interesse.js';
 import { antwoordVan, beantwoordbaar, voorKlant } from '../shared/offerte.js';
 import { TARIEF, openbaar } from '../shared/prijs.js';
 import { all, get, run, tx } from './db.js';
-import { kaartZoom, KINDS, METRICS, TYPES, heeftCode } from '../shared/types.js';
+import { kaartZoom, KINDS, METRICS, TYPES, heeftCode, LIJST } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { vakkenVan } from '../shared/vorm.js';
 import { opgepakt, vakken } from '../shared/toets.js';
@@ -274,6 +274,16 @@ export const routes = [
     changed(user.org);
     return { id: Number(id), bord, ...(!code && { key }) };
   }],
+  // Een hele lijst in één keer, bijvoorbeeld uit een ingelezen bestand. Alles of niets.
+  ['POST', '/api/devices/lijst', 'plaats', ({ user, body }) => {
+    const p = project(user.org, body.project), l = body.lijst; need(Array.isArray(l) && l.length > 0 && l.length <= LIJST, `Stuur 1 tot ${LIJST} assets tegelijk`);
+    const rijen = l.map(b => { const type = typeOf(b?.type); need(TYPES[type].groep, 'Kies wat je wilt plaatsen'); return { type, name: str(b.name, 'een naam'), lat: num(b.lat, -90, 90, 'Breedtegraad'), lng: num(b.lng, -180, 180, 'Lengtegraad'), conf: JSON.stringify(config(type, b.config)) }; });
+    const ids = tx(() => {
+      const a = abo(user.org); need(get('SELECT COUNT(*) n FROM devices WHERE org = ? AND source IS NULL', user.org).n + l.length <= limiet(a).devices, vol(a, 'devices'), 402); const k = kast(user);
+      return rijen.map(r => { const id = Number(run('INSERT INTO devices(org,project,type,name,lat,lng,key_hash,config,created) VALUES(?,?,?,?,?,?,?,?,?)', user.org, p.id, r.type, r.name, r.lat, r.lng, sha(newToken('pp_')), r.conf, Date.now()).lastInsertRowid); if (heeftCode(r.type)) k.zet('borden', nieuwBord(), { device: id, naam: TYPES[r.type].label, soort: r.type }); return id; });
+    });
+    changed(user.org); return { ids };
+  }],
   ['GET', '/api/devices/:id', 'zgesch', ({ user, id }) => {
     const d = device(user.org, id), g = schat(user.org, kast(user), [d]).get(d.id);
     return {
@@ -298,6 +308,12 @@ export const routes = [
     if (body.config?.every_h !== undefined) run('UPDATE devices SET gezet = ? WHERE id = ?', Date.now(), d.id);
     changed(user.org);
     return { ok: true };
+  }],
+  // Een net ingelezen lijst ongedaan maken.
+  ['POST', '/api/devices/terug', 'weg', ({ user, body }) => {
+    const l = body.ids; need(Array.isArray(l) && l.length > 0 && l.length <= LIJST, `Stuur 1 tot ${LIJST} assets tegelijk`);
+    tx(() => { for (const id of l) { const d = device(user.org, num(id, 1, 1e15, 'Nummer')); need(!d.source, 'Dit is een openbare sensor'); run("DELETE FROM zaken WHERE org = ? AND soort = 'borden' AND json_extract(data, '$.device') = ?", user.org, d.id); run('DELETE FROM devices WHERE id = ?', d.id); } });
+    changed(user.org); return { ok: true };
   }],
   ['DELETE', '/api/devices/:id', 'weg', ({ user, id }) => {
     const d = device(user.org, id);

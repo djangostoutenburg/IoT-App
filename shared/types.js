@@ -26,6 +26,8 @@ export const TAKEN = {
   vullen: ['Bijvullen', 'Bijgevuld', 'Heb je hem bijgevuld?'],
   geen: ['Alleen bijhouden', 'Bezocht', 'Ben je langs geweest?'],
 };
+/** Zoveel assets gaan er in één keer naar de opslag bij het inlezen van een bestand. */
+export const LIJST = 100;
 export const GROEPEN = { afval: 'Afval', groen: 'Groen', spelen: 'Spelen en sport', rust: 'Zitten en verblijven', weg: 'Weg en verkeer', water: 'Water en riool', rest: 'Overig' };
 // Een asset zonder sensor: hoe hij heet, wat er standaard aan moet gebeuren en om de hoeveel dagen. Dat is per asset aan te passen.
 const asset = (groep, label, plural, taak, dagen, extra) => ({ groep, label, plural, taak, dagen, primary: 'beurt', scale: [0, 100], metrics: ['beurt'], rules: [], ...extra });

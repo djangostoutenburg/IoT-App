@@ -93,6 +93,7 @@ const P = {
 };
 // Gevulde symbolen voor menu en tabbladen
 const F = {
+  bestand: '<path d="M5 2h9l6 6v14H5zM13 3.500V9h5.500z" fill-rule="evenodd"/><path d="M11.200 12h1.600v4l1.600-1.500 1 1.100-3.400 3.200-3.400-3.200 1-1.100 1.600 1.500z" fill="#fff"/>',
   grid: '<path d="M3 3h5v5H3zM9.500 3h5v5h-5zM16 3h5v5h-5zM3 9.500h5v5H3zM9.500 9.500h5v5h-5zM16 9.500h5v5h-5zM3 16h5v5H3zM9.500 16h5v5h-5zM16 16h5v5h-5z"/>',
   bell: '<path d="M12 2a6.500 6.500 0 0 0-6.500 6.500V14L3 17.500V19h18v-1.500L18.500 14V8.500A6.500 6.500 0 0 0 12 2zM9.500 20h5a2.500 2.500 0 0 1-5 0z"/>',
   folder: '<path d="M2.500 4.500h7l2 2.500h10v12.500h-19z"/>', folderopen: '<path d="M2.500 4.500h7l2 2.500h8v2.500H6L2.500 17zM6.800 11H23l-3 8.500H3.500z"/>',

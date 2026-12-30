@@ -4,7 +4,7 @@ import { interesseVan } from './shared/interesse.js';
 import { antwoordVan, beantwoordbaar, voorKlant } from './shared/offerte.js';
 import { TARIEF, openbaar } from './shared/prijs.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
-import { kaartZoom, METRICS, TYPES, heeftCode, isAsset } from './shared/types.js';
+import { kaartZoom, METRICS, TYPES, heeftCode, isAsset, LIJST } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { vakkenVan } from './shared/vorm.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
@@ -108,7 +108,11 @@ async function volgAssets(l, volg) {
   if (!goed) { const [d, b] = await Promise.all([alle(DEV), alle(F.query(BORD, VAN))]); d.forEach(zet.d); b.forEach(zet.b); }
   const start = k.tot; k.klaar();
   /** Een wijziging die toch niet doorging, of iets dat verdween: kijk wat er nu echt staat. */
-  const kijkna = async (soort, ref) => { const s = await F.getDoc(ref).catch(() => null); if (!s || L !== l) return; if (s.exists()) zet[soort](s); else k[soort].delete(soort === 'd' ? Number(s.id) : s.id); k.klaar(); ping(); };
+  // Verdwijnen er veel tegelijk, dan heeft het briefje in 'weg' ze meestal al weggehaald. Alleen wat na even wachten nog over is, wordt opgezocht.
+  const vragen = new Map(); let straks; const kijkna = (soort, ref) => { vragen.set(ref.path, [soort, ref]); clearTimeout(straks); straks = setTimeout(async () => {
+    const lijst = [...vragen.values()].filter(([t, r]) => k[t].has(t === 'd' ? Number(r.id) : r.id)); vragen.clear(); if (!lijst.length) return;
+    await Promise.all(lijst.map(async ([t, r]) => { const y = await F.getDoc(r).catch(() => null); if (!y || L !== l) return; if (y.exists()) zet[t](y); else k[t].delete(t === 'd' ? Number(y.id) : y.id); })); if (L === l) { k.klaar(); ping(); }
+  }, 700); };
   const bij = (soort, s) => { for (const c of s.docChanges()) if (c.type === 'removed') kijkna(soort, c.doc.ref); else zet[soort](c.doc); k.klaar(); return true; };
   await Promise.all([
     volg('nieuwD', F.query(DEV, naTijd(start)), s => bij('d', s), true),
@@ -337,11 +341,25 @@ const table = [
     batch.set(docIn('devices', id), { ...d, ...TIJD() }); const kaartje = { org: L.org, device: id, naam: TYPES[d.type].label, soort: d.type }; if (bord) batch.set(F.doc(db, 'borden', bord), { ...kaartje, ...TIJD() });
     await wacht(batch.commit()); meteen('d', id, d); if (bord) meteen('b', bord, kaartje); return { id, bord };
   }],
+  ['POST', /^\/devices\/lijst$/, async (_, b) => { // een hele lijst uit een bestand
+    mag('plaats'); const l = b.lijst, project = vind(L.projects, b.project).id; need(Array.isArray(l) && l.length > 0 && l.length <= LIJST, `Stuur 1 tot ${LIJST} assets tegelijk`); need(L.devices.length + l.length <= limiet(L.info).devices, vol(L.info, 'devices'));
+    const nu = nieuwId(), rij = l.map((o, i) => { need(isAsset(o?.type), 'Kies wat je wilt plaatsen'); const id = nu + i * 1000; return { id, bord: heeftCode(o.type) ? nieuwBord() : null, d: { type: o.type, project, name: naam(o.name), ...plek(o), config: conf(o.type, o.config ?? {}) } }; }), ids = [], delen = [];
+    for (let i = 0; i < rij.length; i += 10) delen.push(rij.slice(i, i + 10)); // de regels zoeken per QR-code de asset op, en dat mag maar een paar keer per keer
+    const uit = await Promise.allSettled(delen.map(async deel => {
+      const batch = F.writeBatch(db), kaartje = r => ({ org: L.org, device: r.id, naam: TYPES[r.d.type].label, soort: r.d.type }); for (const r of deel) { batch.set(docIn('devices', r.id), { ...r.d, ...TIJD() }); if (r.bord) batch.set(F.doc(db, 'borden', r.bord), { ...kaartje(r), ...TIJD() }); }
+      await wacht(batch.commit()); for (const r of deel) { meteen('d', r.id, r.d); if (r.bord) meteen('b', r.bord, kaartje(r)); ids.push(r.id); }
+    })); const mis = uit.find(u => u.status === 'rejected'); if (mis && !ids.length) throw mis.reason; return { ids, ...(mis && { mis: mis.reason.message }) };
+  }],
   ['PATCH', /^\/devices\/(\d+)$/, async (id, b) => {
     mag('pas'); const d = vind(L.devices, id), batch = F.writeBatch(db);
     const anders = { name: naam(b.name ?? d.name), ...plek({ lat: b.lat ?? d.lat, lng: b.lng ?? d.lng }), config: conf(d.type, { ...d.config, ...b.config }) }; batch.update(docIn('devices', id), { ...anders, ...TIJD() });
     const bord = L.borden.find(x => x.device === d.id); if (bord && bord.naam !== TYPES[d.type].label) batch.update(F.doc(db, 'borden', bord.id), { naam: TYPES[d.type].label, ...TIJD() }); // openbaar: alleen de soort
     await wacht(batch.commit()); meteen('d', d.id, anders); return ok;
+  }],
+  ['POST', /^\/devices\/terug$/, async (_, b) => { // een net ingelezen lijst ongedaan maken
+    mag('weg'); need(Array.isArray(b.ids) && b.ids.length > 0 && b.ids.length <= LIJST, `Stuur 1 tot ${LIJST} assets tegelijk`); const ids = new Set(b.ids.map(Number)), batch = F.writeBatch(db), borden = L.borden.filter(y => ids.has(y.device));
+    for (const id of ids) { need(!vind(L.devices, id).codes?.length, 'Aan een van deze assets hangt al een sensor. Verwijder die eerst zelf.'); batch.delete(docIn('devices', id)); briefje(batch, 'd', id); } for (const y of borden) { batch.delete(F.doc(db, 'borden', y.id)); briefje(batch, 'b', y.id); }
+    await wacht(batch.commit()); borden.forEach(y => meteen('b', y.id)); ids.forEach(id => meteen('d', id)); return ok;
   }],
   ['DELETE', /^\/devices\/(\d+)$/, async id => {
     mag('weg');

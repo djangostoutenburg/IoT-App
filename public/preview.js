@@ -44,10 +44,12 @@ const table = [
   ['PUT', /^\/projects\/(\d+)$/, (id, b) => { Object.assign(S.projects.find(p => p.id === +id), b); return ok; }],
   ['DELETE', /^\/projects\/(\d+)$/, id => { S.projects = S.projects.filter(p => p.id !== +id); return ok; }],
   ['POST', /^\/devices$/, b => { need(isAsset(b.type), 'Kies wat je wilt plaatsen'); const config = conf(b.type, b.config ?? {}), id = next++, bord = heeftCode(b.type) ? nieuwBord() : undefined; S.devices.push({ id, ...b, config }); if (bord) (zaken.borden ??= []).push({ id: bord, device: id, naam: b.name, soort: b.type }); return { id, bord }; }],
+  ['POST', /^\/devices\/lijst$/, b => ({ ids: b.lijst.map(o => { need(isAsset(o.type), 'Kies wat je wilt plaatsen'); const id = next++; S.devices.push({ id, ...o, project: b.project, config: conf(o.type, o.config ?? {}) }); if (heeftCode(o.type)) (zaken.borden ??= []).push({ id: nieuwBord(), device: id, naam: o.name, soort: o.type }); return id; }) })],
+  ['POST', /^\/devices\/terug$/, b => { S.devices = S.devices.filter(d => !b.ids.includes(d.id)); zaken.borden = (zaken.borden ?? []).filter(y => !b.ids.includes(y.device)); return ok; }],
   ['PUT', /^\/rules\/(\d+)$/, (id, b) => { if (b.value !== undefined && !Number.isFinite(b.value)) throw new Error('Vul een getal in'); Object.assign(S.rules.find(x => x.id === +id), b); ping(); return ok; }],
 ];
 /** In de demo kun je kijken, werk afvinken, plannen, melden en een asset plaatsen. Aanpassen, verwijderen, stickers en beheer niet. */
-const DEMO_MAG = /^\/(devices(\/\d+\/visit)?$|alerts\/|problemen|ritten|klussen|planning|verdeling)/;
+const DEMO_MAG = /^\/(devices(\/\d+\/visit|\/lijst)?$|alerts\/|problemen|ritten|klussen|planning|verdeling)/;
 window.borPreview = {
   /** In een demo die je zelf geeft: een bewoner meldt dat een bak vol is. Kiest een bak in het gekozen project die nog niet vol is. */
   melding() {

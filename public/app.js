@@ -19,6 +19,7 @@ import { beheer } from './beheer.js';
 import { gebruikers } from './gebruikers.js';
 import { aanvragen, vraagAan } from './interesse.js';
 import { tickets } from './tickets.js';
+import { inlezen } from './inlezen.js';
 import { AAN, demobalk } from './demogeven.js';
 import { heeft, kijkt, zicht } from './shared/rechten.js';
 import { dagenOver, verlopen } from './shared/abonnement.js';
@@ -459,7 +460,7 @@ function kiesSoort() {
   if (P.none) return projectForm();
   const el = $('#dialog'); W?.map?.remove(); W = null;
   put(el, html`<header><h2>Wat wil je plaatsen?</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>
-    <label class="zoeksoort">${icon('search', 19)}<input id="kq" type="search" placeholder="Zoek, bijvoorbeeld bank" aria-label="Zoek een soort"></label>${(!PRE || PRE.demo) && S.tiles === 'pdok' && html`<button class="bgtknop" data-act="bgt"><i>${icon('layers', 24)}</i><span><b>Aanklikken op de kaart</b><small>Kies assets die al in de BGT staan, de kaart van alle gemeentes</small></span>${icon('next', 20)}</button>`}<div id="ksoorten" class="soorten"></div>`);
+    <label class="zoeksoort">${icon('search', 19)}<input id="kq" type="search" placeholder="Zoek, bijvoorbeeld bank" aria-label="Zoek een soort"></label>${(!PRE || PRE.demo) && S.tiles === 'pdok' && html`<button class="bgtknop" data-act="bgt"><i>${icon('layers', 24)}</i><span><b>Aanklikken op de kaart</b><small>Kies assets die al in de BGT staan, de kaart van alle gemeentes</small></span>${icon('next', 20)}</button>`}<button class="bgtknop" data-act="inlezen"><i>${icon('bestand', 24)}</i><span><b>Uit een bestand</b><small>Excel, pdf, kaart, tekening of foto’s. De app haalt de assets eruit</small></span>${icon('next', 20)}</button><div id="ksoorten" class="soorten"></div>`);
   const toon = () => { const z = $('#kq').value.trim().toLowerCase(), l = Object.entries(TYPES).filter(([, t]) => t.groep && `${t.label} ${t.plural} ${GROEPEN[t.groep]}`.toLowerCase().includes(z));
     renew($('#ksoorten'), html`${Object.entries(GROEPEN).map(([g, naam]) => { const hier = l.filter(([, t]) => t.groep === g); return hier.length > 0 && html`<section><h3>${naam}</h3><div>${hier.map(([k, t]) => html`<button data-act="add" data-v="${k}">${icon(k, 28)}<span>${t.label}</span></button>`)}</div></section>`; })}${!l.length && html`<p class="empty">Niet gevonden. Kies dan “Iets anders”.</p><div><button data-act="add" data-v="overig">${icon('overig', 28)}<span>Iets anders</span></button></div>`}`); };
   $('#kq').oninput = toon; toon(); if (!el.open) el.showModal(); el.scrollTop = 0; if (!TEL.matches) $('#kq').focus();
@@ -555,9 +556,10 @@ const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, 
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load, kijkAls });
 const telOp = (k, n) => { tellers[k] = n; tellen(); };
 const hulp = tickets({ get S() { return S; }, PRE, api, load, balk: () => hulpbalk(), tel: telOp });
+const lees = inlezen({ get S() { return S; }, get P() { return P; }, get view() { return view; }, PRE, api, can, load, csv, get map() { return map; }, openProject, sluitKaart: () => { W?.map?.remove(); W = null; } });
 const post = aanvragen({ get S() { return S; }, PRE, api, tel: telOp, klant: (...a) => team.klant(...a), zetKlaar: o => team.zetKlaar(o) });
 const home = thuis({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
-Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, rbord.act, straat.act, plan.act, baas.act, team.act, post.act, hulp.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, rbord.act, straat.act, plan.act, baas.act, team.act, post.act, hulp.act, lees.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
