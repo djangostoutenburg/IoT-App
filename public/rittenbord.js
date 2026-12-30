@@ -5,6 +5,7 @@ import { TAKEN } from './shared/types.js';
 import { taakVan } from './shared/beurt.js';
 import { rechtenVan } from './shared/rechten.js';
 import { html, put, renew, $, icon, termijn, toast } from './ui.js';
+import { slimKiezen } from './shared/slim.js';
 import { makeMap, drawRoute, fit } from './map.js';
 
 const opDatum = (dag, o) => new Date(dag + 'T12:00').toLocaleDateString('nl-NL', o), hoofdletter = t => t[0].toUpperCase() + t.slice(1), stops = n => `${n} ${n === 1 ? 'stop' : 'stops'}`;
@@ -24,6 +25,8 @@ export function rittenbord(x) {
   const week = () => { const m = maandag(V.dag); return Array.from({ length: 7 }, (_, i) => plusDag(m, i)); };
   /** Een ronde zoals hij op het bord staat. Wat te laat is, schuift door naar vandaag. */
   const stand = r => { const { klaar: af, over } = voortgang(r, x.S.visits ?? []), dag = ritDag(r), laat = over.length ? Math.max(0, tussenDagen(dag, nu())) : 0; return { r, af, over, dag: laat ? nu() : dag, laat }; };
+  /** Welke bakken deze ronde kan overslaan: ze zijn niet vol voor iemand er weer langskomt. Dat is een latere ronde met dezelfde bak, en anders een week later. */
+  const kanWachten = i => i.klaar || !baas() ? [] : i.over.filter(id => { const d = x.byId(id); if (d?.type !== 'bin' || d.config.public) return false; const later = (x.S.ritten ?? []).filter(r => r.id !== i.r.id && r.stops.includes(id) && ritDag(r) > i.dag).map(ritDag).sort()[0] ?? plusDag(i.dag, 7); return slimKiezen([d], new Date(later + 'T17:00').getTime()).over.length > 0; });
   const soort = r => { const l = [...new Set(r.stops.map(x.byId).filter(Boolean).map(d => d.type === 'bin' ? 'legen' : d.beurt ? taakVan(d) : 'water'))]; return l.length === 1 ? l[0] : 'klus'; };
   const rondje = n => html`<em class="mens">${initialen(n)}</em>`;
 
@@ -33,7 +36,7 @@ export function rittenbord(x) {
     return { dagen, alles, laat: open.filter(i => i.laat).length, rijen: [...m].map(([id, naam]) => ({ id, naam, items: alles.filter(i => String(i.r.voor) === id && dagen.includes(i.dag)) })).sort((a, b) => a.naam.localeCompare(b.naam, 'nl')) };
   }
   const zegt = i => i.klaar ? 'Afgerond' : !i.over.length ? 'Alle stops gedaan' : i.laat ? `${termijn(i.laat)} te laat` : i.af.length ? `${i.af.length} van ${stops(i.r.stops.length)}` : stops(i.r.stops.length);
-  const kaartje = i => html`<button class="rk t-${soort(i.r)} ${i.laat && 'laat'} ${(i.klaar || !i.over.length) && 'af'}" data-act="rbopen" data-id="${i.r.id}" ${i.klaar && 'disabled'} draggable="${baas() && !i.klaar ? 'true' : 'false'}"><span class="rkkop">${icon(i.klaar || !i.over.length ? 'check' : 'route', 17)}<b>${i.r.naam}</b></span><small>${zegt(i)}</small>${!i.klaar && html`<span class="meter"><i style="width:${i.af.length / i.r.stops.length * 100}%"></i></span>`}</button>`;
+  const kaartje = i => html`<button class="rk t-${soort(i.r)} ${i.laat && 'laat'} ${(i.klaar || !i.over.length) && 'af'}" data-act="rbopen" data-id="${i.r.id}" ${i.klaar && 'disabled'} draggable="${baas() && !i.klaar ? 'true' : 'false'}"><span class="rkkop">${icon(i.klaar || !i.over.length ? 'check' : 'route', 17)}<b>${i.r.naam}</b></span><small>${zegt(i)}</small>${(n => n > 0 && html`<small class="slrk">${n} ${n === 1 ? 'kan' : 'kunnen'} wachten</small>`)(kanWachten(i).length)}${!i.klaar && html`<span class="meter"><i style="width:${i.af.length / i.r.stops.length * 100}%"></i></span>`}</button>`;
   const erbij = (dag, rij, vol) => dag >= nu() && (baas() || rij.id === ik()) && html`<button class="rplus" data-act="rbnieuw" data-dag="${dag}" data-wie="${rij.id}" data-naam="${rij.naam}" aria-label="Ronde voor ${rij.naam} op ${opDatum(dag, { weekday: 'long', day: 'numeric', month: 'long' })}">${icon('plus', 18)}${vol && 'Ronde geven'}</button>`;
   const wieKop = (r, n) => html`${rondje(r.naam)}<span><b>${r.naam}${r.id === ik() && ' (jij)'}</b><small>${n === 1 ? '1 ronde' : n ? `${n} rondes` : 'Geen rondes'}</small></span>`;
 
@@ -77,11 +80,12 @@ export function rittenbord(x) {
   /* ---------- één ronde ---------- */
   async function toon(id) {
     const r = vind(id); if (!r) throw new Error('Deze ronde is er niet meer'); if (baas()) await haalTeam();
-    const i = stand(r), l = r.stops.map(x.byId).filter(Boolean), over = l.some(d => i.over.includes(d.id)), rijden = x.can('werk') && (String(r.voor) === ik() || x.can('vrij'));
+    const i = stand(r), l = r.stops.map(x.byId).filter(Boolean), over = l.some(d => i.over.includes(d.id)), wacht = x.S.me.hulp ? [] : kanWachten(i), rijden = x.can('werk') && (String(r.voor) === ik() || x.can('vrij'));
     put(dlg, html`<header><h2>${r.naam}</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header><div class="ritblad">
       <p class="ritwie">${rondje(r.voor_naam)}<span><b>${r.voor_naam}</b><small>${dagNaam(ritDag(r))}${i.laat ? `, ${termijn(i.laat)} te laat` : ''}. ${i.af.length} van ${stops(r.stops.length)} klaar</small></span></p><div class="meter"><i style="width:${i.af.length / r.stops.length * 100}%"></i></div>
       ${l.length > 0 && html`<div id="ritkaart" class="kleinkaart"></div>`}
       <div class="acts">${rijden && over && html`<button class="btn" data-act="ritstart" data-id="${r.id}">${icon('nav', 18)}${i.af.length ? 'Ga verder' : 'Start de ronde'}</button>`}${x.can('werk|ronde') && (rijden || baas()) && html`<button class="btn ${over && 'quiet'}" data-act="ritklaar" data-id="${r.id}">${icon('check', 18)}Afronden</button>`}${magWeg(r) && html`<button class="btn danger" data-act="rbweg" data-sure data-id="${r.id}">Verwijder</button>`}</div>
+      ${wacht.length > 0 && html`<section class="slover"><p><b>${wacht.length}</b><span>${wacht.length === 1 ? 'bak kan' : 'bakken kunnen'} wachten<small>Niet vol voordat er weer iemand langskomt</small></span></p><ul>${wacht.map(x.byId).map(d => html`<li>${d.name}<small>${x.etaText(d) || 'voorlopig niet vol'}</small></li>`)}</ul>${wacht.length < r.stops.length ? html`<button class="btn quiet small" data-act="rbslim" data-id="${r.id}">Haal ${wacht.length === 1 ? 'hem' : 'ze'} uit de ronde</button>` : html`<p class="note">Geen enkele bak hoeft nu geleegd te worden. Kies hieronder een latere dag, of verwijder de ronde.</p>`}</section>`}
       <details ${l.length < 7 && 'open'}><summary>${stops(l.length)}</summary><ol class="ritstops">${l.map((d, n) => html`<li class="${i.af.includes(d.id) && 'done'}"><i class="stop ${d.status}">${i.af.includes(d.id) ? icon('check', 15) : n + 1}</i>${d.name}</li>`)}</ol></details>
       ${baas() && html`<form data-form="rbzet" data-id="${r.id}"><h3>Wijzigen</h3><label>Naam<input name="naam" maxlength="80" required value="${r.naam}"></label><div class="twee"><label>Wanneer?<input type="date" name="dag" required value="${ritDag(r)}"></label><label>Voor wie?<select name="voor">${!team.some(u => String(u.id) === String(r.voor)) && html`<option value="${r.voor}" selected>${r.voor_naam}</option>`}${wieLijst(x, team, r.voor)}</select></label></div><button class="btn quiet">Opslaan</button></form>`}</div>`);
     if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; kaart?.remove(); kaart = null;
@@ -90,6 +94,7 @@ export function rittenbord(x) {
   const act = {
     rbopen: e => toon(e.dataset.id), rbstap: e => { V.dag = plusDag(V.dag, +e.dataset.v); teken(); }, rbdag: e => { V.dag = e.dataset.v || nu(); teken(); },
     rbnieuw: e => { const { wie, naam, dag } = e.dataset; Object.assign(x.R, { keuze: null, geef: dag ? { voor: wie, naam, dag } : null }); location.hash = 'rondes-nieuw'; },
+    rbslim: async e => { const r = vind(e.dataset.id), weg = new Set(kanWachten(stand(r))), stops = r.stops.filter(y => !weg.has(y)); await x.api('PUT', `/ritten/${r.id}/stops`, { stops }); r.stops = stops; toast(weg.size === 1 ? '1 bak eruit gehaald' : `${weg.size} bakken eruit gehaald`); teken(); await toon(r.id); x.refresh(); },
     rbweg: async e => { const id = Number(e.dataset.id); await x.api('DELETE', '/ritten/' + id); x.S.ritten = x.S.ritten.filter(r => r.id !== id); dlg.close(); teken(); toast('Ronde verwijderd'); x.refresh(); },
   };
   return { scherm, act, form: { rbzet: async (f, el) => { const r = vind(el.dataset.id); if (!r) throw new Error('Deze ronde is er niet meer'); await wijzig(r, f); dlg.close(); } }, naar: dag => { V.dag = dag; V.van = nu(); location.hash = 'rondes'; } };

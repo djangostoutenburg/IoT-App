@@ -5,6 +5,8 @@ import { TYPES, heeftCode } from './types.js';
 import { heeft, zonderNamen } from './rechten.js';
 import { maakCode } from './bord.js';
 import { legingRapport } from './schatting.js';
+import { maandCijfers, rapportInstel } from './maandrapport.js';
+import { keurRoutes } from './keuring.js';
 import { nlTijd } from './toets.js';
 import { taakVan, heelKlaar } from './beurt.js';
 import { BUITEN, magGeven } from './gebied.js';
@@ -30,8 +32,7 @@ export function stijlVan(b) {
 }
 
 const DAG = 864e5;
-/** Begin van een maand in Nederlandse tijd. m telt vanaf 1 en mag 13 zijn. */
-export function maandBegin(j, m) { const t = Date.UTC(j, m - 1, 1) - 3600e3; return nlTijd(t).uur === 0 ? t : t - 3600e3; }
+export { maandBegin } from './maandrapport.js';
 /** Hoe ver een uitgezette ronde is. Een stop is klaar als er na het uitzetten is geleegd of water gegeven. */
 /** Wanneer er bij deze bak is gemeld dat hij vol is, zolang die melding openstaat. */
 export const volGemeld = (k, id) => [...k.open('problemen'), ...k.open('bewoners')].filter(p => p.device === id && p.soort === 'vol').map(p => p.ts ?? Date.now());
@@ -65,7 +66,7 @@ const hier = (k, id, bewoner) => { if (!k.perk) return; const p = k.open(bewoner
 
 /** [methode, pad, rol, afhandeling(kast, id, invoer, vraag)] */
 export const extraRoutes = [
-  ...planRoutes, ...bestelRoutes, ...kostenRoutes,
+  ...planRoutes, ...bestelRoutes, ...kostenRoutes, ...keurRoutes,
   ['GET', /^\/fotos\/(\w{2,24}[vn])$/, 'zgesch|zplan', async (k, id) => ({ data: await k.foto(id) })], // voor (v) of na (n) het werk
   ['POST', /^\/problemen$/, 'meld', async (k, _, b) => {
     const { soort, tekst: t } = bewonerMelding(b), d = b.device && k.devices().find(x => x.id === b.device), p = d?.project ?? k.projects().find(x => x.id === b.project)?.id;
@@ -99,6 +100,9 @@ export const extraRoutes = [
     const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam'); need(b.voor, 'Kies een medewerker'); const stops = new Set(k.open('ritten').find(y => String(y.id) === id)?.stops); magGeven(k, b.voor, b.voor_naam, k.devices().filter(d => stops.has(d.id)));
     await k.wijzig('ritten', id, { naam, dag: ritDatum(b.dag), voor: b.voor, voor_naam: tekst(b.voor_naam, 120, 'De naam') }); return { ok: true };
   }],
+  ['PUT', /^\/ritten\/(\d+)\/stops$/, 'ronde', async (k, id, b) => { // bakken die kunnen wachten eruit; erbij zetten kan niet
+    const r = k.open('ritten').find(y => String(y.id) === id); need(r, 'Niet gevonden'); const l = new Set(b.stops ?? []), stops = r.stops.filter(y => l.has(y)); need(stops.length > 0, 'Er moet minstens één stop overblijven'); need(stops.length < r.stops.length, 'Er verandert niets'); await k.wijzig('ritten', id, { stops }); return { ok: true };
+  }],
   ['DELETE', /^\/ritten\/(\d+)$/, 'ronde|weg|vrij', async (k, id) => { const r = k.open('ritten').find(y => String(y.id) === id); need(r, 'Niet gevonden'); need(heeft(k.me, 'ronde|weg') || String(r.voor) === String(k.me.id), 'Deze ronde is van een collega'); await k.weg('ritten', id); return { ok: true }; }],
   ['POST', /^\/ritten\/(\d+)\/klaar$/, 'werk|ronde', async (k, id) => { const r = k.open('ritten').find(y => String(y.id) === id); need(r, 'Niet gevonden'); need(String(r.voor) === String(k.me.id) || heeft(k.me, 'ronde|vrij'), 'Deze ronde is van een collega'); await k.wijzig('ritten', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
 
@@ -128,13 +132,11 @@ export const extraRoutes = [
   }],
   ['GET', /^\/maand$/, 'kijker', async (k, _, b, q) => {
     need(!k.me.zonder?.includes('rapport'), 'Het maandrapport zit niet in jullie abonnement'); need(heeft(k.me, 'export'), 'Hiervoor heb je geen rechten');
-    const m = /^(\d{4})-(\d{2})$/.exec(q.get('maand') ?? ''); need(m && m[2] >= 1 && m[2] <= 12, 'Kies een maand');
-    const van = maandBegin(+m[1], +m[2]), tot = maandBegin(+m[1], +m[2] + 1), p = q.get('project'), alle = (await k.bezoeken(van, tot)).filter(v => v.kijk || heelKlaar(v)), hier = x => String(k.devices().find(d => d.id === x.device)?.project ?? x.project) === p;
-    const bakken = k.devices().filter(d => String(d.project) === p && d.type === 'bin' && !d.config.public).map(d => ({ id: d.id, name: d.name, ...legingRapport(alle.filter(v => v.device === d.id), van, tot, d.config.vol_dagen) }));
-    const [eigen, bewoner] = await Promise.all(['problemen', 'bewoners'].map(async s => (await k.tussen(s, van, tot)).filter(y => hier(y) && zichtbaar(k, y))));
-    const werk = new Map(); for (const d of k.devices().filter(d => String(d.project) === p && d.type !== 'bin' && !d.config.public)) { const n = alle.filter(v => v.device === d.id && v.ts >= van && v.ts < tot).length; if (!n) continue; const taak = taakVan(d), s = d.type + taak, w = werk.get(s) ?? { type: d.type, taak, aantal: 0, assets: 0 }; w.aantal += n; w.assets++; werk.set(s, w); }
-    return { van, tot: Math.min(tot, Date.now()), bakken, werk: [...werk.values()].sort((a, b) => b.aantal - a.aantal), problemen: { eigen: eigen.length, bewoner: bewoner.length, klaar: [...eigen, ...bewoner].filter(x => x.status === 'klaar').length } };
+    const soort = q.get('kosten') === '1' && heeft(k.me, 'zanalyse'); return maandCijfers(k, q.get('project'), q.get('maand'), { zichtbaar: p => zichtbaar(k, p), kosten: soort });
   }],
+  // Elke maand vanzelf per mail: aan of uit, met of zonder kosten, en wie er nog meer een krijgt.
+  ['GET', /^\/rapportinstel$/, 'beheerder', async k => rapportInstel(await k.instel('rapport'))],
+  ['PUT', /^\/rapportinstel$/, 'beheerder', async (k, _, b) => { await k.zetInstel('rapport', rapportInstel(b)); return { ok: true }; }],
 ];
 export async function extraRoute(k, method, pad, body, vraag) {
   for (const [m, re, rol, fn] of extraRoutes) { const x = m === method && re.exec(pad); if (!x) continue;

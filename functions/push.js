@@ -45,6 +45,8 @@ export const berichtLaat = f => ({ soort: 'factuurlaat', ernst: 'altijd', titel:
 export const berichtBestelling = b => ({ soort: 'bestelling', ernst: 'altijd', titel: 'Nieuwe bestelling', tekst: `${b.orgnaam}: ${plaatjes(b.aantal)}`, naar: '#plaatjes', tag: 'bestelling' });
 export const berichtBestelklaar = b => ({ soort: 'bestelklaar', ernst: 'altijd', titel: 'Je plaatjes zijn onderweg', tekst: `${plaatjes(b.aantal)} naar ${b.aan.adres}, ${b.aan.plaats}`, naar: '#plaatjes', tag: 'bestelklaar' });
 export const berichtAfhaken = l => ({ soort: 'afhaken', ernst: 'altijd', titel: l.length === 1 ? `${l[0].naam} haakt af` : `${l.length} klanten haken af`, tekst: l.length === 1 ? oordeel(l[0].g).waarom : l.map(y => y.naam).join(', ').slice(0, 150), naar: '#bedrijven', tag: 'afhaken' });
+/** Eén keer per dag, zolang het niet lukt. */
+export const berichtRapportfout = fout => ({ soort: 'factuurfout', ernst: 'altijd', titel: 'Maandrapport niet gemaild', tekst: fout, naar: '#facturen', tag: 'rapportfout' });
 export const berichtMailfout = n => ({ soort: 'factuurfout', ernst: 'altijd', titel: 'Factuur niet gemaild', tekst: `${n} ${n === 1 ? 'factuur kon' : 'facturen konden'} niet worden verstuurd`, naar: '#facturen', tag: 'mailfout' });
 export const berichtProbleem = (p, naam) => ({ soort: 'probleem', ernst: 'altijd', titel: 'Probleem gemeld', tekst: `${naam ?? 'Op de kaart geprikt'}: ${(PROBLEEM[p.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `p${p.device ?? p.lat}` });
 export const berichtBewoner = (b, naam) => ({ soort: 'bewoner', ernst: 'altijd', titel: 'Melding van een bewoner', tekst: `${naam}: ${(PROBLEEM[b.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `b${b.device}` });

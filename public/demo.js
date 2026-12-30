@@ -3,6 +3,7 @@ import { PLEKKEN } from './demo-plekken.js';
 import { demoauto } from './demorit.js';
 import { limiet } from './shared/abonnement.js';
 import { nieuwBord } from './shared/extra.js';
+import { punten as keurpunten } from './shared/keuring.js';
 import { dagVan, plusDag } from './shared/plan.js';
 import { ALLES } from './shared/rechten.js';
 import { TYPES, heeftCode } from './shared/types.js';
@@ -46,6 +47,10 @@ window.borDemo = {
     zaken: {
       momenten: [1, 2, 3, 4, 5, 6, 7, 8].flatMap(n => { const d = new Date(nu); d.setDate(d.getDate() + n); return [0, 6].includes(d.getDay()) ? [] : [600, 630, 840, 870].map(m => ({ ts: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime(), uid: '', ticket: '' })); }),
       tickets: [{ id: 't1', uid: '0', soort: 'vraag', titel: 'Kunnen we ook lantaarnpalen toevoegen?', tel: '', toestel: '', orgnaam: org.name, naam: me.name, email: me.email, status: 'antwoord', gelezen: false, ts: nu - DAG, laatst: nu - 2 * 36e5, berichten: [{ van: 'klant', naam: me.name, tekst: 'We willen ook onze lantaarnpalen bijhouden. Kan dat?', ts: nu - DAG }, { van: 'bor', naam: 'Hulp', tekst: 'Ja, kies bij Asset plaatsen voor Lichtmast. Je kunt ze ook in één keer overnemen van de kaart.', ts: nu - 2 * 36e5 }] }],
+      keuringen: devices.filter(d => ['speeltoestel', 'zandbak', 'sport'].includes(d.type)).flatMap((d, i) => i % 7 === 6 ? [] : [[i % 5 === 3 ? 41 : 4 + i * 3 % 22, 'visueel'], [30 + i * 5 % 55, 'functie'], [120 + i * 17 % 200, 'jaar']].map(([n, soort], j) => {
+        const mis = j === 0 && i === 1 ? [{ punt: 'slijt', ernst: 'dicht', tekst: 'Ketting van de schommel is bijna door', foto: false, nr: 0, taak: false }] : j === 0 && i === 4 ? [{ punt: 'vuil', ernst: 'let', tekst: 'Blad en takjes op de ondergrond', foto: false, nr: 0, taak: false }] : [], p = keurpunten(d.type, soort);
+        return { id: id++, device: d.id, project: 1, soort, dag: dag(-n), punten: Object.fromEntries(p.map(q => [q, mis.some(g => g.punt === q) ? 'mis' : 'goed'])), gebreken: mis.filter(g => p.includes(g.punt)), uitslag: mis.some(g => g.ernst === 'dicht') ? 'dicht' : mis.length ? 'let' : 'goed', tekst: '', bureau: soort === 'jaar' ? 'Keuringsbureau (voorbeeld)' : '', by: TEAM[2].name, ts: nu - n * DAG };
+      })),
       borden, problemen: [probleem(van('speeltoestel', 2), 'kapot', 'Schommel hangt scheef', 5), probleem(van('bank', 4), 'graffiti', 'Achterkant beklad', 26), probleem(van('bin', 3), 'naast', 'Twee zakken naast de bak', 3), probleem(van('tree', 9), 'groen', 'Tak hangt laag over het pad', 49),
         klaar(van('abri', 1), 'kapot', 'Ruit gebarsten', 6), klaar(van('bin', 8), 'kapot', 'Klep klemt', 9), klaar(van('licht', 2), 'kapot', 'Lamp doet het niet', 12)],
       // Door bewoners gemeld via de QR-sticker: anoniem, dus zonder naam.

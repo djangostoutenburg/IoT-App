@@ -1,9 +1,9 @@
 // Voor de beheerder: QR-stickers, huisstijl, pushberichten en het maandrapport.
-import { KLEUR, LOGO_MAX } from './shared/extra.js';
-import { TAKEN, TYPES, heeftCode } from './shared/types.js';
+import { KLEUR, LOGO_MAX, PROBLEEM } from './shared/extra.js';
+import { TYPES, heeftCode } from './shared/types.js';
 import { html, put, raw, $, icon, toast, nl } from './ui.js';
-import { kort, pdf } from './shared/pdf.js';
-import { kleed, leesbaar } from './kleur.js';
+import { kleed } from './kleur.js';
+import { gebeurd, maandFotos, maandPdf } from './shared/maandrapport.js';
 import { adresVan, nfc } from './nfc.js';
 
 const DAG = 864e5;
@@ -127,38 +127,25 @@ export function beheer(x) {
   function rapportVraag() {
     const m = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, d.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' })]; });
     open(html`${kop('Maandrapport')}<form data-form="rapport"><label>Maand<select name="maand">${m.map(([k, l], i) => html`<option value="${k}">${l}${i ? '' : ' (tot nu toe)'}</option>`)}</select></label>
-      <label ${!eigen().some(d => d.type === 'bin') && 'hidden'}>Hoe vaak werd elke bak vroeger geleegd?<span class="unit"><input name="vast" type="number" min="0" max="21" step="0.5" value="${x.store.get('rapport').vast ?? ''}" placeholder="0">keer per week</span><small>Hiermee rekent het rapport uit hoeveel legingen je bespaart. Weet je het niet, laat het dan leeg.</small></label><button class="btn">${icon('down', 18)}Maak pdf</button></form>`);
+      <label ${!eigen().some(d => d.type === 'bin') && 'hidden'}>Hoe vaak werd elke bak vroeger geleegd?<span class="unit"><input name="vast" type="number" min="0" max="21" step="0.5" value="${x.store.get('rapport').vast ?? ''}" placeholder="0">keer per week</span><small>Hiermee rekent het rapport uit hoeveel legingen je bespaart. Weet je het niet, laat het dan leeg.</small></label>${x.can('zanalyse') && html`<label class="check"><input type="checkbox" name="kosten" value="1" checked><span>Kosten erin zetten</span></label>`}<button class="btn">${icon('down', 18)}Maak pdf</button></form>`);
   }
-  async function rapportPdf(maand, vast) {
-    const { S, P } = x, r = await x.api('GET', `/maand?project=${P.id}&maand=${maand}`), l = r.bakken.filter(b => b.legingen.length), werk = r.werk ?? []; if (!l.length && !werk.length) throw new Error('In deze maand is er nog niets gedaan');
-    const naam = new Date(r.van + 5 * DAG).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric', timeZone: 'Europe/Amsterdam' }), dag = t => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' }), k = leesbaar(S.org.kleur ?? KLEUR), grijs = '#52655a';
-    const n = l.reduce((s, b) => s + b.legingen.length, 0), van = l.flatMap(b => b.legingen.map(y => y.van)).filter(y => y !== null), over = van.filter(y => y === 100).length, weken = (r.tot - r.van) / 7 / DAG, plan = Math.round(vast * weken * l.length);
-    const d = pdf(`Maandrapport ${naam}, ${P.name}`); d.vlak(0, 0, 595, 8, k); let y = 44;
-    if (S.org.logo) { const i = new Image(); i.src = S.org.logo; await i.decode(); const c = Object.assign(document.createElement('canvas'), { width: i.naturalWidth, height: i.naturalHeight }), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0); const s = Math.min(130 / c.width, 44 / c.height); d.afbeelding(c.toDataURL('image/jpeg', .92), c.width, c.height).plaats(553 - c.width * s, 28, c.width * s, c.height * s); }
-    d.tekst(42, y, S.org.name, { maat: 11, kleur: grijs }).tekst(42, y + 28, 'Maandrapport ' + naam, { maat: 24, vet: true }).tekst(42, y + 48, `${kort(P.name, 11, false, 260)}, ${dag(r.van)} tot en met ${dag(r.tot - 1)}`, { maat: 11, kleur: grijs }); y = 122;
-    const beurten = werk.reduce((s, w) => s + w.aantal, 0), vakken = !l.length ? [['Werk gedaan', nl(beurten), 'keer in deze periode'], ['Assets', nl(werk.reduce((s, w) => s + w.assets, 0)), 'waar iets is gedaan'], ['Problemen', nl(r.problemen.eigen + r.problemen.bewoner), 'gemeld'], ['Opgelost', nl(r.problemen.klaar), 'problemen']] : [['Legingen', nl(n), `${l.length} ${l.length === 1 ? 'bak' : 'bakken'} geleegd`], ['Gevuld bij legen', van.length ? nl(van.reduce((a, b) => a + b, 0) / van.length) + '%' : '–', 'gemiddeld'], ['Vol aangetroffen', nl(over), van.length ? `${nl(over / van.length * 100)}% van de legingen` : ''], vast > 0 ? [plan >= n ? 'Minder legingen' : 'Extra legingen', nl(Math.abs(plan - n)), `dan vast ${nl(vast, vast % 1 ? 1 : 0)} keer per week`] : ['Problemen', nl(r.problemen.eigen + r.problemen.bewoner), `${r.problemen.klaar} opgelost`]];
-    vakken.forEach(([a, b, c], i) => { const px = 42 + i * 130; d.vlak(px, y, 121, 74, '#f0f4f1').vlak(px, y, 3, 74, k).tekst(px + 13, y + 20, a, { maat: 9.5, kleur: grijs }).tekst(px + 13, y + 45, b, { maat: 20, vet: true }).tekst(px + 13, y + 62, kort(c, 8, false, 104), { maat: 8, kleur: grijs }); }); y += 104;
-    if (vast > 0 && l.length) { d.tekst(42, y, `Vast legen zou in deze periode neerkomen op ${nl(plan)} legingen: ${nl(vast, vast % 1 ? 1 : 0)} keer per week, ${l.length} bakken. Het werden er ${nl(n)}.`, { maat: 10 }); y += 18; }
-    d.tekst(42, y, `Gemelde problemen: ${r.problemen.eigen} door medewerkers en ${r.problemen.bewoner} door bewoners. Daarvan zijn er ${r.problemen.klaar} opgelost.`, { maat: 10 }); y += 32;
-    const kol = [[42, 'Bak'], [282, 'Legingen'], [360, 'Gevuld bij legen'], [434, 'Vult per dag'], [553, 'Keer vol']], tabel = () => { kol.forEach(([px, t], i) => d.tekst(px, y, t, { maat: 8.5, vet: true, kleur: grijs, rechts: i > 0 })); y += 7; d.vlak(42, y, 511, 1, k); y += 15; };
-    if (werk.length) {
-      d.tekst(42, y, l.length ? 'Ander werk' : 'Werk per soort', { maat: 14, vet: true }); y += 20; [[42, 'Soort'], [282, 'Taak'], [434, 'Assets'], [553, 'Keer gedaan']].forEach(([px, t], i) => d.tekst(px, y, t, { maat: 8.5, vet: true, kleur: grijs, rechts: i > 1 })); y += 7; d.vlak(42, y, 511, 1, k); y += 15;
-      for (const w of werk) { if (y > 780) { d.nieuw().vlak(0, 0, 595, 8, k); y = 48; } [[42, TYPES[w.type]?.plural ?? w.type], [282, TAKEN[w.taak]?.[0] ?? w.taak], [434, w.assets], [553, w.aantal]].forEach(([px, t], i) => d.tekst(px, y, t, { maat: 10, rechts: i > 1 })); y += 6; d.vlak(42, y, 511, .5, '#dfe6e1'); y += 14; }
-      y += 18; if (y > 700) { d.nieuw().vlak(0, 0, 595, 8, k); y = 48; }
-    }
-    if (l.length) { d.tekst(42, y, 'Per bak', { maat: 14, vet: true }); y += 20; tabel(); }
-    for (const b of [...l].sort((a, c) => c.vol - a.vol || a.name.localeCompare(c.name, 'nl'))) {
-      if (y > 780) { d.nieuw().vlak(0, 0, 595, 8, k); y = 48; tabel(); }
-      [[42, kort(b.name, 10, false, 178)], [282, b.legingen.length], [360, b.bij === null ? '–' : nl(b.bij) + '%'], [434, b.per_dag === null ? '–' : nl(b.per_dag) + '%'], [553, b.vol]].forEach(([px, t], i) => d.tekst(px, y, t, { maat: 10, rechts: i > 0 })); y += 6; d.vlak(42, y, 511, .5, '#dfe6e1'); y += 14;
-    }
-    if (y > 775) { d.nieuw(); y = 48; }
-    d.tekst(42, y + 10, !l.length ? 'Gebaseerd op wat medewerkers in de app hebben aangetikt.' : 'Gebaseerd op wat medewerkers bij elke leging aantikten: leeg, kwart, half, driekwart of vol. Vult per dag is een schatting.', { maat: 8, kleur: grijs });
-    download(`bor-iot-${maand}-${P.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`, 'application/pdf', d.maak());
+  /** Het logo als jpeg op wit, want een pdf kan niet elk soort plaatje aan. */
+  async function logoJpeg() { if (!x.S.org.logo) return null; try { const i = new Image(); i.src = x.S.org.logo; await i.decode(); const c = Object.assign(document.createElement('canvas'), { width: i.naturalWidth || 400, height: i.naturalHeight || 160 }), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .92); } catch { return null; } }
+  async function rapportPdf(maand, vast, kosten) {
+    const { S, P } = x, r = await x.api('GET', `/maand?project=${P.id}&maand=${maand}${kosten ? '&kosten=1' : ''}`); if (!gebeurd(r)) throw new Error('In deze maand is er nog niets gedaan');
+    const fotos = await maandFotos(r, async id => (await x.api('GET', '/fotos/' + id)).data), b = maandPdf({ r, org: S.org.name, project: P.name, kleur: S.org.kleur ?? KLEUR, logo: await logoJpeg(), fotos, vast, soorten: PROBLEEM });
+    download(`bor-iot-${maand}-${P.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`, 'application/pdf', b);
+  }
+  /** Bij Instellingen: elke maand vanzelf per mail. */
+  const rapportVak = () => x.can('beheerder') && !x.PRE && !x.S.org.zonder?.includes('rapport') && html`<section class="panel"><h2>Maandrapport</h2><p>${x.CLOUD ? 'In de eerste dagen van elke maand krijg je per mail een pdf met wat er is gedaan, foto’s voor en na, opgeloste problemen en kosten.' : 'Een pdf met wat er is gedaan, foto’s voor en na, opgeloste problemen en kosten.'}</p><div id="rapvak"></div><div class="acts"><button class="btn quiet" data-act="maandrapport">${icon('down', 18)}Nu een rapport maken</button></div></section>`;
+  async function toonRapport() {
+    if (!x.CLOUD || !$('#rapvak')) return; const i = await x.api('GET', '/rapportinstel').catch(() => null); if (!i || !$('#rapvak')) return;
+    put($('#rapvak'), html`<form data-form="rapinstel"><label class="check"><input type="checkbox" name="aan" ${i.aan && 'checked'}><span>Elke maand mailen naar alle beheerders</span></label><label class="check"><input type="checkbox" name="kosten" ${i.kosten && 'checked'}><span>Kosten erin zetten</span></label><label>Ook sturen naar<textarea name="mee" rows="2" placeholder="Een adres per regel">${i.mee.join('\n')}</textarea><small>Bijvoorbeeld je opdrachtgever. Hooguit 5 adressen.</small></label><button class="btn">Opslaan</button></form>`);
   }
 
   return {
     printBestelling,
-    geplaatst: id => { const d = x.byId(id); if (heeftCode(d.type) && x.can('code')) return stickers(id, true); open(html`${kop(d.name + ' is geplaatst')}<div class="acts"><button class="btn" data-act="add" data-v="${d.type}">${icon('plus', 18)}Nog een ${TYPES[d.type].label.toLowerCase()}</button><button class="btn quiet" data-act="add">Iets anders plaatsen</button></div>`); }, stijlVak, pushVak, toonPush, naInstellingen() { const f = $('#lfile'); if (f) f.onchange = e => e.target.files[0] && kiesLogo(e.target.files[0]).catch(err => toast(err.message)); toonPush(); },
+    geplaatst: id => { const d = x.byId(id); if (heeftCode(d.type) && x.can('code')) return stickers(id, true); open(html`${kop(d.name + ' is geplaatst')}<div class="acts"><button class="btn" data-act="add" data-v="${d.type}">${icon('plus', 18)}Nog een ${TYPES[d.type].label.toLowerCase()}</button><button class="btn quiet" data-act="add">Iets anders plaatsen</button></div>`); }, stijlVak, pushVak, toonPush, rapportVak, logoJpeg, naInstellingen() { toonRapport(); const f = $('#lfile'); if (f) f.onchange = e => e.target.files[0] && kiesLogo(e.target.files[0]).catch(err => toast(err.message)); toonPush(); },
     act: {
       ...nfc(x), plaat: e => plaat(e.dataset.id),
       stickers: e => stickers(e?.dataset.id),
@@ -183,7 +170,8 @@ export function beheer(x) {
       },
       stijl: async f => { await x.api('PUT', '/stijl', { kleur: f.kleur, logo }); Object.assign(x.S.org, { kleur: f.kleur, logo }); kleed(x.S.org); x.schil(); toast('Huisstijl opgeslagen'); },
       push: async f => { await x.api('POST', '/push', { wat: 'alles' }); toast('Meldingen staan aan'); toonPush(); },
-      rapport: async f => { x.store.set('rapport', { vast: f.vast }); await rapportPdf(f.maand, +f.vast || 0); dlg.close(); toast('Rapport gemaakt'); },
+      rapinstel: async f => { await x.api('PUT', '/rapportinstel', { aan: !!f.aan, kosten: !!f.kosten, mee: f.mee.split(/[\s,;]+/).filter(Boolean) }); toast('Opgeslagen'); },
+      rapport: async f => { x.store.set('rapport', { vast: f.vast }); await rapportPdf(f.maand, +f.vast || 0, !!f.kosten); dlg.close(); toast('Rapport gemaakt'); },
     },
   };
 }

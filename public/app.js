@@ -25,6 +25,7 @@ import { inlezen } from './inlezen.js';
 import { facturen } from './facturen.js';
 import { bestellen } from './plaatjes.js';
 import { assetkosten } from './assetkosten.js';
+import { keuringen } from './keuringen.js';
 import { fotowerk } from './fotos.js';
 import { pushberichten } from './pushberichten.js';
 import { grootscherm } from './grootscherm.js';
@@ -106,12 +107,12 @@ const etaText = d => d.beurt ? d.eta && `${taak(d).toLowerCase()} ${(n => n < 0 
 
 /* ---------- schil ---------- */
 const NAV = [['kaart', 'Kaart', 'map'], ['overzicht', 'Dashboard', 'grid'], ['analyse', 'Analyse', 'chart'], ['meldingen', 'Meldingen', 'bell'], ['rondes', 'Rondes', 'route']];
-const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['assetkosten', 'Kosten per asset', 'chart'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['gebieden', 'Gebieden', 'gebied'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['prijzen', 'Prijzen', 'chart'], ['mail', 'Mail', 'mail'], ['aanvragen', 'Aanvragen', 'kaartje'], ['facturen', 'Facturen', 'kaartje'], ['pushberichten', 'Pushberichten', 'phone'], ['plaatjes', '3D-plaatjes', 'laag'], ['tickets', 'Tickets', 'ticket'], ['scherm', 'Groot scherm', 'monitor'], ['instellingen', 'Instellingen', 'gear']], NIET_DEMO = ['projecten', 'instellingen', 'tickets', 'scherm', 'plaatjes'], magMeer = ([id]) => PRE?.rondleiding && NIET_DEMO.includes(id) || id === 'tickets' && PRE && !PRE.vrij ? false : id === 'gebieden' ? can('beheerder') && !PRE : ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : ['bedrijven', 'prijzen', 'mail', 'aanvragen', 'facturen', 'pushberichten'].includes(id) ? S.me.hoofd : id === 'plaatjes' ? !PRE && can('beheerder') : id === 'scherm' ? !TEL.matches && ziet(id) && S.all.length > 0 : id === 'tickets' ? S.me.hoofd || can('ticket') : ziet(id);
-const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), gebieden: el => perken.scherm(el), bedrijven: el => team.bedrijven(el), prijzen: el => team.prijzen(el), mail: el => brieven.scherm(el), aanvragen: el => post.scherm(el), facturen: el => geldin.scherm(el), plaatjes: el => plaat3.scherm(el), assetkosten: el => duur.scherm(el), pushberichten: el => klop.scherm(el), scherm: el => TEL.matches || !S.all.length ? (location.hash = 'kaart', null) : tv.scherm(el), tickets: el => hulp.scherm(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
+const MEER = [['planning', 'Planning', 'calendar'], ['problemen', 'Problemen', 'let'], ['apparaten', 'Alle assets', 'asset'], ['keuringen', 'Keuringen', 'keur'], ['assetkosten', 'Kosten per asset', 'chart'], ['regels', 'Slimme regels', 'bell'], ['projecten', 'Projecten en gemeentes', 'layers'], ['gebruikers', 'Gebruikers en rollen', 'mensen'], ['gebieden', 'Gebieden', 'gebied'], ['abonnement', 'Abonnement', 'kaartje'], ['bedrijven', 'Bedrijven', 'bedrijf'], ['prijzen', 'Prijzen', 'chart'], ['mail', 'Mail', 'mail'], ['aanvragen', 'Aanvragen', 'kaartje'], ['facturen', 'Facturen', 'kaartje'], ['pushberichten', 'Pushberichten', 'phone'], ['plaatjes', '3D-plaatjes', 'laag'], ['tickets', 'Tickets', 'ticket'], ['scherm', 'Groot scherm', 'monitor'], ['instellingen', 'Instellingen', 'gear']], NIET_DEMO = ['projecten', 'instellingen', 'tickets', 'scherm', 'plaatjes'], magMeer = ([id]) => PRE?.rondleiding && NIET_DEMO.includes(id) || id === 'tickets' && PRE && !PRE.vrij ? false : id === 'gebieden' ? can('beheerder') && !PRE : ['gebruikers', 'abonnement'].includes(id) ? can('beheerder') : ['bedrijven', 'prijzen', 'mail', 'aanvragen', 'facturen', 'pushberichten'].includes(id) ? S.me.hoofd : id === 'plaatjes' ? !PRE && can('beheerder') : id === 'scherm' ? !TEL.matches && ziet(id) && S.all.length > 0 : id === 'tickets' ? S.me.hoofd || can('ticket') : ziet(id);
+const VIEWS = { planning: el => plan.scherm(el), problemen: el => straat.problemen(el), kaart: el => home.kaart(el), navigeer: el => navi.scherm(el, Number(location.hash.split('-')[1])), overzicht, regels, meldingen, apparaten, rondes, instellingen, gebruikers: el => team.scherm(el), gebieden: el => perken.scherm(el), bedrijven: el => team.bedrijven(el), prijzen: el => team.prijzen(el), mail: el => brieven.scherm(el), aanvragen: el => post.scherm(el), facturen: el => geldin.scherm(el), plaatjes: el => plaat3.scherm(el), assetkosten: el => duur.scherm(el), keuringen: el => keur.scherm(el), pushberichten: el => klop.scherm(el), scherm: el => TEL.matches || !S.all.length ? (location.hash = 'kaart', null) : tv.scherm(el), tickets: el => hulp.scherm(el), abonnement: el => team.abonnement(el), apparaat, projecten, analyse: el => groot.analyse(el), meer: el => TEL.matches ? tel.meer(el) : (location.hash = 'instellingen', null) };
 if (PRE?.rondleiding) for (const v of NIET_DEMO) VIEWS[v] = () => { location.hash = 'kaart'; return null; }; // hoort niet in de demo: er is één vast voorbeeldproject
 /** Welk recht hoort bij een scherm. Een scherm dat hier niet staat, mag iedereen openen. */
-const ZIEN = { overzicht: () => TEL.matches ? 'zlijst' : 'zdash', analyse: 'zanalyse', meldingen: 'zmeld', rondes: 'zronde', planning: 'zplan', problemen: 'zprob', apparaten: 'zlijst', regels: 'zregels', projecten: 'zproject', scherm: 'zdash', assetkosten: 'zanalyse' };
-const NIETHULP = ['instellingen', 'tickets', 'gebruikers', 'gebieden', 'abonnement', 'bedrijven', 'prijzen', 'mail', 'aanvragen', 'facturen', 'pushberichten', 'plaatjes', 'assetkosten'];
+const ZIEN = { keuringen: 'werk|zgesch', overzicht: () => TEL.matches ? 'zlijst' : 'zdash', analyse: 'zanalyse', meldingen: 'zmeld', rondes: 'zronde', planning: 'zplan', problemen: 'zprob', apparaten: 'zlijst', regels: 'zregels', projecten: 'zproject', scherm: 'zdash', assetkosten: 'zanalyse' };
+const NIETHULP = ['keuringen', 'instellingen', 'tickets', 'gebruikers', 'gebieden', 'abonnement', 'bedrijven', 'prijzen', 'mail', 'aanvragen', 'facturen', 'pushberichten', 'plaatjes', 'assetkosten'];
 const ziet = id => { if (S.me.hulp && NIETHULP.includes(id)) return false; const r = ZIEN[id]; return !r || can(typeof r === 'function' ? r() : r); };
 const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
 
@@ -303,7 +304,7 @@ function apparaten(el) {
 }
 
 /* ---------- rondes ---------- */
-const R = { type: null, bin: 60, tree: 25, dagen: PRE?.demo ? 0 : 7 };
+const R = { type: null, bin: 60, tree: 25, langs: store.get('slim').langs ?? 7, dagen: PRE?.demo ? 0 : 7 };
 const doneNow = new Set();
 function rondes(el) { return ronde.scherm(el); }
 
@@ -332,7 +333,7 @@ function instellingen(el) {
     ${stijl && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
       ${!CLOUD && !PRE?.vrij && admin && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
       <div class="acts"><button class="btn">Opslaan</button>${!CLOUD && !PRE?.vrij && admin && html`<button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button>`}</div></form></section>`}
-    ${stijl && baas.stijlVak()}${baas.pushVak()}
+    ${baas.rapportVak()}${stijl && baas.stijlVak()}${baas.pushVak()}
     ${!PRE && html`<section class="panel"><h2>Uitleg</h2><p>Loop stap voor stap door de app, met voorbeeldgegevens. Er verandert niets aan jullie eigen gegevens.</p><div class="acts"><a class="btn quiet" href="${uitlegLink()}">${icon('eye', 19)}Bekijk de uitleg</a></div></section>`}
     ${!PRE?.vrij && html`<section class="panel"><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section>`}</div>`);
   baas.naInstellingen();
@@ -367,7 +368,7 @@ function apparaat(el) {
   if (D.tab === 'dashboard') {
     arrange();
     map = makeMap($('#map'), S); draw = markers(map, x => x !== id && openDevice(x)); map.setView([d.lat, d.lng], 17);
-    put($('#b-now'), html`<div id="dnow"></div>${!pub ? html`<div class="acts">${op && gedaan(d) && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${gedaan(d)}</button>`}${op && bin && html`<button class="btn quiet" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${op && gedaan(d) && html`<button class="btn quiet" data-act="fwerk" data-id="${id}">${icon('foto', 19)}Met foto’s</button>`}${can('meld') && html`<button class="btn quiet" data-act="pnieuw" data-id="${id}">Probleem melden</button>`}${eigen && can('code') && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr', 18)}QR-sticker</button><button class="btn quiet" data-act="nfc" data-id="${id}">${icon('nfc', 18)}NFC-tag</button>`}${can('pas') && html`<button class="btn quiet" data-act="aanpassen" data-id="${id}">Aanpassen</button>`}</div>`
+    put($('#b-now'), html`<div id="dnow"></div>${!pub ? html`<div class="acts">${op && gedaan(d) && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${gedaan(d)}</button>`}${op && bin && html`<button class="btn quiet" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${op && gedaan(d) && html`<button class="btn quiet" data-act="fwerk" data-id="${id}">${icon('foto', 19)}Met foto’s</button>`}${keur.mag(d) && ziet('keuringen') && html`<button class="btn quiet" data-act="kropen" data-id="${id}">${icon('keur', 19)}Keuringen</button>`}${can('meld') && html`<button class="btn quiet" data-act="pnieuw" data-id="${id}">Probleem melden</button>`}${eigen && can('code') && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr', 18)}QR-sticker</button><button class="btn quiet" data-act="nfc" data-id="${id}">${icon('nfc', 18)}NFC-tag</button>`}${can('pas') && html`<button class="btn quiet" data-act="aanpassen" data-id="${id}">Aanpassen</button>`}</div>`
       : pub && can('weg') && html`<p>Deze sensor is van ${pub.source}. Naam, plek en metingen komen daar vandaan.</p><div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder uit BOR-IoT</button></div>`}`);
   }
   async function log() {
@@ -398,7 +399,7 @@ function apparaat(el) {
     log();
     if (D.tab !== 'dashboard') return;
     meters.forEach((m, i) => renew($('#b-m-' + i), meter(d.type, m, d.geschat && d.last[m] !== undefined ? Math.round(d.last[m] / 5) * 5 : d.last[m], rules(m), d.geschat ? d.value === undefined ? 'leert nog' : d.gemeld ? 'gemeld' : d.per_dag == null && d.ingevuld ? 'ingevuld' : 'geschat' : d.last_seen)));
-    renew($('#dnow'), html`${badge(d.status, d)}${etaText(d) && d.status !== 'crit' && html`<p class="eta">${etaText(d)[0].toUpperCase() + etaText(d).slice(1)}</p>`}
+    renew($('#dnow'), html`${(S.problemen ?? []).filter(p => p.device === id && p.soort === 'gevaar').map(p => html`<div class="melding crit"><span><b>${p.tekst.startsWith('Keuring: ') ? 'Afgesloten na keuring' : 'Gevaarlijke situatie'}</b><small>${p.tekst.replace(/^Keuring: /, '')}</small></span></div>`)}${badge(d.status, d)}${etaText(d) && d.status !== 'crit' && html`<p class="eta">${etaText(d)[0].toUpperCase() + etaText(d).slice(1)}</p>`}
       ${bin || kaal ? html`<p>${herkomst(d)}</p>` : html`<dl>${metrics.map(m => html`<div><dt>${METRICS[m].label}</dt><dd>${fmt(m, d.last[m])}</dd></div>`)}</dl>`}
       ${S.alerts.filter(a => a.device === id).map(a => html`<p class="alarmline">${badge(a.severity, d)}<span>${alertText(a)}${a.ack_by && ', opgepakt door ' + a.ack_by}</span>${!a.ack_by && op && html`<button class="btn small" data-act="ack" data-id="${a.id}">Oppakken</button>`}</p>`)}`);
     if ($('#b-info')) renew($('#b-info'), groot.bakinfo(d));
@@ -559,10 +560,11 @@ const straat = werk({ get S() { return S; }, get P() { return P; }, get view() {
 const plan = planner({ get S() { return S; }, get P() { return P; }, get view() { return view; }, tel: () => TEL.matches, R, api, can, byId, load, go, foto: (...a) => kiek.knop(...a), visit: e => act.visit(e), open: openDevice, opKaart: id => home.act.opkaart({ dataset: { id } }) });
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
 const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, auto: PRE?.auto, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
-const rbord = rittenbord({ get S() { return S; }, get P() { return P; }, tel: () => TEL.matches, R, api, can, byId, refresh });
-const ronde = rondrit({ go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, bord: el => rbord.scherm(el), eigen: () => straat.eigen(), open: openDevice, rijd: ids => navi.ronde(ids) });
+const rbord = rittenbord({ get S() { return S; }, get P() { return P; }, tel: () => TEL.matches, R, api, can, byId, refresh, etaText });
+const ronde = rondrit({ store, go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, bord: el => rbord.scherm(el), eigen: () => straat.eigen(), open: openDevice, rijd: ids => navi.ronde(ids) });
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load, kijkAls });
 const kiek = fotowerk({ get S() { return S; }, get view() { return view; }, PRE, api, byId, load, visit: e => act.visit(e) }), plaat3 = bestellen({ get S() { return S; }, api, can, load, print: b => baas.printBestelling(b) }), duur = assetkosten({ get S() { return S; }, get P() { return P; }, PRE, api, can });
+const keur = keuringen({ get S() { return S; }, get P() { return P; }, get view() { return view; }, PRE, api, can, byId, load, logo: () => baas.logoJpeg() });
 const perken = gebieden({ get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, api, can, load });
 const telOp = (k, n) => { tellers[k] = n; tellen(); };
 const hulp = tickets({ get S() { return S; }, PRE, api, load, balk: () => hulpbalk(), tel: telOp });
@@ -571,7 +573,7 @@ const brieven = mail({ get S() { return S; }, api, tel: () => TEL.matches });
 const post = aanvragen({ get S() { return S; }, PRE, api, tel: telOp, klant: (...a) => team.klant(...a), zetKlaar: o => team.zetKlaar(o) });
 const geldin = facturen({ get S() { return S; }, api }), klop = pushberichten({ get S() { return S; }, api }), tv = grootscherm({ get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, ziet, byId });
 const home = thuis({ eigenGebied: () => S.gebieden?.some(g => g.leden.includes(String(S.me.id))) ?? false, get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
-Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, rbord.act, straat.act, plan.act, baas.act, team.act, post.act, brieven.act, hulp.act, lees.act, geldin.act, kiek.act, plaat3.act, duur.act, klop.act, tv.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
+Object.assign(act, tel.act, groot.act, home.act, navi.act, ronde.act, rbord.act, straat.act, plan.act, baas.act, team.act, post.act, brieven.act, hulp.act, lees.act, geldin.act, kiek.act, plaat3.act, duur.act, keur.act, klop.act, tv.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));
 document.addEventListener('click', async ev => {
@@ -614,7 +616,7 @@ document.addEventListener('submit', async ev => {
   const b = ev.submitter ?? $('button:not([type=button])', el); b.disabled = true;
   try { await form[el.dataset.form]({ ...Object.fromEntries(new FormData(el)), ...(b?.name && { [b.name]: b.value }) }, el); } catch (e) { toast(e.message); } finally { b.disabled = false; }
 });
-Object.assign(form, post.form, brieven.form, hulp.form, rbord.form, straat.form, plan.form, baas.form, team.form, geldin.form, plaat3.form, duur.form);
+Object.assign(form, post.form, brieven.form, hulp.form, rbord.form, straat.form, plan.form, baas.form, team.form, geldin.form, plaat3.form, duur.form, keur.form);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { view?.resize?.(); }, 200); });
 
 /* ---------- inloggen ---------- */

@@ -98,7 +98,8 @@ const kast = user => { const grens = user.org ? perk(user) : null; return {
   weg: (s, id) => { run('DELETE FROM zaken WHERE soort = ? AND id = ? AND org = ?', s, String(id), user.org); changed(user.org); },
   foto: id => JSON.parse((get("SELECT data FROM zaken WHERE soort = 'fotos' AND id = ? AND org = ?", String(id), user.org) ?? need(false, 'Deze foto is er niet meer', 404)).data).data,
   bestellingen: alle => alleBestellingen(alle ? undefined : user.org), bestelling: leesBestelling, maakBestelling: (id, o) => maakBestelling({ ...o, id, org: user.org, ts: Date.now() }), wijzigBestelling, orgnaam: () => get('SELECT name FROM orgs WHERE id = ?', user.org).name,
-  plaatprijs: () => tariefVanHoofd().plaatje, kosteninstel: () => leesInstel('kosten' + user.org), zetKosteninstel: o => zetInstel('kosten' + user.org, o),
+  plaatprijs: () => tariefVanHoofd().plaatje, kosteninstel: () => leesInstel('kosten' + user.org), zetKosteninstel: o => zetInstel('kosten' + user.org, o), instel: async naam => leesInstel(naam + user.org), zetInstel: (naam, o) => zetInstel(naam + user.org, o),
+  van: async (s, id) => all("SELECT * FROM zaken WHERE org = ? AND soort = ? AND json_extract(data, '$.device') = ?", user.org, s, id).map(zaak),
   stijl: o => { run('UPDATE orgs SET stijl = ? WHERE id = ?', JSON.stringify(o), user.org); changed(user.org); },
   bezoeken: van => bezoeken(user.org, van - 14 * 864e5),
 }; };

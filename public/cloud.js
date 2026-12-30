@@ -217,7 +217,7 @@ const kistje = () => ({
   zet: async (soort, id, o) => {
     if (soort === 'fotos' && await bestanden.zet(L.org, id, o.data)) return;
     try { await wacht(F.setDoc(plekVan(soort, id), { ...vul(o), ...(soort === 'borden' && { org: L.org, ...TIJD() }) })); if (soort === 'borden') meteen('b', id, { ...o, org: L.org }); } // al aangekomen bij een eerdere poging? dan is het goed
-    catch (e) { if (e.code !== 'permission-denied' || !['fotos', 'problemen'].includes(soort) || !(await F.getDoc(plekVan(soort, id))).exists()) throw e; }
+    catch (e) { if (e.code !== 'permission-denied' || !['fotos', 'problemen', 'keuringen'].includes(soort) || !(await F.getDoc(plekVan(soort, id))).exists()) throw e; }
   },
   wijzig: async (soort, id, o) => { await wacht(F.updateDoc(plekVan(soort, id), { ...vul(o), ...(soort === 'borden' && TIJD()) })); if (soort === 'borden') meteen('b', id, o); },
   weg: async (soort, id) => { if (soort === 'fotos') await bestanden.weg(L.org, id); if (soort !== 'borden') return wacht(F.deleteDoc(plekVan(soort, id))); const batch = F.writeBatch(db); batch.delete(plekVan(soort, id)); briefje(batch, 'b', id); await wacht(batch.commit()); meteen('b', id); },
@@ -225,6 +225,7 @@ const kistje = () => ({
   bestellingen: async alle => (await wacht(F.getDocs(alle ? F.collection(db, 'bestellingen') : F.query(F.collection(db, 'bestellingen'), F.where('org', '==', L.org))))).docs.map(d => ({ ...d.data(), id: d.id, ts: ms(d.data().ts) ?? Date.now() })), bestelling: async id => (await wacht(F.getDoc(F.doc(db, 'bestellingen', id)))).data() ?? null,
   maakBestelling: (id, o) => wacht(F.setDoc(F.doc(db, 'bestellingen', id), { ...o, org: L.org, ts: F.serverTimestamp() })), wijzigBestelling: (id, o) => wacht(F.updateDoc(F.doc(db, 'bestellingen', id), o)), orgnaam: () => L.info.name,
   plaatprijs: async () => (await wacht(F.getDoc(F.doc(db, 'openbaar', 'prijzen')))).data()?.plaatje ?? TARIEF.plaatje, kosteninstel: async () => (await wacht(F.getDoc(docIn('instel', 'kosten')))).data() ?? null, zetKosteninstel: o => wacht(F.setDoc(docIn('instel', 'kosten'), o)),
+  instel: async naam => (await wacht(F.getDoc(docIn('instel', naam)))).data() ?? null, zetInstel: (naam, o) => wacht(F.setDoc(docIn('instel', naam), o)), van: async (soort, id) => uit(await wacht(F.getDocs(F.query(...bron(soort), F.where('device', '==', id))))),
   stijl: o => wacht(F.setDoc(F.doc(db, 'stijl', L.org), { ...o, naam: L.info.name })),
   oud: async (soort, voor) => uit(await wacht(F.getDocs(F.query(...bron(soort), F.where('klaar_ts', '<', F.Timestamp.fromMillis(voor)), F.orderBy('klaar_ts', 'desc'), F.limit(100))))),
   bezoeken: async (van, tot) => { // ouder dan een half jaar staat niet in deze browser
@@ -249,7 +250,7 @@ async function ruimOp() {
 
 /* ---------- zonder internet: werk bewaren en later versturen ---------- */
 let wachtrij = [], bezigRij = null;
-const WACHTBAAR = /^\/(devices\/\d+\/visit|problemen|problemen\/\d+\/klaar|klussen\/\d+\/klaar|alerts\/[\w-]+\/ack)$/;
+const WACHTBAAR = /^\/(devices\/\d+\/visit|problemen|problemen\/\d+\/klaar|klussen\/\d+\/klaar|alerts\/[\w-]+\/ack|keuringen\/\d+)$/;
 const rijGelezen = winkel('readonly', k => k.get('wachtrij')).then(r => { wachtrij = r ?? []; if (wachtrij.length) setTimeout(() => dispatchEvent(new CustomEvent('bor-rij', { detail: wachtrij.length })), 600); });
 const rijBewaar = () => winkel('readwrite', k => k.put(wachtrij, 'wachtrij'));
 async function achteraan(pad, body) {

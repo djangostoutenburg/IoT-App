@@ -6,7 +6,7 @@ import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebas
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtAfhaken, berichtBestelklaar, berichtBestelling, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtLaat, berichtMailfout, berichtProbleem, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtAfhaken, berichtBestelklaar, berichtBestelling, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtLaat, berichtMailfout, berichtRapportfout, berichtProbleem, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 import { perkVan } from './shared/gebied.js';
@@ -16,6 +16,7 @@ import { isStil, keusVan, magUit, naStilte, wachtNog } from './shared/pushkeus.j
 import { plusDag } from './shared/plan.js';
 import { opslag } from './factuur.js';
 import { telAlles } from './gebruik.js';
+import { maandRonde } from './rapport.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
 const db = getFirestore(), geheim = db.doc('geheim/push');
@@ -99,9 +100,11 @@ export const bestelling = onDocumentCreated('bestellingen/{id}', e => naarHoofd(
 export const bestelklaar = onDocumentUpdated('bestellingen/{id}', async e => { const b = e.data.after.data(); if (b.status === 'verstuurd' && e.data.before.data().status !== 'verstuurd') await stuur(b.org, berichtBestelklaar(b), () => true, 'beheerder'); });
 /** Facturen: elk uur overdag kijken of er een aan de beurt is. */
 const factuurpost = async (soort, f) => { try { await stuur(String(f.org), berichtFactuur(f), () => true, 'beheerder'); } catch (e) { console.warn('Bericht bij factuur', e.message); } };
-export const facturen = onSchedule({ schedule: '10 * * * *', timeZone: 'Europe/Amsterdam', timeoutSeconds: 540 }, async () => {
-  const { uur, datum } = nlTijd(Date.now()); if (uur < 8 || uur >= 20) return; const uit = await factuurRonde(opslag(db, factuurpost)); if (uit.fout) await naarHoofd(berichtMailfout(uit.fout));
+export const facturen = onSchedule({ schedule: '10 * * * *', timeZone: 'Europe/Amsterdam', timeoutSeconds: 540, memory: '512MiB' }, async () => {
+  const begin = Date.now(), { uur, datum } = nlTijd(begin); if (uur < 8 || uur >= 20) return; const uit = await factuurRonde(opslag(db, factuurpost)); if (uit.fout) await naarHoofd(berichtMailfout(uit.fout));
   if (uur === 9) for (const f of (await db.collection('facturen').where('verval', '==', plusDag(datum, -1)).get()).docs) if (f.data().status === 'open') await naarHoofd(berichtLaat(f.data()));
+  // De eerste dagen van de maand: het rapport over de vorige maand naar elke klant.
+  if (Number(datum.slice(8)) <= 4) try { const fout = await maandRonde(db, datum, begin + 7 * 6e4); if (fout && uur === 9) await naarHoofd(berichtRapportfout(fout)); } catch (e) { console.warn('Maandrapport', e.message); }
 });
 /** Een knop van het hoofdaccount bij Facturen. De uitslag komt in hetzelfde document. */
 export const factuurknop = onDocumentWritten({ document: 'factuurtaak/{uid}', timeoutSeconds: 300 }, async e => {

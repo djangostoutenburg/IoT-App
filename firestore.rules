@@ -113,7 +113,8 @@ service cloud.firestore {
         allow create: if (recht(org, 'vrij') || recht(org, 'ronde')) && vers() && request.resource.data.keys().hasOnly(['naam', 'project', 'stops', 'dag', 'voor', 'voor_naam', 'by', 'ts', 'status']) && tekst(request.resource.data.naam, 80)
           && request.resource.data.stops is list && request.resource.data.stops.size() <= 100 && request.resource.data.status == 'open' && (zelf(org, request.resource.data.voor) || recht(org, 'ronde')) && dag();
         allow update: if ((recht(org, 'vrij') || recht(org, 'ronde') || (recht(org, 'werk') && zelf(org, resource.data.voor))) && afgerond())
-          || (recht(org, 'ronde') && resource.data.status == 'open' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam', 'dag', 'voor', 'voor_naam']) && tekst(request.resource.data.naam, 80) && tekst(request.resource.data.voor_naam, 120) && tekst(request.resource.data.voor, 128) && dag());
+          || (recht(org, 'ronde') && resource.data.status == 'open' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam', 'dag', 'voor', 'voor_naam']) && tekst(request.resource.data.naam, 80) && tekst(request.resource.data.voor_naam, 120) && tekst(request.resource.data.voor, 128) && dag())
+          || (recht(org, 'ronde') && resource.data.status == 'open' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stops']) && request.resource.data.stops is list && request.resource.data.stops.size() > 0 && resource.data.stops.hasAll(request.resource.data.stops) && request.resource.data.stops.size() < resource.data.stops.size()); // alleen stops eruit
         allow delete: if mijnrecht(org, 'weg') || mijnrecht(org, 'ronde') || (mijnrecht(org, 'vrij') && resource.data.voor == request.auth.uid);
         function dag() { let r = request.resource.data; return !('dag' in r) || (r.dag is string && r.dag.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')); }
       }
@@ -125,6 +126,22 @@ service cloud.firestore {
         allow delete: if mijnrecht(org, 'ronde') || mijnrecht(org, 'weg');
         function metFoto() { return klaarmet(['status', 'klaar_by', 'klaar_ts', 'foto']) && request.resource.data.foto in ['v', 'n', 'vn']; }
         function klus() { let k = request.resource.data; return k.titel is string && k.titel.size() <= 80 && k.notitie is string && k.notitie.size() <= 300 && k.dag is string && k.dag.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && k.voor is string && k.voor.size() <= 128 && k.voor_naam is string && k.voor_naam.size() <= 120; }
+      }
+      // Keuringen van speeltoestellen. Eén keer schrijven en daarna nooit meer wijzigen of weghalen: het is een logboek.
+      match /keuringen/{id} {
+        allow read: if lid(org);
+        allow create: if mijnrecht(org, 'werk') && vers() && request.resource.data.keys().hasOnly(['device', 'project', 'soort', 'dag', 'punten', 'gebreken', 'uitslag', 'tekst', 'bureau', 'by', 'ts']) && request.resource.data.soort in ['visueel', 'functie', 'jaar'] && request.resource.data.uitslag in ['goed', 'let', 'dicht'] && request.resource.data.dag is string && request.resource.data.dag.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && request.resource.data.punten is map && request.resource.data.punten.size() <= 20 && request.resource.data.gebreken is list && request.resource.data.gebreken.size() <= 12 && request.resource.data.tekst is string && request.resource.data.tekst.size() <= 500 && request.resource.data.bureau is string && request.resource.data.bureau.size() <= 80 && toestel(request.resource.data);
+        function toestel(k) { let d = get(/databases/$(db)/documents/orgs/$(org)/devices/$(string(k.device))).data; return d.project == k.project && d.type in ['speeltoestel', 'zandbak', 'sport', 'veld'] && binnen(org, d); }
+      }
+      // Hoe vaak er gekeurd wordt, en wie elke maand het rapport krijgt. In dat laatste staan e-mailadressen: alleen voor de beheerder.
+      match /instel/keuring {
+        allow get: if lid(org);
+        allow create, update: if beheert(org) && loopt() && request.resource.data.keys().hasOnly(['visueel', 'functie', 'jaar']) && request.resource.data.visueel is int && request.resource.data.functie is int && request.resource.data.jaar is int;
+      }
+      match /instel/rapport {
+        allow get: if beheert(org);
+        allow create, update: if beheert(org) && loopt() && request.resource.data.keys().hasOnly(['aan', 'kosten', 'mee']) && request.resource.data.aan is bool && request.resource.data.kosten is bool && request.resource.data.mee is list && request.resource.data.mee.size() <= 5;
       }
       // Wat werk, materiaal en een nieuwe asset kosten. Alleen de beheerder vult het in.
       match /instel/kosten {
