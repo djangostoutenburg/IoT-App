@@ -57,6 +57,9 @@ export function bereidVoor() {
     return { platen, vel: await doek(vel), wolk };
   })().catch(e => { klaargezet = null; throw e; });
 }
+/** Geeft het geheugen terug, behalve als het grote scherm de stad nog gebruikt. */
+let inGebruik = 0;
+const ruimOp = () => { if (inGebruik) return; klaargezet?.then(p => [...p.platen.map(y => y.c), p.vel].forEach(c => { c.width = 0; }), () => {}); klaargezet = null; };
 export const stil = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Waar de rit is gebleven. Het inlogscherm en de film delen dit, zodat de film verdergaat waar het inlogscherm was. */
@@ -90,7 +93,7 @@ function rit(cv, { platen, vel, wolk }, q, { tempo = 1, tot = DUUR, rechts = () 
       if (!q.cam) q.cam = [cx, cy]; else { const k = 1 - Math.exp(-dt * 6); q.cam = binnen(q.cam[0] + (cx - q.cam[0]) * k, q.cam[1] + (cy - q.cam[1]) * k); }
       const cam = q.cam, beeldvak = [cam[0] - mid / z, cam[1] - hh, cam[0] + (b - mid) / z, cam[1] + hh]; x.setTransform(d * z, 0, 0, d * z, d * (mid - cam[0] * z), d * (h / 2 - cam[1] * z)); x.imageSmoothingQuality = 'low';
       for (const p of platen) if (p.x < beeldvak[2] && p.x + p.b > beeldvak[0]) x.drawImage(p.c, p.x, 0, p.b, p.h);
-      leven(x, vel, q.T, beeldvak, [wx + wy, () => { karretje(x, wx, wy, wz, q.hoek, helling, q.wiel, q.T); }]);
+      leven(x, vel, q.T, beeldvak, [[wx + wy, () => { karretje(x, wx, wy, wz, q.hoek, helling, q.wiel, q.T); }]]);
       for (const o of STOPS) werk(x, o, t - o.t); meeuwen(x, t, beeldvak); wolken(x, wolk, q.T, beeldvak);
       OPVOLG.forEach(o => pin(x, o, t, z, beeldvak[2] - r / z, beeldvak[0])); requestAnimationFrame(beeld);
     };
@@ -117,8 +120,38 @@ export async function speel(daarna) {
   removeEventListener('keydown', toets); knop.remove();
   try { await daarna(); } finally {
     await new Promise(r => setTimeout(r, 200)); doek.classList.add('weg');
-    setTimeout(() => { doek.remove(); klaargezet?.then(p => [...p.platen.map(y => y.c), p.vel].forEach(c => { c.width = 0; }), () => {}); klaargezet = null; }, 900); // geeft het geheugen terug
+    setTimeout(() => { doek.remove(); ruimOp(); }, 900);
   }
+}
+
+/** De stad die blijft leven, voor het grote scherm. De camera staat stil. q.karren: per ronde { deel, zet(x, y) }, het karretje rijdt naar dat deel van de weg door het park.
+ *  q.licht: 'dag', 'schemer' of 'nacht'. Stopt vanzelf als het doek van de pagina is. */
+const BEGIN = WEG.find(p => p[0] < -2)[2], TUSSEN = 9;
+export async function stad(cv, q) {
+  inGebruik++;
+  try {
+    const { platen, vel, wolk } = await bereidVoor(), x = cv.getContext('2d', { alpha: false }), rustig = stil(), gloed = document.createElement('canvas'); gloed.width = gloed.height = 128;
+    { const w = gloed.getContext('2d'), g = w.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,120,.85)'); g.addColorStop(.3, 'rgba(255,190,90,.32)'); g.addColorStop(1, 'rgba(255,180,80,0)'); w.fillStyle = g; w.fillRect(0, 0, 128, 128); }
+    let vorige = 0, T = 20, fijn = 1.5, traag = 0, teller = 0;
+    await new Promise(ok => {
+      const beeld = nu => {
+        if (!cv.isConnected) return ok(); requestAnimationFrame(beeld); if (vorige && nu - vorige < (rustig ? 1000 : 31)) return; // dertig beelden per seconde is genoeg en spaart de computer achter de tv
+        const echt = vorige ? (nu - vorige) / 1000 : 0, dt = Math.min(.1, echt); vorige = nu; if (!rustig) T += dt;
+        if (echt > .05 && echt < 1) traag++; if (++teller >= 60) { if (traag > 20 && fijn > .7) fijn = Math.max(.7, fijn - .3); traag = teller = 0; }
+        const b = cv.clientWidth, h = cv.clientHeight, d = Math.min(devicePixelRatio || 1, fijn); if (!b || !h) return; if (cv.width !== Math.round(b * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(b * d); cv.height = Math.round(h * d); }
+        const boven = h * .1, z = Math.max((h - boven) / VAK.h, b / VAK.b), links = klem(350 - .53 * b / z, VAK.x, VAK.x + VAK.b - b / z), vak = [links, 0, links + b / z, VAK.h]; x.setTransform(d * z, 0, 0, d * z, -links * z * d, boven * d); x.imageSmoothingQuality = 'low';
+        for (const p of platen) if (p.x < vak[2] && p.x + p.b > vak[0]) x.drawImage(p.c, p.x, 0, p.b, p.h);
+        const n = q.karren.length, ruim = LANG - 2 - BEGIN - Math.max(0, n - 1) * TUSSEN;
+        const karren = q.karren.map((k, i) => { // wie evenver is, rijdt achter elkaar
+          const doel = BEGIN + ruim * k.deel + (n - 1 - i) * TUSSEN, st = k.s ??= doel; k.s += rustig ? doel - st : klem(doel - st, -dt * 9, dt * 5); const [wx, wy] = plek(k.s), a = plek(k.s - 1.3), v = plek(k.s + 1.3); k.zet(...((p => [(p[0] - links) * z, p[1] * z + boven])(P(wx, wy, 3))));
+          return [wx + wy, () => karretje(x, wx, wy, 0, Math.atan2(v[1] - a[1], v[0] - a[0]), 0, k.s, T)]; });
+        leven(x, vel, T, vak, karren); if (q.licht === 'dag') return wolken(x, wolk, T, vak);
+        x.save(); x.globalCompositeOperation = 'multiply'; x.fillStyle = q.licht === 'nacht' ? '#4a5f9c' : '#f0b391'; x.fillRect(vak[0], 0, vak[2] - vak[0], VAK.h); x.globalCompositeOperation = 'lighter'; x.globalAlpha = q.licht === 'nacht' ? 1 : .55;
+        for (const [naam, a, c] of DELEN) if (naam === 'lamp') { const [px, py] = P(a, c, 5.6); if (px > vak[0] - 90 && px < vak[2] + 90) x.drawImage(gloed, px - 85, py - 85, 170, 170); } x.restore();
+      };
+      requestAnimationFrame(beeld);
+    });
+  } finally { inGebruik--; setTimeout(() => { if (!document.querySelector('.poster canvas,.film')) ruimOp(); }, 1500); }
 }
 
 /* ---------- wat er beweegt ---------- */
@@ -133,8 +166,8 @@ const LOPERS = [[[-31, -4.6], [-3, -4.6], 15, '#ffb21a'], [[-3, -5.2], [-26, -5.
 const BOTEN = [[0, -50, 2.2, 22], [1, -27, 8, 14], [2, 26, 7, 18]], ruis = n => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
 const GLANS = Array.from({ length: 110 }, (_, i) => { const x = -105 + ruis(i) * 190; return { x: x > -2 && x < 24 ? x + 30 : x, y: 1 + ruis(i + 200) * 10.5, l: .8 + ruis(i + 400) * 3.4, f: ruis(i + 600) * 6.3 }; });
 /** Tekent alles wat los staat of beweegt van achter naar voren, met het karretje er op zijn plek tussen. */
-function leven(x, vel, T, [x0, y0, x1, y1], kar) {
-  const l = [kar], ziet = ([a, b]) => a > x0 - 130 && a < x1 + 130 && b > y0 - 60 && b < y1 + 150;
+function leven(x, vel, T, [x0, y0, x1, y1], karren) {
+  const l = [...karren], ziet = ([a, b]) => a > x0 - 130 && a < x1 + 130 && b > y0 - 60 && b < y1 + 150;
   const deel = (naam, a, b) => { const [vx, vy, br, ho, l0, b0] = VEL[naam]; x.drawImage(vel, vx * SCHAAL, vy * SCHAAL, br * SCHAAL, ho * SCHAAL, a - l0, b - b0, br, ho); };
   x.lineCap = 'round'; x.strokeStyle = '#fff'; x.lineWidth = 1.5; // licht op het water
   for (const g of GLANS) { const [a, b] = P(g.x, g.y, -1.6); if (!ziet([a, b])) continue; const op = Math.sin(T * 1.7 + g.f); if (op <= 0) continue; x.globalAlpha = op * .6; x.beginPath(); x.moveTo(a, b); x.lineTo(...P(g.x + g.l * (.6 + op * .4), g.y, -1.6)); x.stroke(); }
