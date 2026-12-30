@@ -8,12 +8,16 @@ import { legingRapport } from './schatting.js';
 import { nlTijd } from './toets.js';
 import { taakVan, heelKlaar } from './beurt.js';
 import { BUITEN, magGeven } from './gebied.js';
+import { bestelRoutes } from './bestel.js';
+import { kostenRoutes } from './assetkosten.js';
+import { isFoto } from './foto.js';
 import { dagVan, isDag, planRoutes, tussenDagen } from './plan.js';
 
 export const PROBLEEM = { kapot: 'Kapot of beschadigd', gevaar: 'Gevaarlijke situatie', groen: 'Dode takken of zieke plant', vol: 'Vol', naast: 'Afval ernaast', vies: 'Vies', graffiti: 'Graffiti of stickers', anders: 'Iets anders' };
 /** Wat er aan deze soort asset kan mankeren. Zonder soort: een plek op de kaart. */
 export const problemenVan = type => type === 'tree' || type && TYPES[type]?.groep === 'groen' ? ['groen', 'gevaar', 'kapot', 'vies', 'anders'] : TYPES[type]?.groep === 'afval' ? ['vol', 'kapot', 'naast', 'graffiti', 'anders'] : type ? ['kapot', 'gevaar', 'vies', 'graffiti', 'anders'] : ['kapot', 'gevaar', 'groen', 'naast', 'vies', 'graffiti', 'anders'];
-export const KLEUR = '#14803a', FOTO_MAX = 480e3, LOGO_MAX = 45e3;
+export { FOTO_MAX, zetFotos } from './foto.js';
+export const KLEUR = '#14803a', LOGO_MAX = 45e3;
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 const tekst = (v, max, wat) => { v = String(v ?? '').trim(); need(v.length <= max, `${wat} is te lang, houd het onder ${max} tekens`); return v; };
 export const leesBord = v => /^[0-9A-Z]{16}$/.test(v ?? '') ? v : null;
@@ -61,13 +65,14 @@ const hier = (k, id, bewoner) => { if (!k.perk) return; const p = k.open(bewoner
 
 /** [methode, pad, rol, afhandeling(kast, id, invoer, vraag)] */
 export const extraRoutes = [
-  ...planRoutes,
+  ...planRoutes, ...bestelRoutes, ...kostenRoutes,
+  ['GET', /^\/fotos\/(\w{2,24}[vn])$/, 'zgesch|zplan', async (k, id) => ({ data: await k.foto(id) })], // voor (v) of na (n) het werk
   ['POST', /^\/problemen$/, 'meld', async (k, _, b) => {
     const { soort, tekst: t } = bewonerMelding(b), d = b.device && k.devices().find(x => x.id === b.device), p = d?.project ?? k.projects().find(x => x.id === b.project)?.id;
     need(p, 'Project niet gevonden'); const lat = d?.lat ?? b.lat, lng = d?.lng ?? b.lng;
     need(Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180, 'Kies de plek op de kaart'); need(d || !k.perk || k.perk({ lat, lng }), BUITEN);
     need(soort !== 'anders' || t, 'Vertel kort wat er aan de hand is');
-    need(!b.foto || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.foto) && b.foto.length <= FOTO_MAX), 'Deze foto kan niet gebruikt worden');
+    need(!b.foto || isFoto(b.foto), 'Deze foto kan niet gebruikt worden');
     const id = /^\d{1,17}$/.test(b.id ?? '') ? Number(b.id) : k.id();
     if (b.foto) await k.zet('fotos', id, { data: b.foto, by: k.me.name, ts: k.NU });
     await k.zet('problemen', id, { soort, tekst: t, project: p, device: d?.id ?? null, lat, lng, foto: !!b.foto, by: k.me.name, ts: k.NU, status: 'open' });

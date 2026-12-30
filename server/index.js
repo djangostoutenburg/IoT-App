@@ -85,7 +85,7 @@ export const server = http.createServer(async (req, res) => {
       if (!heeft(user, r.role)) throw new Fail(403, 'Hiervoor heb je geen rechten');
       if (user.nieuw >= 2 && !['/api/state', '/api/password', '/api/logout'].includes(url.pathname)) throw new Fail(403, 'Kies eerst een eigen wachtwoord');
     }
-    const body = req.method === 'GET' ? {} : await readBody(req, user && url.pathname === '/api/problemen' ? 600e3 : undefined); // een foto mag groter zijn
+    const body = req.method === 'GET' ? {} : await readBody(req, user && url.pathname === '/api/problemen' ? 600e3 : user && /^\/api\/(devices\/\d+\/visit|klussen\/\d+\/klaar)$/.test(url.pathname) ? 1100e3 : undefined); // een foto mag groter zijn
     // Achter een eigen proxy staat het echte adres achteraan in x-forwarded-for.
     const ip = process.env.TRUST_PROXY === '1' ? (req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() : req.socket.remoteAddress;
     const out = await r.fn({ req, res, user, body, ip, id: r.re.exec(url.pathname)[1], query: url.searchParams, setCookie: c => res.setHeader('set-cookie', c) });

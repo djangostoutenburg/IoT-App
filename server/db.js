@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS hulpvraag(uid TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS hulp(org INTEGER PRIMARY KEY REFERENCES orgs ON DELETE CASCADE, uid TEXT NOT NULL, naam TEXT NOT NULL, ticket TEXT NOT NULL, doen INTEGER NOT NULL, tot INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS offertes(id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS facturen(id TEXT PRIMARY KEY, org INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bestellingen(id TEXT PRIMARY KEY, org INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS instel(id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mail(id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS interesse(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, data TEXT NOT NULL);
@@ -62,8 +63,9 @@ add('orgs', 'public_on', 'INTEGER NOT NULL DEFAULT 0');
 add('orgs', 'sensor', 'TEXT');
 add('orgs', 'stijl', 'TEXT'); add('orgs', 'rollen', 'TEXT'); add('orgs', 'abo', 'TEXT'); add('orgs', 'dicht', 'INTEGER NOT NULL DEFAULT 0'); add('users', 'uit', 'INTEGER NOT NULL DEFAULT 0');
 add('users', 'nieuw', 'INTEGER NOT NULL DEFAULT 0'); // 2: eerst een eigen wachtwoord, dan de uitleg. 1: nog de uitleg. 3: alleen een nieuw wachtwoord
+add('users', 'gezien', 'INTEGER'); // wanneer iemand de app het laatst opende
 add('devices', 'gezet', 'INTEGER');
-add('visits', 'vol', 'INTEGER'); add('visits', 'kijk', 'INTEGER'); add('visits', 'vak', 'TEXT'); add('visits', 'heel', 'INTEGER');
+add('visits', 'vol', 'INTEGER'); add('visits', 'kijk', 'INTEGER'); add('visits', 'vak', 'TEXT'); add('visits', 'heel', 'INTEGER'); add('visits', 'foto', 'TEXT');
 add('devices', 'source', 'TEXT');
 add('projects', 'zoom', 'INTEGER');
 add('devices', 'project', 'INTEGER REFERENCES projects ON DELETE CASCADE');

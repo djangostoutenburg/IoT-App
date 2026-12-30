@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alleGegevens, creditFactuur, erbij, ibanGoed, instelVan, klantVan, mailVan, ontbreekt, standVan, totaal, vastPerMaand, volgendeFactuur, vooruit } from '../shared/factuur.js';
+import { alleGegevens, creditFactuur, erbij, herinnerDag, herinnerVan, ibanGoed, instelVan, klantVan, mailVan, ontbreekt, standVan, totaal, vastPerMaand, volgendeFactuur, vooruit } from '../shared/factuur.js';
 import { brief, factuurRonde, factuurtaak } from '../shared/factuurwerk.js';
+import { efactuur, kanE } from '../shared/efactuur.js';
 import { factuurPdf } from '../shared/factuurpdf.js';
 import { dagVan } from '../shared/plan.js';
 
@@ -46,12 +47,12 @@ test('de pdf en de mail kloppen, ook zonder btw', () => {
 
 /** Een opslag in het geheugen, zoals functions/factuur.js en server/factuur.js. */
 function kast(o = {}) {
-  const f = new Map(), c = { x: contract() }; let nr = null; const verstuurd = [], gemeld = [];
-  return { f, c, verstuurd, gemeld, eigenMail: 'ik@x.nl', gegevens: async () => geg, klanten: async () => Object.keys(c), teVersturen: async () => [...f.values()].filter(y => ['wacht', 'bezig', 'fout'].includes(y.mail.status)), link: id => 'https://x.nl/?f=' + id, meld: async (s, y) => { gemeld.push([s, y.nr]); }, mailer: async () => async m => { verstuurd.push(m); },
-    tx: async ({ org: i, factuur }, fn) => { const u = fn({ org: i && { ...org, id: i }, contract: c[i] ?? null, nr, factuur: f.get(factuur) ?? null, dubbel: [...f.values()].some(y => y.org === i && y.soort === 'factuur' && y.status !== 'credit' && y.periode.van === c[i]?.factuur.volgende) }); if (!u) return null; if (u.nr) nr = u.nr; if (u.contract) c[i] = u.contract; if (u.nieuw) f.set(u.nieuw.id, u.nieuw); if (u.wijzig) f.set(factuur, { ...f.get(factuur), ...u.wijzig }); return u; }, ...o };
+  const f = new Map(), b = new Map(), c = { x: contract() }; let nr = null; const verstuurd = [], gemeld = [];
+  return { f, b, c, verstuurd, gemeld, eigenMail: 'ik@x.nl', gegevens: async () => geg, klanten: async () => Object.keys(c), teVersturen: async () => [...f.values()].filter(y => ['wacht', 'bezig', 'fout'].includes(y.mail.status)), openstaand: async () => [...f.values()].filter(y => y.status === 'open'), bestelling: async id => b.get(id) ?? null, link: id => 'https://x.nl/?f=' + id, meld: async (s, y) => { gemeld.push([s, y.nr]); }, mailer: async () => async m => { verstuurd.push(m); },
+    tx: async ({ org: i, factuur, bestelling }, fn) => { const u = fn({ org: i && { ...org, id: i }, contract: c[i] ?? null, nr, factuur: f.get(factuur) ?? null, bestelling: b.get(bestelling) ?? null, dubbel: [...f.values()].some(y => y.org === i && y.soort === 'factuur' && !y.los && y.status !== 'credit' && y.periode.van === c[i]?.factuur?.volgende) }); if (!u) return null; if (u.wijzigBestelling) b.set(bestelling, { ...b.get(bestelling), ...u.wijzigBestelling }); if (u.nr) nr = u.nr; if (u.contract) c[i] = u.contract; if (u.nieuw) f.set(u.nieuw.id, u.nieuw); if (u.wijzig) f.set(factuur, { ...f.get(factuur), ...u.wijzig }); return u; }, ...o };
 }
 test('de ronde maakt en mailt één keer, en probeert een mislukte mail later opnieuw', async () => {
-  const k = kast(); let r = await factuurRonde(k, nu); assert.deepEqual([r.gemaakt, r.verstuurd, r.fout], [1, 1, 0]); assert.equal(k.verstuurd[0].aan, 'f@x.nl'); assert.ok(k.verstuurd[0].bijlage.inhoud.length > 5000); assert.deepEqual(k.gemeld, [['nieuw', 'F2027-0001']]);
+  const k = kast(); let r = await factuurRonde(k, nu); assert.deepEqual([r.gemaakt, r.verstuurd, r.fout], [1, 1, 0]); assert.equal(k.verstuurd[0].aan, 'f@x.nl'); assert.ok(k.verstuurd[0].bijlagen[0].inhoud.length > 5000); assert.deepEqual(k.gemeld, [['nieuw', 'F2027-0001']]);
   r = await factuurRonde(k, nu + 36e5); assert.deepEqual([r.gemaakt, r.verstuurd], [0, 0]); k.c.x.factuur.volgende = '2027-01-31'; await factuurRonde(k, nu); assert.equal(k.f.size, 1, 'zelfde periode niet dubbel');
   let kapot = true; const q = kast({ mailer: async () => async () => { if (kapot) throw Object.assign(new Error('geheim'), { code: 'EAUTH' }); } }); r = await factuurRonde(q, nu); assert.equal(r.fout, 1); assert.match([...q.f.values()][0].mail.fout, /Inloggen/); r = await factuurRonde(q, nu + 6e5); assert.equal(r.verstuurd + r.fout, 0, 'niet meteen weer'); kapot = false; r = await factuurRonde(q, nu + 36e5); assert.equal(r.verstuurd, 1);
   const z = kast({ mailer: async () => null }); r = await factuurRonde(z, nu); assert.equal(r.zelf, 1); assert.equal([...z.f.values()][0].mail.status, 'zelf');
@@ -59,4 +60,27 @@ test('de ronde maakt en mailt één keer, en probeert een mislukte mail later op
 test('knoppen: betaald, terug, herinneren en testmail', async () => {
   const k = kast(); await factuurRonde(k, nu); const id = [...k.f.keys()][0], doe = (soort, t = nu) => factuurtaak(k, { soort, id }, t); await doe('betaald'); assert.equal(k.f.get(id).betaald.ts, nu); await assert.rejects(doe('betaald')); await doe('open'); assert.equal(k.f.get(id).status, 'open');
   await doe('mail'); assert.equal(k.verstuurd.length, 2); await doe('mailtest'); assert.equal(k.verstuurd[2].aan, 'ik@x.nl'); if (dagVan(Date.now()) <= '2027-02-14') await assert.rejects(doe('herinner'), /nog niet te laat/); await assert.rejects(factuurtaak(k, { soort: 'credit', id: 'weg' }, nu)); await doe('credit'); await assert.rejects(doe('credit')); assert.equal(k.verstuurd.at(-1).onderwerp, 'Creditfactuur F2027-0002 van BOR BV'); await assert.rejects(doe('iets'));
+});
+
+test('de herinnering gaat vanzelf uit: na een week, nog een keer, dan niet meer', async () => {
+  const k = kast(), dag = d => Date.parse(d + 'T10:00:00Z'), ronde = d => factuurRonde(k, dag(d)), nieuw = () => k.verstuurd.filter(m => /erinnering/.test(m.onderwerp)).length; await factuurRonde(k, nu); delete k.c.x; const id = [...k.f.keys()][0]; // vervalt op zondag 14 februari
+  await ronde('2027-02-19'); assert.equal(nieuw(), 0, 'nog geen week te laat'); await ronde('2027-02-21'); assert.equal(nieuw(), 0, 'niet op zondag'); assert.equal((await ronde('2027-02-22')).herinnerd, 1); await ronde('2027-02-22'); await ronde('2027-03-05'); assert.equal(nieuw(), 1); await ronde('2027-03-08'); assert.equal(nieuw(), 2); assert.match(k.verstuurd.at(-1).onderwerp, /^Nieuwe herinnering/); await ronde('2027-04-12'); assert.equal(nieuw(), 2, 'niet vaker dan het maximum'); assert.equal(k.f.get(id).herinneringen, 2);
+  assert.throws(() => herinnerVan({ na: 0 })); assert.throws(() => herinnerVan({ max: 9 })); const f = k.f.get(id); assert.equal(herinnerDag({ ...f, herinneringen: 0, status: 'betaald' }, herinnerVan()), null); assert.equal(herinnerDag({ ...f, herinneringen: 0 }, herinnerVan({ aan: false })), null); assert.equal(herinnerDag({ ...f, herinneringen: 0, mail: { status: 'zelf' } }, herinnerVan()), null);
+});
+test('mislukt een herinnering, dan telt hij niet en komt hij later opnieuw', async () => {
+  let kapot = false; const uit = [], k = kast({ mailer: async () => async m => { if (kapot) throw new Error('x'); uit.push(m); } }), t = Date.parse('2027-02-22T10:00:00Z'); await factuurRonde(k, nu); delete k.c.x; kapot = true; assert.equal((await factuurRonde(k, t)).fout, 1); const f = () => [...k.f.values()][0]; assert.equal(f().herinneringen, 0); assert.ok(f().hermis.fout);
+  assert.equal((await factuurRonde(k, t + 6e5)).fout, 0, 'niet meteen weer'); kapot = false; assert.equal((await factuurRonde(k, t + 36e5)).herinnerd, 1); assert.equal(f().hermis, null); assert.equal(uit.length, 2);
+});
+test('de e-factuur klopt en gaat mee met de mail', async () => {
+  const goed = { ...geg, kvk: '12345678', btwnr: 'NL123456789B01' }, e = { aan: true, soort: '0190', nr: '0000 0001 0032 1434 5000' }, c = contract({}, { e, extra: [{ tekst: 'Korting <x> & meer', bedrag: -1000 }] }), { nieuw: f, nr } = volgendeFactuur({ org, contract: c, nr: null }, goed, nu), x = efactuur(f);
+  for (const s of ['<cbc:ID>F2027-0001</cbc:ID>', 'schemeID="0190">00000001003214345000<', '<cbc:BuyerReference>PO 7</cbc:BuyerReference>', '<cbc:PayableAmount currencyID="EUR">108.90<', 'Korting &lt;x&gt; &amp; meer', '<cbc:InvoicedQuantity unitCode="C62">-1<', '<cbc:PostalZone>1000 AA<']) assert.ok(x.includes(s), s); assert.ok(!/<(\w+:\w+)[^>]*><\/\1>/.test(x), 'geen lege vakken');
+  const cr = efactuur(creditFactuur({ factuur: f, nr }, nu).nieuw); assert.ok(cr.includes('<cbc:CreditNoteTypeCode>381<') && cr.includes('>108.90<') && !cr.includes('-108.90')); assert.ok(!kanE({ ...f, aan: { ...f.aan, e: undefined } })); assert.ok(!kanE(volgendeFactuur({ org, contract: c, nr: null }, geg, nu).nieuw), 'eigen KvK-nummer klopt niet');
+  for (const [cc, ff] of [[{}, { e: { aan: true, soort: '0190', nr: '12' } }], [{ kenmerk: '' }, { e }], [{}, { e, plaats: 'Stad' }]]) assert.throws(() => contract(cc, ff)); assert.equal(contract({}, { e: { aan: false, nr: 'x' } }).factuur.e, null);
+  const k = kast({ gegevens: async () => goed }); k.c.x = c; await factuurRonde(k, nu); assert.deepEqual(k.verstuurd[0].bijlagen.map(b => b.naam), ['factuur-F2027-0001.pdf', 'e-factuur-F2027-0001.xml']); assert.match(k.verstuurd[0].tekst, /e-factuur/);
+});
+test('een bestelling komt op de volgende factuur, of meteen op een losse', async () => {
+  const k = kast(), B = (id, o = {}) => k.b.set(id, { org: 'x', aantal: 10, prijs: 75, status: 'nieuw', ...o }), doe = id => factuurtaak(k, { soort: 'bestel', id }, nu); k.c.x.factuur.volgende = '2027-03-31'; B('a'); B('b', { status: 'print' });
+  assert.deepEqual(await doe('a'), { dag: '2027-03-31' }); await doe('b'); assert.deepEqual(k.c.x.factuur.extra.at(-1), { tekst: '20 3D-plaatjes met QR-code', bedrag: 1500 }); assert.equal(k.f.size, 0); await assert.rejects(doe('a'), /al klaar/); assert.equal(k.b.get('a').status, 'verstuurd');
+  k.c.x = { ...contract({ per: 'jaar' }), factuur: { ...contract().factuur, volgende: '2027-01-31' } }; B('c', { aantal: 1 }); const r = await doe('c'), f = [...k.f.values()][0]; assert.equal(r.nr, 'F2027-0001'); assert.equal(totaal(f).in, 91); assert.ok(f.los); assert.match(k.verstuurd[0].tekst, /voor 1 3D-plaatje met QR-code/); assert.ok(factuurPdf(f).length > 1000);
+  assert.equal((await factuurRonde(k, nu)).gemaakt, 1, 'de losse factuur houdt het abonnement niet tegen'); k.c.x = { prijs: 1, per: 'maand', factuur: null }; B('d'); await assert.rejects(doe('d'), /factuurgegevens/); assert.equal(k.b.get('d').status, 'nieuw');
 });

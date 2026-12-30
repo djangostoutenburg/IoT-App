@@ -1,4 +1,6 @@
 // Bepaalt welk pushbericht naar wie gaat. Los van Firebase zelf, zodat het te testen is.
+import { plaatjes } from './shared/bestel.js';
+import { oordeel } from './shared/gebruik.js';
 import { WENS } from './shared/interesse.js';
 import { METRICS, TAKEN, TYPES, fmt } from './shared/types.js';
 import { bekijkBeurt } from './shared/beurt.js';
@@ -40,6 +42,9 @@ export const berichtFactuur = f => ({ soort: 'factuur', ernst: 'altijd', titel: 
 export const berichtInteresse = a => ({ soort: 'aanvraag', ernst: 'altijd', titel: 'Nieuwe aanvraag', tekst: `${WENS[a.soort] ?? 'Vraag'}${a.plek === 'locatie' ? ' op locatie' : ''}: ${a.org}`, naar: '#aanvragen', tag: 'interesse' });
 export const berichtTicket = (t, titel, soort) => ({ soort, ernst: 'altijd', titel, tekst: `${titel.startsWith('Ticket van') ? '' : 'Je ticket: '}${t.titel}`, naar: '#tickets', tag: 'ticket' });
 export const berichtLaat = f => ({ soort: 'factuurlaat', ernst: 'altijd', titel: 'Factuur te laat', tekst: `${f.nr} van ${f.orgnaam}`, naar: '#facturen', tag: 'laat' + f.nr });
+export const berichtBestelling = b => ({ soort: 'bestelling', ernst: 'altijd', titel: 'Nieuwe bestelling', tekst: `${b.orgnaam}: ${plaatjes(b.aantal)}`, naar: '#plaatjes', tag: 'bestelling' });
+export const berichtBestelklaar = b => ({ soort: 'bestelklaar', ernst: 'altijd', titel: 'Je plaatjes zijn onderweg', tekst: `${plaatjes(b.aantal)} naar ${b.aan.adres}, ${b.aan.plaats}`, naar: '#plaatjes', tag: 'bestelklaar' });
+export const berichtAfhaken = l => ({ soort: 'afhaken', ernst: 'altijd', titel: l.length === 1 ? `${l[0].naam} haakt af` : `${l.length} klanten haken af`, tekst: l.length === 1 ? oordeel(l[0].g).waarom : l.map(y => y.naam).join(', ').slice(0, 150), naar: '#bedrijven', tag: 'afhaken' });
 export const berichtMailfout = n => ({ soort: 'factuurfout', ernst: 'altijd', titel: 'Factuur niet gemaild', tekst: `${n} ${n === 1 ? 'factuur kon' : 'facturen konden'} niet worden verstuurd`, naar: '#facturen', tag: 'mailfout' });
 export const berichtProbleem = (p, naam) => ({ soort: 'probleem', ernst: 'altijd', titel: 'Probleem gemeld', tekst: `${naam ?? 'Op de kaart geprikt'}: ${(PROBLEEM[p.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `p${p.device ?? p.lat}` });
 export const berichtBewoner = (b, naam) => ({ soort: 'bewoner', ernst: 'altijd', titel: 'Melding van een bewoner', tekst: `${naam}: ${(PROBLEEM[b.soort] ?? 'probleem').toLowerCase()}`, naar: '#problemen', tag: `b${b.device}` });

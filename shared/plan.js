@@ -1,5 +1,6 @@
 // De planning: welk werk op welke dag valt. De beurten komen uit de assets zelf; 'klussen' bevat wat iemand heeft verplaatst of toegewezen, en
 // losse klussen. Een dag is altijd een Nederlandse datum als tekst: 2026-12-31.
+import { zetFotos } from './foto.js';
 import { magGeven } from './gebied.js';
 import { TAKEN, TYPES } from './types.js';
 import { heelKlaar, taakVan } from './beurt.js';
@@ -49,8 +50,8 @@ export function planVan({ devices, klussen = [], klaar = [], visits = [], grens 
   }
   for (const k of klussen) if (k.titel) zet({ sleutel: 'k' + k.id, klus: k, d: alle.get(k.device), plan: k, dag: k.dag, wie: wieVan(null, null, k) });
   const gehad = new Set();
-  for (const v of [...visits].sort((a, b) => b.ts - a.ts)) { const d = alle.get(v.device); if (!d || !heelKlaar(v)) continue; const dag = dagVan(v.ts); if (!dagen[dag] || gehad.has(dag + d.id)) continue; gehad.add(dag + d.id); dagen[dag].klaar.push({ d, taak: d.type === 'bin' ? 'legen' : taakVan(d), by: v.by, ts: v.ts }); }
-  for (const k of klaar) if (k.titel && k.klaar_ts) dagen[dagVan(k.klaar_ts)]?.klaar.push({ klus: k, d: alle.get(k.device), by: k.klaar_by, ts: k.klaar_ts });
+  for (const v of [...visits].sort((a, b) => b.ts - a.ts)) { const d = alle.get(v.device); if (!d || !heelKlaar(v)) continue; const dag = dagVan(v.ts); if (!dagen[dag] || gehad.has(dag + d.id)) continue; gehad.add(dag + d.id); dagen[dag].klaar.push({ d, taak: d.type === 'bin' ? 'legen' : taakVan(d), by: v.by, ts: v.ts, ...(v.foto && { foto: v.foto, id: v.id }) }); }
+  for (const k of klaar) if (k.titel && k.klaar_ts) dagen[dagVan(k.klaar_ts)]?.klaar.push({ klus: k, d: alle.get(k.device), by: k.klaar_by, ts: k.klaar_ts, ...(k.foto && { foto: k.foto, id: k.id }) });
   const naam = i => i.klus?.titel ?? i.d.name; for (const x of Object.values(dagen)) x.open.sort((a, b) => b.laat - a.laat || !!b.klus - !!a.klus || naam(a).localeCompare(naam(b), 'nl', { numeric: true }));
   return { dagen, laat: teLaat, zonder };
 }
@@ -99,7 +100,7 @@ export const planRoutes = [
     const id = k.id(); await k.zet('klussen', id, { ...v, project: p, by: k.me.name, ts: k.NU, status: 'open' }); return { id };
   }],
   ['PUT', /^\/klussen\/(\d+)$/, 'ronde', async (k, id, b) => { await k.wijzig('klussen', id, klusVan(k, b)); return { ok: true }; }],
-  ['POST', /^\/klussen\/(\d+)\/klaar$/, 'werk|ronde', async (k, id) => { await k.wijzig('klussen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU }); return { ok: true }; }],
+  ['POST', /^\/klussen\/(\d+)\/klaar$/, 'werk|ronde', async (k, id, b) => { const foto = await zetFotos(k, id, b); await k.wijzig('klussen', id, { status: 'klaar', klaar_by: k.me.name, klaar_ts: k.NU, ...(foto && { foto }) }); return { ok: true }; }],
   ['DELETE', /^\/klussen\/(\d+)$/, 'ronde', async (k, id) => { await k.weg('klussen', id); return { ok: true }; }],
   ['GET', /^\/klussen\/klaar$/, 'zplan', async k => zonderNamen(k.me, (await k.klaar('klussen')).filter(y => y.titel && (heeft(k.me, 'zteam') || y.klaar_by === k.me.name)))],
 ];

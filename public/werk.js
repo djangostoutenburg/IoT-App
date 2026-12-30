@@ -12,7 +12,7 @@ import { kanNfc, luister, uitleg } from './nfc.js';
 
 const DAG = 864e5, L = window.L;
 /** Verkleint een foto tot wat in de database past. */
-async function klein(bestand) {
+export async function klein(bestand) {
   const b = await createImageBitmap(bestand).catch(() => { throw new Error('Deze foto kan niet geopend worden'); });
   for (let max = 1280, kwal = .72; ; max *= .8, kwal -= .05) {
     const s = Math.min(1, max / Math.max(b.width, b.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(b.width * s), height: Math.round(b.height * s) });

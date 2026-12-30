@@ -82,6 +82,24 @@ export function beheer(x) {
     $('#pprinter').onchange = $('#pams').onchange = kies; if (meer.length) { dlg.querySelector('.samenlijst').onchange = $('#pmaat select').onchange = kies; $('#pvul').onclick = () => { for (const v of dlg.querySelectorAll('.samenlijst input')) v.checked = true; kies(); }; } kies();
   }
 
+  /** Alle plaatjes van een bestelling, verdeeld over printplaten. Elk bestand is één plaat. */
+  async function printBestelling(b) {
+    const [{ qrcode }, M, B] = await Promise.all([import('./vendor/qr.js'), import('./plaat3d.js'), import('./bambu.js'), document.fonts.load('800 20px "Public Sans"')]), k = { printer: '', stof: 'petg', ams: true, ...x.store.get('printer') }, gehad = new Set(), kopje = s => TYPES[s.soort]?.groep === 'afval' ? 'Vol of kapot?' : 'Is er iets mis?';
+    const code = c => { const q = qrcode(0, 'M'); q.addData(new URL(adres).origin.toUpperCase() + '/', 'Alphanumeric'); q.addData('?b='); q.addData(c, 'Alphanumeric'); q.make(); const n = q.getModuleCount(); return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, i) => +q.isDark(r, i))); };
+    open(html`${kop(`Printen voor ${b.orgnaam}`)}<form class="bpprint"><div class="two"><label>Printer<select id="bpprinter"><option value="">Kies je printer</option>${Object.entries(B.PRINTERS).map(([i, p]) => html`<option value="${i}" ${i === k.printer && 'selected'}>Bambu Lab ${p.naam}</option>`)}<option value="stl" ${k.printer === 'stl' && 'selected'}>Andere printer (STL)</option></select></label><label>Materiaal<select id="bpstof"></select></label></div>
+      <div class="two"><label>Kleur wisselen<select id="bpams"><option value="1">Met een AMS, vanzelf</option><option value="" ${!k.ams && 'selected'}>Ik wissel zelf</option></select></label><label>NFC-tag<select id="bptag"><option value="25">Rond, 25 mm</option><option value="30">Rond, 30 mm</option></select></label></div><label id="bpmaat">Je printplaat<select>${Object.entries(B.PLATEN).map(([i, v]) => html`<option value="${i}" ${i === (k.maat ?? 'gewoon') && 'selected'}>${v.naam}</option>`)}</select></label></form><div id="bpplaten"></div>
+      <p class="note">De printer stopt vanzelf voor de NFC-tags. De klant scant elk plaatje met de app en ziet dan bij welke asset het hoort. Je instellingen en de stappen staan ook bij het 3D-plaatje van een eigen asset.</p>`);
+    const v = id => $('#' + id).value, platen = () => { const p = v('bpprinter'), per = !p ? 0 : B.past(p === 'stl' ? $('#bpmaat select').value : p); return per ? Array.from({ length: Math.ceil(b.stuks.length / per) }, (_, i) => b.stuks.slice(i * per, (i + 1) * per)) : []; };
+    const toon = () => { const p = B.PRINTERS[v('bpprinter')], oud = v('bpstof') || k.stof; $('#bpmaat').hidden = v('bpprinter') !== 'stl'; $('#bpstof').parentElement.hidden = $('#bpams').parentElement.hidden = !p; if (p) put($('#bpstof'), html`${Object.entries(B.STOF).filter(([s]) => p[s]).map(([s, n]) => html`<option value="${s}" ${s === oud && 'selected'}>${n}</option>`)}`);
+      put($('#bpplaten'), html`<ul class="bpplaten">${platen().map((l, i) => html`<li class="${gehad.has(i) && 'ja'}"><span><b>Plaat ${i + 1}</b><small>${l.length} ${l.length === 1 ? 'plaatje' : 'plaatjes'}: ${l.slice(0, 3).map(s => s.naam).join(', ')}${l.length > 3 ? '…' : ''}</small></span><button type="button" class="btn small ${gehad.has(i) && 'quiet'}" data-plaat="${i}">${icon(gehad.has(i) ? 'check' : 'down', 17)}Download</button></li>`)}</ul>`); };
+    $('.bpprint', dlg).onchange = e => { if (['bpprinter'].includes(e.target.id) || e.target.closest('#bpmaat')) gehad.clear(); toon(); }; toon();
+    $('#bpplaten').onclick = async e => { const t = e.target.closest('[data-plaat]'); if (!t) return; t.disabled = true; try {
+      const i = +t.dataset.plaat, los = v('bpprinter') === 'stl', keus = { printer: v('bpprinter'), stof: v('bpstof') || 'petg', ams: !!v('bpams'), maat: $('#bpmaat select').value }; x.store.set('printer', keus); const onder = drukTekst('', 'Scan of tik', M.MAAT).onder;
+      const lijst = platen()[i].map(s => ({ ...M.plaatje({ qr: code(s.code), boven: drukTekst(kopje(s), '', M.MAAT).boven, onder, tag: +v('bptag') }), naam: s.naam }));
+      download(`${b.orgnaam.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'klant'}-plaat-${i + 1}.${los ? 'stl' : '3mf'}`, los ? 'model/stl' : 'model/3mf', los ? M.stl(...B.plekken(keus.maat, lijst.length).flatMap((w, j) => [lijst[j].wit, lijst[j].zwart].map(m => M.schuif(m, w)))) : await B.bambu(lijst, keus)); gehad.add(i); toon();
+    } catch (err) { toast(err.message); t.disabled = false; } };
+  }
+
   /* ---------- huisstijl ---------- */
   let logo = null;
   const stijlVak = () => { logo = x.S.org.logo ?? ''; return html`<section class="panel"><h2>Huisstijl</h2><form data-form="stijl"><label>Kleur<span class="kleurvak"><input type="color" name="kleur" value="${x.S.org.kleur ?? KLEUR}"><span>Voor knoppen, stickers en het rapport</span></span></label>
@@ -139,6 +157,7 @@ export function beheer(x) {
   }
 
   return {
+    printBestelling,
     geplaatst: id => { const d = x.byId(id); if (heeftCode(d.type) && x.can('code')) return stickers(id, true); open(html`${kop(d.name + ' is geplaatst')}<div class="acts"><button class="btn" data-act="add" data-v="${d.type}">${icon('plus', 18)}Nog een ${TYPES[d.type].label.toLowerCase()}</button><button class="btn quiet" data-act="add">Iets anders plaatsen</button></div>`); }, stijlVak, pushVak, toonPush, naInstellingen() { const f = $('#lfile'); if (f) f.onchange = e => e.target.files[0] && kiesLogo(e.target.files[0]).catch(err => toast(err.message)); toonPush(); },
     act: {
       ...nfc(x), plaat: e => plaat(e.dataset.id),

@@ -2,7 +2,9 @@ import { interesseVan } from '../shared/interesse.js';
 import { antwoordVan, beantwoordbaar, voorKlant } from '../shared/offerte.js';
 import { TARIEF, openbaar } from '../shared/prijs.js';
 import { all, get, run, tx } from './db.js';
-import { alleFacturen, doeTaak, leesFactuur, leesInstel, zetInstel } from './factuur.js';
+import { alleBestellingen, alleFacturen, doeTaak, leesBestelling, leesFactuur, leesInstel, maakBestelling, wijzigBestelling, zetInstel } from './factuur.js';
+import { WEKEN, telling, weekVak } from '../shared/gebruik.js';
+import { isFoto, zetFotos } from '../shared/foto.js';
 import { kaartZoom, KINDS, METRICS, TYPES, heeftCode, LIJST } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
 import { vakkenVan } from '../shared/vorm.js';
@@ -95,10 +97,13 @@ const kast = user => { const grens = user.org ? perk(user) : null; return {
   wijzig: (s, id, o) => { const r = get("SELECT * FROM zaken WHERE soort = ? AND id = ? AND org = ? AND (status IS NULL OR status = 'open')", s, String(id), user.org) ?? need(false, 'Niet gevonden', 404), v = { ...JSON.parse(r.data), ...vul(o) }; run('UPDATE zaken SET data = ?, status = ? WHERE soort = ? AND id = ?', JSON.stringify(v), v.status ?? r.status, s, r.id); changed(user.org); },
   weg: (s, id) => { run('DELETE FROM zaken WHERE soort = ? AND id = ? AND org = ?', s, String(id), user.org); changed(user.org); },
   foto: id => JSON.parse((get("SELECT data FROM zaken WHERE soort = 'fotos' AND id = ? AND org = ?", String(id), user.org) ?? need(false, 'Deze foto is er niet meer', 404)).data).data,
+  bestellingen: alle => alleBestellingen(alle ? undefined : user.org), bestelling: leesBestelling, maakBestelling: (id, o) => maakBestelling({ ...o, id, org: user.org, ts: Date.now() }), wijzigBestelling, orgnaam: () => get('SELECT name FROM orgs WHERE id = ?', user.org).name,
+  plaatprijs: () => tariefVanHoofd().plaatje, kosteninstel: () => leesInstel('kosten' + user.org), zetKosteninstel: o => zetInstel('kosten' + user.org, o),
   stijl: o => { run('UPDATE orgs SET stijl = ? WHERE id = ?', JSON.stringify(o), user.org); changed(user.org); },
   bezoeken: van => bezoeken(user.org, van - 14 * 864e5),
 }; };
-const bezoeken = (org, van = Infinity) => all('SELECT v.device, v.by, v.ts, v.vol, v.kijk, v.vak, v.heel FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Math.min(van, Date.now() - LEER));
+const bezoeken = (org, van = Infinity) => all('SELECT v.id, v.device, v.by, v.ts, v.vol, v.kijk, v.vak, v.heel, v.foto FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ? ORDER BY v.ts', org, Math.min(van, Date.now() - LEER)).map(metFoto);
+const metFoto = ({ id, foto, ...v }) => ({ ...v, ...(foto && { foto, id: 'b' + id }) });
 /** Een bak zonder metende sensor rekent met zijn legingen, een andere asset met de tijd sinds de laatste beurt. */
 const schatbaar = d => (d.type === 'bin' || !!TYPES[d.type].taak) && !d.source && !(d.last_seen > Math.max(Date.now() - VERS, get('SELECT MAX(ts) AS ts FROM visits WHERE device = ?', d.id)?.ts ?? 0)); // wat iemand daarna aantikt, gaat voor
 function schat(org, k, lijst) {
@@ -123,6 +128,12 @@ export function hulpLog(user, tekst, pad) {
   const t = get('SELECT data FROM tickets WHERE id = ?', user.hulp.ticket), d = t && JSON.parse(t.data); need(d, 'Het ticket bestaat niet meer'); need((d.log?.length ?? 0) < 300, 'Het logboek van dit ticket is vol. Maak een nieuw ticket.');
   const naam = get('SELECT name FROM devices WHERE id = ? AND org = ?', Number(/^\/devices\/(\d+)/.exec(pad)?.[1] ?? 0), user.org)?.name; run('UPDATE tickets SET data = ? WHERE id = ?', JSON.stringify({ ...d, log: [...d.log ?? [], { ts: Date.now(), wat: tekst(naam) }] }), user.hulp.ticket);
 }
+/** Hoeveel elk bedrijf de app gebruikt. Deze versie rekent het meteen uit. Wie inlogt, blijft een week ingelogd; daaruit volgt wanneer iemand er het laatst was. */
+const gebruikNu = (nu = Date.now()) => ({ ts: nu, orgs: Object.fromEntries(all('SELECT id, created FROM orgs WHERE demo = 0').map(({ id, created }) => {
+  const werk = [...all('SELECT v.ts FROM visits v JOIN devices d ON d.id = v.device WHERE d.org = ? AND v.ts > ?', id, nu - WEKEN * 7 * 864e5), ...all("SELECT ts FROM zaken WHERE org = ? AND soort = 'problemen' AND ts > ?", id, nu - WEKEN * 7 * 864e5)].map(r => r.ts), weken = Array(WEKEN).fill(0); for (const t of werk) { const w = weekVak(t, nu); if (w >= 0) weken[w]++; }
+  return [id, { ...telling({ assets: get('SELECT COUNT(*) AS n FROM devices WHERE org = ? AND source IS NULL', id).n, weken, laatst: Math.max(0, ...werk), gezien: all('SELECT u.gezien AS t FROM users u WHERE u.org = ? AND u.uit = 0', id).map(r => r.t ?? 0) }, nu), begin: created }];
+})) });
+const tariefVanHoofd = () => { const h = all(U).map(persoon).find(u => u.hoofd); return (h && abo(h.org).tarief) ?? TARIEF; };
 const leesMail = id => { const r = get('SELECT data FROM mail WHERE id = ?', id); return r && { ...JSON.parse(r.data), id }; };
 const team = me => {
   const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role,nieuw) VALUES(?,?,?,?,?,2)', o, email(u.email), u.name, hash, u.role)) }; };
@@ -148,7 +159,7 @@ const team = me => {
     zetInteresse: (id, o) => { const r = get('SELECT data FROM interesse WHERE id = ?', id); if (!r) throw new Error('Deze aanvraag bestaat niet meer'); run('UPDATE interesse SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.data), ...o }), id); },
     offertes: () => all('SELECT id, data FROM offertes').map(r => ({ ...JSON.parse(r.data), id: r.id })), offerte: leesOfferte, wegOfferte: id => run('DELETE FROM offertes WHERE id = ?', id),
     zetOfferte: (id, o) => run('INSERT INTO offertes(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data', id, JSON.stringify(o)), wijzigOfferte: zetInOfferte, offertegegevens: () => abo(me.org).offerte, zetOffertegegevens: offerte => zetAbo(me.org, { offerte }),
-    facturen: () => alleFacturen(), mijnFacturen: () => alleFacturen(me.org), pushkeus: () => leesInstel('push'), zetPushkeus: o => zetInstel('push', o), kanPush: false, factuurinstel: () => leesInstel('factuur'), zetFactuurinstel: o => zetInstel('factuur', { ...leesInstel('factuur'), ...o }), kanMailen: false, factuurtaak: t => doeTaak(t),
+    facturen: () => alleFacturen(), mijnFacturen: () => alleFacturen(me.org), gebruik: () => gebruikNu(), pushkeus: () => leesInstel('push'), zetPushkeus: o => zetInstel('push', o), kanPush: false, factuurinstel: () => leesInstel('factuur'), zetFactuurinstel: o => zetInstel('factuur', { ...leesInstel('factuur'), ...o }), kanMailen: false, factuurtaak: t => doeTaak(t),
     zetGeheim: (soort, inhoud, toon) => { zetInstel('geheim_' + soort, inhoud); zetInstel('factuur', { ...leesInstel('factuur'), [soort]: toon }); },
     gebieden: () => kast(me).open('gebieden'), zetGebieden: l => { tx(() => { for (const [id, g] of l) if (g) run("INSERT INTO zaken(soort,id,org,ts,data) VALUES('gebieden',?,?,?,?) ON CONFLICT(soort, id) DO UPDATE SET data = excluded.data", String(id), me.org, Date.now(), JSON.stringify(g)); else run("DELETE FROM zaken WHERE soort = 'gebieden' AND id = ? AND org = ?", String(id), me.org); }); changed(me.org); },
     nieuwId: () => kast({}).id(), mails: () => all('SELECT id, data FROM mail').map(r => ({ ...JSON.parse(r.data), id: r.id })), mail: leesMail, maakMail: (id, o) => run('INSERT INTO mail(id,data) VALUES(?,?)', id, JSON.stringify(o)),
@@ -175,7 +186,7 @@ export const routes = [
   ['GET', /^\/offerte\/(\w+)$/, null, ({ id, ip }) => { need(!limited('offerte:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const o = leesOfferte(id); need(o, 'Deze offerte is niet gevonden. Controleer de link.', 404); return voorKlant(o); }],
   ['POST', /^\/offerte\/(\w+)$/, null, netjes(({ id, ip, body }) => { need(!limited('akkoord:' + ip, 20, 600e3), 'Te veel verzoeken', 429); const a = antwoordVan(body); beantwoordbaar(leesOfferte(id), a.antwoord.versie); zetInOfferte(id, { ...a, antwoord: { ...a.antwoord, ts: Date.now() } }); return { ok: true }; })],
   ['GET', /^\/factuur\/(\w+)$/, null, ({ id, ip }) => { need(!limited('offerte:' + ip, 60, 60e3), 'Te veel verzoeken', 429); const f = leesFactuur(id); need(f, 'Deze factuur is niet gevonden. Controleer de link.', 404); return f; }],
-  ['GET', '/api/prijzen', null, () => { const h = all(U).map(persoon).find(u => u.hoofd); return openbaar((h && abo(h.org).tarief) ?? TARIEF); }],
+  ['GET', '/api/prijzen', null, () => { return openbaar(tariefVanHoofd()); }],
   ['POST', '/api/interesse', null, netjes(({ ip, body }) => {
     const v = interesseVan(body); need(!limited('interesse:' + ip, 5, 3600e3), 'Je hebt al een paar aanvragen gedaan. Probeer het later opnieuw.', 429);
     run('INSERT INTO interesse(id,ts,data) VALUES(?,?,?)', String(kast({}).id()), Date.now(), JSON.stringify({ ...v, status: 'nieuw', notitie: '' })); return { ok: true };
@@ -226,6 +237,7 @@ export const routes = [
   ['POST', '/api/gezien', 'kijker', ({ user }) => { run('UPDATE users SET nieuw = 0 WHERE id = ? AND nieuw = 1', user.id); return { ok: true }; }], // de uitleg bekeken of overgeslagen
 
   ['GET', '/api/state', 'kijker', ({ user }) => {
+    if (!user.hulp) run('UPDATE users SET gezien = ? WHERE id = ? AND COALESCE(gezien, 0) < ?', Date.now(), user.id, Date.now() - 36e5);
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return zicht(binnen({
       ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw, ...(user.hulp && { hulp: user.hulp }) }, hulp: (h => !user.hulp && geldig(h) && (user.role === 'beheerder' || h.uid === String(user.id)) ? { naam: h.naam, uid: h.uid, ticket: h.ticket, doen: h.doen, tot: h.tot } : null)(hulpVan(user.org)), hulpvraag: (v => !user.hulp && geldig(v) ? v : null)(vraagVan(user.id)),
@@ -305,7 +317,7 @@ export const routes = [
     return {
       alerts: g?.alerts.slice(0, 20) ?? all('SELECT * FROM alerts WHERE device = ? ORDER BY opened DESC LIMIT 20', d.id),
       commands: all('SELECT * FROM commands WHERE device = ? ORDER BY created DESC LIMIT 20', d.id),
-      visits: zonderNamen(user, all('SELECT * FROM visits WHERE device = ? ORDER BY ts DESC LIMIT 20', d.id)),
+      visits: zonderNamen(user, all('SELECT * FROM visits WHERE device = ? ORDER BY ts DESC LIMIT 20', d.id).map(metFoto)),
     };
   }],
   ['GET', '/api/devices/:id/series', 'zgesch', ({ user, id, query }) => {
@@ -347,7 +359,7 @@ export const routes = [
   ['POST', '/api/devices/:id/visit', 'werk', async ({ user, id, body }) => {
     const vol = body.vol ?? null, kijk = body.kijk === true, d = device(user, id); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was');
     const vak = body.vak ?? null; need(vak === null || vakkenVan(view(d).config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld');
-    run('INSERT INTO visits(device,by,ts,vol,kijk,vak,heel) VALUES(?,?,?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null, vak, vak && body.heel === true ? 1 : null); if (d.type !== 'bin' && !vak) run("UPDATE devices SET config = json_set(config, '$.laatst', ?) WHERE id = ?", Date.now(), d.id); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
+    need([body.voor, body.na].every(f => !f || isFoto(f)), 'Deze foto kan niet gebruikt worden'); const rij = run('INSERT INTO visits(device,by,ts,vol,kijk,vak,heel) VALUES(?,?,?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null, vak, vak && body.heel === true ? 1 : null), foto = await zetFotos(kast(user), 'b' + rij.lastInsertRowid, body); if (foto) run('UPDATE visits SET foto = ? WHERE id = ?', foto, rij.lastInsertRowid); if (d.type !== 'bin' && !vak) run("UPDATE devices SET config = json_set(config, '$.laatst', ?) WHERE id = ?", Date.now(), d.id); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
     changed(user.org);
     return { ok: true };
   }],

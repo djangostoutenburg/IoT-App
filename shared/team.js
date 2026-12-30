@@ -8,6 +8,7 @@ import { BEWAAR, opvolging } from './interesse.js';
 import { offerteRoutes } from './offerte.js';
 import { ticketRoutes } from './tickets.js';
 import { mailRoutes } from './mail.js';
+import { gebruikRoutes } from './gebruik.js';
 import { TARIEF, tariefVan } from './prijs.js';
 import { ROLLEN_MAX, alleRollen, heeft, rechtenVan, schoon } from './rechten.js';
 
@@ -29,7 +30,7 @@ const tariefNu = async k => { const t = await k.tarief(); return t ? tariefVan(t
 
 export const teamRoutes = [
   ...offerteRoutes(tariefNu),
-  ...factuurRoutes, ...pushRoutes,
+  ...factuurRoutes, ...pushRoutes, ...gebruikRoutes,
   ...ticketRoutes,
   ...mailRoutes,
   ...gebiedRoutes,

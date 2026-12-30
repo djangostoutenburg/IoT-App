@@ -6,7 +6,7 @@ import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebas
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtLaat, berichtMailfout, berichtProbleem, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtAfhaken, berichtBestelklaar, berichtBestelling, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtLaat, berichtMailfout, berichtProbleem, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 import { perkVan } from './shared/gebied.js';
@@ -15,6 +15,7 @@ import { nlTijd } from './shared/toets.js';
 import { isStil, keusVan, magUit, naStilte, wachtNog } from './shared/pushkeus.js';
 import { plusDag } from './shared/plan.js';
 import { opslag } from './factuur.js';
+import { telAlles } from './gebruik.js';
 
 initializeApp(); setGlobalOptions({ region: 'europe-west1', maxInstances: 3, memory: '256MiB' }); // een grens aan de kosten
 const db = getFirestore(), geheim = db.doc('geheim/push');
@@ -93,6 +94,9 @@ export const pushtest = onDocumentWritten({ document: 'pushtest/{uid}', timeoutS
   else for (const orgs = (await db.collection('orgs').select().get()).docs.map(o => o.id); orgs.length;) l.push(...(await Promise.all(orgs.splice(0, 5).map(o => stuur(o, bericht)))).flat());
   await e.data.after.ref.set({ ...d, klaar: true, goed: l.filter(c => !c).length, fout: l.filter(Boolean) });
 });
+/** Een klant bestelt 3D-plaatjes, of krijgt bericht dat ze verstuurd zijn. */
+export const bestelling = onDocumentCreated('bestellingen/{id}', e => naarHoofd(berichtBestelling(e.data.data())));
+export const bestelklaar = onDocumentUpdated('bestellingen/{id}', async e => { const b = e.data.after.data(); if (b.status === 'verstuurd' && e.data.before.data().status !== 'verstuurd') await stuur(b.org, berichtBestelklaar(b), () => true, 'beheerder'); });
 /** Facturen: elk uur overdag kijken of er een aan de beurt is. */
 const factuurpost = async (soort, f) => { try { await stuur(String(f.org), berichtFactuur(f), () => true, 'beheerder'); } catch (e) { console.warn('Bericht bij factuur', e.message); } };
 export const facturen = onSchedule({ schedule: '10 * * * *', timeZone: 'Europe/Amsterdam', timeoutSeconds: 540 }, async () => {
@@ -106,9 +110,10 @@ export const factuurknop = onDocumentWritten({ document: 'factuurtaak/{uid}', ti
   let uit; try { uit = { uit: await factuurtaak(opslag(db, factuurpost, u.email), d), fout: '' }; } catch (err) { console.warn('Factuurtaak', err.message); uit = { uit: null, fout: err.constructor === Error && !err.code ? err.message : 'Dit lukte niet. Probeer het zo nog een keer.' }; }
   await ref.set({ ...d, klaar: true, ...uit });
 });
-/** Elk kwartier: sleutels klaarzetten, zodat iedereen meldingen kan aanzetten. */
-export const klok = onSchedule('every 15 minutes', async () => {
-  await sleutels(); const nu = Date.now(), keus = await keuze(); if (isStil(keus, nu)) return;
+/** Elk kwartier: sleutels klaarzetten, zodat iedereen meldingen kan aanzetten. Eén keer per dag ook tellen hoeveel elk bedrijf de app gebruikt. */
+export const klok = onSchedule({ schedule: 'every 15 minutes', timeoutSeconds: 540 }, async () => {
+  await sleutels(); const nu = Date.now(); try { const l = await telAlles(db, nu); if (l?.length) await naarHoofd(berichtAfhaken(l)); } catch (e) { console.warn('Tellen', e.message); }
+  const keus = await keuze(); if (isStil(keus, nu)) return;
   const per = {}; for (const d of (await db.collection('pushwacht').limit(500).get()).docs) (per[d.data().pad] ??= []).push(d);
   for (const [pad, l] of Object.entries(per)) { // eerst weghalen: liever een bericht missen dan elk kwartier hetzelfde
     const b = db.batch(); l.forEach(d => b.delete(d.ref)); await b.commit(); const m = l.map(d => d.data()), inhoud = naStilte(keus, m, nu), s = inhoud && (await db.doc(pad).get()).data(); if (!s) continue;

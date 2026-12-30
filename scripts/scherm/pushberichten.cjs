@@ -9,7 +9,7 @@ await kies('aan','klus').uncheck();await klaar();moet((await keus()).soorten.klu
 await p.click('[data-act=bpwie][data-w=beheerder]');await klaar();moet((await keus()).soorten.bewoner.wie==='beheerder','alleen beheerders');
 await kies('stil').check();await p.selectOption('[data-kies=van]','20');await kies('weekend').check();await kies('dring','bewoner').check();await klaar();const s=await keus();moet(s.stil.aan&&s.stil.van===20&&s.stil.weekend&&s.soorten.bewoner.dring,'stille uren');moet(await p.locator('.puren .stil').count()===11,'balk van een etmaal');
 await kies('bedrijf',await p.locator('[data-kies=bedrijf]').first().getAttribute('data-v')).uncheck();await klaar();moet((await keus()).zonder.length===1,'bedrijf uit');await foto(2);
-await p.click('[data-act=bpgroep][data-v=hoofd]');await klaar();moet(Object.values((await keus()).soorten).filter(x=>!x.aan).length===9,'hele groep uit');await p.reload();await p.waitForSelector('.bprij');moet(!await kies('aan','aanvraag').isChecked(),'blijft bewaard');
+await p.click('[data-act=bpgroep][data-v=hoofd]');await klaar();moet(Object.values((await keus()).soorten).filter(x=>!x.aan).length===11,'hele groep uit');await p.reload();await p.waitForSelector('.bprij');moet(!await kies('aan','aanvraag').isChecked(),'blijft bewaard');
 await p.click('[data-act=bpstandaard]');await p.click('[data-act=bpstandaard]');await klaar();const t=await keus();moet(t.soorten.klus.aan&&!t.stil.aan&&t.zonder.length===1,'terug naar standaard');
 moet(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.ppaneel')].every(e=>e.scrollWidth<=e.clientWidth+1)),'past in de breedte');
 }catch(e){Z('STUK',e.message.slice(0,400))}await b.close()})()

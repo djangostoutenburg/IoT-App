@@ -7,7 +7,7 @@ import { FIREBASE, MELD } from './shared/firebase.js';
 import { kaartZoom, METRICS, TYPES, heeftCode, isAsset, LIJST } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
 import { vakkenVan } from './shared/vorm.js';
-import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld } from './shared/extra.js';
+import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld, zetFotos } from './shared/extra.js';
 import { heeft, isHoofd, rechtenVan, zicht, zonderNamen } from './shared/rechten.js';
 import { abonnementVan, limiet, vol } from './shared/abonnement.js';
 import { BUITEN, binnen, perkVan } from './shared/gebied.js';
@@ -202,7 +202,7 @@ const plekVan = (soort, id) => ['bewoners', 'borden'].includes(soort) ? F.doc(db
 const bron = soort => soort === 'bewoners' ? [F.collection(db, 'bewoners'), F.where('org', '==', L.org)] : [col(soort)];
 const uit = s => s.docs.map(d => { const v = d.data(); return { ...v, id: Number(d.id) || d.id, ts: ms(v.ts), klaar_ts: ms(v.klaar_ts) }; });
 const vul = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === NU ? F.serverTimestamp() : v])), NU = Symbol('nu');
-const bezoek = a => ({ device: a.visit, by: a.by, ts: a.op ?? a.ts, vol: a.vol ?? null, ...(a.kijk && { kijk: true }), ...(a.vak && { vak: a.vak, heel: !!a.heel }) });
+const bezoek = a => ({ device: a.visit, by: a.by, ts: a.op ?? a.ts, vol: a.vol ?? null, ...(a.kijk && { kijk: true }), ...(a.vak && { vak: a.vak, heel: !!a.heel }), ...(a.foto && { foto: a.foto, id: String(a.id) }) });
 const bezoeken = () => [...L.acties.filter(a => a.visit).map(bezoek), ...wachtrij.filter(w => w.uid === L.uid && w.pad.endsWith('/visit')).map(w => ({ device: Number(w.pad.split('/')[2]), by: L.me.name, ts: w.op, vol: w.body.vol ?? null, ...(w.body.kijk && { kijk: true }), ...(w.body.vak && { vak: w.body.vak, heel: !!w.body.heel }) }))].sort((a, b) => a.ts - b.ts);
 /** Alle bezoeken per asset, één keer uitgezocht zolang er niets bij komt. */
 let perAsset = null; const bezoekVan = id => {
@@ -220,12 +220,15 @@ const kistje = () => ({
   wijzig: async (soort, id, o) => { await wacht(F.updateDoc(plekVan(soort, id), { ...vul(o), ...(soort === 'borden' && TIJD()) })); if (soort === 'borden') meteen('b', id, o); },
   weg: async (soort, id) => { if (soort !== 'borden') return wacht(F.deleteDoc(plekVan(soort, id))); const batch = F.writeBatch(db); batch.delete(plekVan(soort, id)); briefje(batch, 'b', id); await wacht(batch.commit()); meteen('b', id); },
   foto: async id => { const s = await wacht(F.getDoc(docIn('fotos', id))); need(s.exists(), 'Deze foto is er niet meer'); return s.data().data; },
+  bestellingen: async alle => (await wacht(F.getDocs(alle ? F.collection(db, 'bestellingen') : F.query(F.collection(db, 'bestellingen'), F.where('org', '==', L.org))))).docs.map(d => ({ ...d.data(), id: d.id, ts: ms(d.data().ts) ?? Date.now() })), bestelling: async id => (await wacht(F.getDoc(F.doc(db, 'bestellingen', id)))).data() ?? null,
+  maakBestelling: (id, o) => wacht(F.setDoc(F.doc(db, 'bestellingen', id), { ...o, org: L.org, ts: F.serverTimestamp() })), wijzigBestelling: (id, o) => wacht(F.updateDoc(F.doc(db, 'bestellingen', id), o)), orgnaam: () => L.info.name,
+  plaatprijs: async () => (await wacht(F.getDoc(F.doc(db, 'openbaar', 'prijzen')))).data()?.plaatje ?? TARIEF.plaatje, kosteninstel: async () => (await wacht(F.getDoc(docIn('instel', 'kosten')))).data() ?? null, zetKosteninstel: o => wacht(F.setDoc(docIn('instel', 'kosten'), o)),
   stijl: o => wacht(F.setDoc(F.doc(db, 'stijl', L.org), { ...o, naam: L.info.name })),
   oud: async (soort, voor) => uit(await wacht(F.getDocs(F.query(...bron(soort), F.where('klaar_ts', '<', F.Timestamp.fromMillis(voor)), F.orderBy('klaar_ts', 'desc'), F.limit(100))))),
   bezoeken: async (van, tot) => { // ouder dan een half jaar staat niet in deze browser
     const eerst = Date.now() - LEER, l = bezoeken(); if (van >= eerst) return l;
     const s = await wacht(F.getDocs(F.query(col('acties'), F.where('ts', '>=', F.Timestamp.fromMillis(van - 14 * DAG)), F.where('ts', '<', F.Timestamp.fromMillis(Math.min(tot, eerst))))));
-    return [...s.docs.map(d => ({ ...d.data(), ts: ms(d.data().ts) })).filter(a => a.visit).map(bezoek), ...l].sort((a, b) => a.ts - b.ts);
+    return [...s.docs.map(d => ({ ...d.data(), id: d.id, ts: ms(d.data().ts) })).filter(a => a.visit).map(bezoek), ...l].sort((a, b) => a.ts - b.ts);
   },
 });
 
@@ -317,7 +320,7 @@ const teamkast = () => {
     offertes: async () => (await wacht(F.getDocs(F.collection(db, 'offertes')))).docs.map(offerte), offerte: async id => { const s = await wacht(F.getDoc(F.doc(db, 'offertes', id))); return s.exists() ? offerte(s) : null; }, wegOfferte: id => wacht(F.deleteDoc(F.doc(db, 'offertes', id))),
     zetOfferte: (id, o) => wacht(F.setDoc(F.doc(db, 'offertes', id), o)), wijzigOfferte: (id, o) => wacht(F.updateDoc(F.doc(db, 'offertes', id), o)), offertegegevens: () => los('tarief', 'offerte'), zetOffertegegevens: g => wacht(F.setDoc(F.doc(db, 'tarief', 'offerte'), g)),
     facturen: async () => (await wacht(F.getDocs(F.collection(db, 'facturen')))).docs.map(d => ({ ...d.data(), id: d.id })), mijnFacturen: async () => (await wacht(F.getDocs(F.query(F.collection(db, 'facturen'), F.where('org', '==', L.org))))).docs.map(d => ({ ...d.data(), id: d.id })), kanMailen: true,
-    pushkeus: () => los('tarief', 'push'), zetPushkeus: o => wacht(F.setDoc(F.doc(db, 'tarief', 'push'), o)), kanPush: true,
+    gebruik: () => los('tarief', 'gebruik'), pushkeus: () => los('tarief', 'push'), zetPushkeus: o => wacht(F.setDoc(F.doc(db, 'tarief', 'push'), o)), kanPush: true,
     factuurinstel: () => los('tarief', 'factuur'), zetFactuurinstel: o => wacht(F.setDoc(F.doc(db, 'tarief', 'factuur'), o, { merge: true })),
     zetGeheim: (soort, inhoud, toon) => { const b = F.writeBatch(db), ref = F.doc(db, 'geheim', soort); if (inhoud) b.set(ref, inhoud); else b.delete(ref); b.set(F.doc(db, 'tarief', 'factuur'), { [soort]: toon }, { merge: true }); return wacht(b.commit()); },
     factuurtaak: async t => {
@@ -387,7 +390,7 @@ const table = [
     const batch = F.writeBatch(db); codes.forEach(c => batch.delete(F.doc(db, 'sensoren', c))); batch.delete(docIn('devices', id)); briefje(batch, 'd', id); const oud = L.borden.filter(x => x.device === Number(id)); oud.forEach(x => { batch.delete(F.doc(db, 'borden', x.id)); briefje(batch, 'b', x.id); }); await wacht(batch.commit()); oud.forEach(x => meteen('b', x.id)); meteen('d', Number(id));
     codes.forEach(c => { L.reeks.delete(c); winkel('readwrite', k => k.delete(c)); }); return ok;
   }],
-  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('werk'); const vol = b?.vol ?? null, kijk = b?.kijk === true; need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); const d = vind(L.devices, id), vak = b?.vak ?? null; need(vak === null || vakkenVan(d.config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld'); await zetActie(b, { visit: Number(id), ...(vol !== null && { vol }), ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) { const laatst = Math.max(d.config.laatst ?? 0, b?.op ?? Date.now()); await wacht(F.updateDoc(docIn('devices', id), { 'config.laatst': laatst, ...TIJD() })); meteen('d', d.id, { config: { ...d.config, laatst } }); } if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('werk'); const vol = b?.vol ?? null, kijk = b?.kijk === true, nr = /^\d{1,17}$/.test(b?.id ?? '') ? b.id : String(nieuwId()); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); const d = vind(L.devices, id), vak = b?.vak ?? null; need(vak === null || vakkenVan(d.config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld'); const foto = await zetFotos(kistje(), nr, b); await zetActie({ ...b, id: nr }, { visit: Number(id), ...(foto && { foto }), ...(vol !== null && { vol }), ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) { const laatst = Math.max(d.config.laatst ?? 0, b?.op ?? Date.now()); await wacht(F.updateDoc(docIn('devices', id), { 'config.laatst': laatst, ...TIJD() })); meteen('d', d.id, { config: { ...d.config, laatst } }); } if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
   ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('werk'); if (L.perk) vind(L.devices, id.split('-')[0]); return zetActie(b, { alert: id }); }],
   ['POST', /^\/projects$/, async (_, b) => {
     mag('project'); need(L.projects.length < limiet(L.info).projects, vol(L.info, 'projects'));

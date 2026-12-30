@@ -6,7 +6,7 @@ export const GROEPEN = {
   hoofd: ['Voor jou', 'Alleen het hoofdaccount krijgt deze berichten.'],
   buiten: ['Van buiten', 'Voor bedrijven: wat er buiten aan de hand is.'],
   werk: ['Werk', 'Voor bedrijven: wat er te doen is.'],
-  account: ['Account en hulp', 'Voor bedrijven: facturen en tickets.'],
+  account: ['Account en hulp', 'Voor bedrijven: facturen, bestellingen en tickets.'],
 };
 export const SOORTEN = {
   aanvraag: { groep: 'hoofd', ic: 'kaartje', naam: 'Nieuwe aanvraag', uitleg: 'Iemand vraagt een offerte of demo aan', kop: 'Nieuwe aanvraag', tekst: 'Offerte: Gemeente Voorbeeld' },
@@ -16,6 +16,8 @@ export const SOORTEN = {
   ticketreactie: { groep: 'hoofd', ic: 'antwoord', naam: 'Reactie op een ticket', uitleg: 'Een klant antwoordt op jouw bericht', kop: 'Ticket van Gemeente Voorbeeld', tekst: 'De sticker print niet' },
   factuurlaat: { groep: 'hoofd', ic: 'clock', naam: 'Factuur te laat', uitleg: 'De dag nadat een klant had moeten betalen', kop: 'Factuur te laat', tekst: 'F2027-0012 van Gemeente Voorbeeld' },
   factuurfout: { groep: 'hoofd', ic: 'let', naam: 'Factuur niet gemaild', uitleg: 'Het versturen van een factuur lukte niet', kop: 'Factuur niet gemaild', tekst: '1 factuur kon niet worden verstuurd' },
+  bestelling: { groep: 'hoofd', ic: 'laag', naam: 'Bestelling van 3D-plaatjes', uitleg: 'Een klant bestelt plaatjes', kop: 'Nieuwe bestelling', tekst: 'Gemeente Voorbeeld: 40 plaatjes' },
+  afhaken: { groep: 'hoofd', ic: 'chart', naam: 'Klant haakt af', uitleg: 'Een bedrijf gebruikt de app ineens veel minder', kop: 'Klant haakt af', tekst: 'Gemeente Voorbeeld: al 21 dagen niemand in de app' },
   bewoner: { groep: 'buiten', ic: 'qr', naam: 'Melding van een bewoner', uitleg: 'Iemand scant een QR-code en meldt iets', wie: true, kop: 'Melding van een bewoner', tekst: 'Prullenbak bij het park: vol' },
   probleem: { groep: 'buiten', ic: 'let', naam: 'Probleem van een collega', uitleg: 'Een collega meldt iets in de app', wie: true, uit: true, kop: 'Probleem gemeld', tekst: 'Schommel: kapot of beschadigd' },
   vol: { groep: 'buiten', ic: 'bin', naam: 'Bak is vol', uitleg: 'Een sensor meet dat een bak vol is', wie: true, dring: true, kop: 'Prullenbak bij het park', tekst: 'De bak is vol: 92%' },
@@ -28,6 +30,7 @@ export const SOORTEN = {
   ronde: { groep: 'werk', ic: 'route', naam: 'Nieuwe ronde', uitleg: 'Voor wie de ronde krijgt', kop: 'Nieuwe ronde voor jou', tekst: 'Centrum, 8 stops. Uitgezet door Sam.' },
   klus: { groep: 'werk', ic: 'klus', naam: 'Nieuwe klus', uitleg: 'Voor wie de klus krijgt', kop: 'Nieuwe klus voor jou', tekst: 'Bank schilderen, dinsdag 12 januari. Van Sam.' },
   factuur: { groep: 'account', ic: 'kaartje', naam: 'Nieuwe factuur', uitleg: 'Voor de beheerders van dat bedrijf', kop: 'Nieuwe factuur', tekst: 'F2027-0012, te betalen voor 26-01-2027' },
+  bestelklaar: { groep: 'account', ic: 'laag', naam: 'Plaatjes verstuurd', uitleg: 'Voor de beheerders die 3D-plaatjes bestelden', kop: 'Je plaatjes zijn onderweg', tekst: '40 plaatjes naar Plein 1, Voorbeeldstad' },
   ticketantwoord: { groep: 'account', ic: 'antwoord', naam: 'Antwoord op een ticket', uitleg: 'Voor wie het ticket maakte', kop: 'Antwoord op je ticket', tekst: 'Je ticket: De sticker print niet' },
   ticketklaar: { groep: 'account', ic: 'check', naam: 'Ticket opgelost', uitleg: 'Voor wie het ticket maakte', kop: 'Opgelost', tekst: 'Je ticket: De sticker print niet' },
 };

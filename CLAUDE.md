@@ -33,6 +33,11 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Prijzen, calculator | `prijzen.js`, `kosten.js` | `prijs.js`, `abonnement.js` |
 | Aanvragen, offertes, pdf | `interesse.js`, `offertes.js`, `offertebrief.js` | `interesse.js`, `offerte.js` |
 | Facturen (elke maand of elk jaar vanzelf) | `facturen.js`, `factuurbrief.js` | `factuur.js` (regels), `factuurwerk.js` (maken, mailen), `factuurpdf.js`; opslag in `functions/factuur.js` en `server/factuur.js` |
+| E-factuur (UBL, Peppol BIS 3.0), vanzelf herinneren | `facturen.js`, `gebruikers.js` (`factuurVak`) | `efactuur.js`, `herinner…` in `factuur.js` |
+| 3D-plaatjes bestellen, printen, op de rekening | `plaatjes.js`, `printBestelling` in `beheer.js` | `bestel.js`, taak `bestel` in `factuurwerk.js` |
+| Klanten die afhaken | `gebruikers.js` (`haaktAf`) | `gebruik.js`, `functions/gebruik.js` (één keer per dag; ruimt ook oude foto's op) |
+| Foto's voor en na | `fotos.js` | `foto.js` (`<bezoek of klus>v` en `…n` in `fotos`) |
+| Kosten per asset | `assetkosten.js` | `assetkosten.js` |
 | Groot scherm voor een tv, verkoopblad | `grootscherm.js`, `verkoopblad.js` | |
 | Mail van het hoofdaccount | `mail.js` | `mail.js` |
 | Tickets, belafspraken | `tickets.js`, `agenda.js` | `tickets.js` |
@@ -66,4 +71,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `pushberichten`, `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `pushberichten`, `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
