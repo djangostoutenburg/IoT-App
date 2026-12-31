@@ -47,7 +47,7 @@ npm run preview   # de app zonder server: begint leeg, bewaart in de browser
 De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen via Authentication, gegevens in Firestore, de app zelf op Hosting.
 
 1. Zet in de Firebase-console *Authentication > E-mail/wachtwoord* aan en maak bij *Firestore Database* een database (productiemodus, locatie in Europa).
-2. Log in met `npx firebase-tools login` en draai `npm run firebase`. Dat zet de app en `firestore.rules` online op https://bor-iot.web.app, en de meldsite op een eigen adres (zie hieronder). Inloggen gaat op https://bor-iot.web.app.
+2. Log in met `npx firebase-tools login` en draai `npm run firebase`. Dat zet de app en `firestore.rules` online op https://mijn-bor.web.app en op het oude https://bor-iot.web.app, en de meldsite op een eigen adres (zie hieronder). Inloggen gaat op https://mijn-bor.web.app. Dat adres mag bij dit project horen of bij een eigen project `mijn-bor`; `scripts/online.js` zoekt dat zelf uit en de gegevens blijven in `bor-iot`.
 
 - `public/cloud.js` vervangt de server: het biedt `app.js` dezelfde aanroepen. De browser berekent de stand en de meldingen uit de legingen.
 - Opruimen van oude meldingen gebeurt als een beheerder de app opent, hooguit één keer per dag.

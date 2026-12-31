@@ -10,7 +10,7 @@ const FOUT = { NotAllowedError: 'Geef MijnBOR toestemming voor NFC in de instell
 export const uitleg = e => new Error(FOUT[e.name] ?? 'De tag werkt niet mee. Probeer het opnieuw.');
 export const kanNfc = () => 'NDEFReader' in window;
 /** Waar de QR-code en de NFC-tag naartoe wijzen. */
-export const adresVan = x => x.CLOUD?.meld || (x.PRE ? 'https://bor-iot.web.app' : location.origin);
+export const adresVan = x => x.CLOUD?.meld || (x.PRE ? 'https://mijn-bor.web.app' : location.origin);
 /** De code uit het bericht van een tag, of null. */
 export function codeVan(bericht) {
   for (const r of bericht.records) if (r.recordType === 'url' || r.recordType === 'absolute-url') try { const c = leesBord(new URL(new TextDecoder().decode(r.data)).searchParams.get('b')); if (c) return c; } catch { /* geen adres */ }

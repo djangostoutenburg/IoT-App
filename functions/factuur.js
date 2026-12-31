@@ -1,6 +1,7 @@
 // Facturen op Firebase: de opslag en de mail voor shared/factuurwerk.js.
 import nodemailer from 'nodemailer';
 import { alleGegevens } from './shared/factuur.js';
+import { APP } from './shared/firebase.js';
 
 const TEST = !!process.env.FUNCTIONS_EMULATOR;
 /** De mail gaat via de mailserver van het hoofdaccount zelf, altijd over een beveiligde verbinding. */
@@ -22,6 +23,6 @@ export function opslag(db, meld, eigenMail = '') {
       if (uit.nr) t.set(NR, uit.nr); if (uit.nieuw) { const { id, ...n } = uit.nieuw; t.create(F.doc(id), n); } if (uit.wijzig) t.update(F.doc(factuur), uit.wijzig); if (uit.wijzigBestelling) t.update(db.doc('bestellingen/' + bestelling), uit.wijzigBestelling); if (uit.contract) t.set(db.doc('contracten/' + org), uit.contract); return uit;
     }),
     mailer: async () => { const s = await los('geheim/mail'); return s && mailer(s); },
-    link: id => `https://${process.env.GCLOUD_PROJECT}.web.app/?f=${id}`,
+    link: id => `${APP}/?f=${id}`,
   };
 }

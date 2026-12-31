@@ -11,3 +11,4 @@ node_modules/
 *-debug.log
 /web-meld/
 /firebase.deploy.json
+/firebase.app.json

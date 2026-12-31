@@ -1,6 +1,6 @@
 # MijnBOR
 
-App om alles in de buitenruimte te beheren (bakken, bomen, speeltoestellen). Live op bor-iot.web.app. De eigenaar is geen programmeur.
+App om alles in de buitenruimte te beheren (bakken, bomen, speeltoestellen). Live op mijn-bor.web.app (het oude bor-iot.web.app blijft ernaast werken; de gegevens staan in het project `bor-iot`). De eigenaar is geen programmeur.
 
 ## Antwoorden
 - Nederlands, gewone taal, kort: wat er nieuw is, waar je het vindt, wat opvalt, hoe het live gaat. Geen code of bestandsnamen.

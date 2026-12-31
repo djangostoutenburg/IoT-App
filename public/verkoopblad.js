@@ -7,7 +7,7 @@ import { breedte, kort, pdf } from './shared/pdf.js';
 
 const DIEP = '#0b3d1e', KL = '#14803a', ZACHT = '#eaf6ec', GRIJS = '#52655a', LICHT = '#bfe3c8', L = 32, R = 563, B = R - L, nl = n => n.toLocaleString('nl-NL');
 export const VOORBEELD = [250, 1000, 5000]; // aantallen assets op het blad, met 10 gebruikers
-export async function verkoopblad(tarief, g, site = 'https://bor-iot.web.app') {
+export async function verkoopblad(tarief, g, site = 'https://mijn-bor.web.app') {
   const d = pdf('MijnBOR, beheer van de buitenruimte'), naam = kort(g.naam || 'MijnBOR', 17, true, 300), [beeld, qr] = await Promise.all([kopbeeld(595, 232, breedte(naam, 17, true) + 66).catch(() => null), import('./vendor/qr.js').catch(() => null)]);
   if (beeld) d.afbeelding(...beeld).plaats(0, 0, 595, 232); else d.vlak(0, 0, 595, 232, '#8fcf74');
   d.tekst(82, 56, naam, { maat: 17, vet: true, kleur: DIEP }).rond(L, 164, B, 104, 20, DIEP).tekst(L + 26, 203, 'Alles in de buitenruimte op één kaart', { maat: 25, vet: true, kleur: '#ffffff' });

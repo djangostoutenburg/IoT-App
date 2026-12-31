@@ -6,7 +6,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { verlopen } from './shared/abonnement.js';
 import { KLEUR, PROBLEEM } from './shared/extra.js';
 import { mailFout } from './shared/factuurwerk.js';
-import { FIREBASE } from './shared/firebase.js';
+import { APP, FIREBASE } from './shared/firebase.js';
 import { gebeurd, maandCijfers, maandFotos, maandMail, maandPdf, rapportInstel, vorigeMaand } from './shared/maandrapport.js';
 import { nieuweNaam } from './shared/offerte.js';
 import { mailer } from './factuur.js';
@@ -48,7 +48,7 @@ async function pdfs(db, o, maand, kosten) {
 }
 /** Stuurt wat nog niet is gestuurd. Per bedrijf en maand staat bij wie het al is aangekomen, dus nooit twee keer. Geeft de fout van de mailserver terug, of niets. */
 export async function maandRonde(db, datum, stop) {
-  const s = (await db.doc('geheim/mail').get()).data(); if (!s) return ''; const maand = vorigeMaand(datum), van = nieuweNaam((await db.doc('tarief/factuur').get()).data()?.naam || 'MijnBOR'), stuur = mailer(s), link = `https://${process.env.GCLOUD_PROJECT}.web.app/`; let fout = '';
+  const s = (await db.doc('geheim/mail').get()).data(); if (!s) return ''; const maand = vorigeMaand(datum), van = nieuweNaam((await db.doc('tarief/factuur').get()).data()?.naam || 'MijnBOR'), stuur = mailer(s), link = `${APP}/`; let fout = '';
   const [orgs, users] = await Promise.all([db.collection('orgs').get(), db.collection('users').get()]);
   for (const o of orgs.docs) {
     if (Date.now() > stop) break; const g = o.data(), ref = db.doc(`rapporten/${o.id}_${maand}`); if (g.dicht || verlopen(g.tot) || g.zonder?.includes('rapport')) continue;
