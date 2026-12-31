@@ -251,7 +251,10 @@ assert.equal(await zetTot(0), OK); assert.equal(await commit(h.t, set('orgs/' + 
   await assert.rejects(hoofdOm({ ...o, vraag: async () => 'fout@test.nl' }), /typefout/); await assert.rejects(hoofdOm({ ...o, domein: async () => false }), /nog niet van jou/); assert.equal((await login(oud)).status, 200, 'er is nog niets veranderd');
   assert.equal(await hoofdOm(o), 'omgezet'); const na = await login(nieuw); assert.equal(na.data.localId, w.id, 'zelfde account en wachtwoord'); assert.equal((await login(oud)).status, 400); assert.equal((await veld()).email.stringValue, nieuw); assert.equal((await veld()).role.stringValue, 'beheerder');
   await call('owner', 'PATCH', `${FS}/users/${w.id}?updateMask.fieldPaths=email`, { fields: fields({ email: oud }) }); assert.equal(await hoofdOm({ ...o, vraag: null }), 'klaar'); assert.equal((await veld()).email.stringValue, nieuw, 'half gelukt wordt hersteld');
-  await user(oud); await assert.rejects(hoofdOm(o), /los account/); await assert.rejects(hoofdOm({ ...o, nieuw: sha('q'), vorig: sha('z') }), /nog geen hoofdaccount/);
+  const w2 = await user(oud), ruil = { ...o, nieuw: sha(oud), vorig: sha(nieuw), vraag: async () => oud }; // het nieuwe adres is al los aangemaakt
+  await assert.rejects(hoofdOm({ ...ruil, vraag: async () => 'fout@test.nl' }), /typefout/); await assert.rejects(hoofdOm({ ...ruil, domein: async () => false }), /nog niet van jou/); assert.equal((await login(oud)).data.localId, w2.id, 'nog niets weg');
+  await call('owner', 'PATCH', `${FS}/users/${w2.id}`, { fields: fields(lid(A, 'kijker')) }); await assert.rejects(hoofdOm(ruil), /al in gebruik/); await call('owner', 'DELETE', `${FS}/users/${w2.id}`);
+  assert.equal(await hoofdOm(ruil), 'omgezet'); assert.equal((await login(oud)).data.localId, w.id, 'het echte account blijft over'); assert.equal((await login(nieuw)).status, 400); await assert.rejects(hoofdOm({ ...o, nieuw: sha('q'), vorig: sha('z') }), /nog geen hoofdaccount/);
 }
 // vervangen, verwijderen en opnieuw versturen na 20 seconden
 await new Promise(r => setTimeout(r, 20500)); assert.equal(await stuur(c), OK, 'na 20 seconden mag het weer');
