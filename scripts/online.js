@@ -2,6 +2,7 @@
 // Dat adres hoort bij jouw Firebase-project. Bestaat het nog niet, dan maakt dit script het aan. Lukt dat niet, dan gaan stickers naar de app zelf.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { hoofdOm } from './hoofd.js';
 const BEGIN = 'scan-en-meld', CONFIG = 'firebase.deploy.json', APPCONFIG = 'firebase.app.json', ADRES = /APP = 'https:\/\/([a-z0-9-]+)\.web\.app'/.exec(readFileSync('shared/firebase.js', 'utf8'))[1], HOOFD = JSON.parse(readFileSync('.firebaserc', 'utf8')).projects.default, proef = process.argv[2] === '--proef';
 const fb = (args, o = {}, project = HOOFD) => spawnSync('npx', ['-y', 'firebase-tools@16', ...args, '--project', project], { encoding: 'utf8', ...o });
 const json = r => { try { return JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))); } catch { return null; } };
@@ -30,6 +31,10 @@ function fotos() {
   const g = spawnSync('gcloud', ['storage', 'buckets', 'update', 'gs://' + BAK, '--lifecycle-file=' + WIS, '--project=' + HOOFD], { encoding: 'utf8' }); rmSync(WIS, { force: true });
   console.log(g.status === 0 ? 'Foto’s worden na twee jaar vanzelf gewist.' : `Let op: het automatisch wissen van foto’s na twee jaar is niet ingesteld. ${(g.stderr || 'Draai dit in Cloud Shell.').trim().slice(0, 300)}`);
 }
+if (!proef) try {
+  const s = await hoofdOm({ project: HOOFD });
+  if (s === 'omgezet') console.log('Gelukt: het hoofdaccount heeft het nieuwe adres. Je wachtwoord is hetzelfde gebleven.');
+} catch (e) { console.log(`\nGestopt, er is niets veranderd. ${e.message}`); process.exit(1); }
 const hier = proef ? [] : (console.log('Even kijken naar je adressen…'), sites(HOOFD)), meld = proef ? BEGIN : meldsite(hier), bij = proef ? HOOFD : appProject(hier);
 if (!meld) console.log('Let op: het aparte adres voor de stickers is niet gelukt. De app gaat wel online; stickers wijzen dan naar de app zelf.');
 if (spawnSync(process.execPath, ['scripts/firebase.js'], { stdio: 'inherit', env: { ...process.env, MELD: meld ? `https://${meld}.web.app` : '' } }).status) process.exit(1);

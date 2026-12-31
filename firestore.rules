@@ -22,7 +22,7 @@ service cloud.firestore {
     function binnen(org, p) { let g = grens(org); return g == null || (string(int(math.floor(p.lat * g.maat))) + '_' + string(int(math.floor(p.lng * g.maat)))) in g.cel; }
     function binnenAsset(org, id) { return grens(org) == null || binnen(org, get(/databases/$(db)/documents/orgs/$(org)/devices/$(string(id))).data); }
     // Het hoofdaccount van MijnBOR, herkend aan de sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan.
-    function hoofdmail(m) { return hashing.sha256(m.lower()).toHexString().lower() == '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'; }
+    function hoofdmail(m) { return hashing.sha256(m.lower()).toHexString().lower() == '63423c0c25da3e39172a2f2d2bb164ba68327c937520fa883021432fd93a67f8'; }
     function hoofd() { return request.auth != null && hoofdmail(request.auth.token.email); }
     // gw: wanneer dit voor het laatst is veranderd, altijd de tijd van de server. Zo haalt een toestel alleen op wat nieuw is.
     function tijdNieuw() { return !('gw' in request.resource.data) || request.resource.data.gw == request.time; }

@@ -244,6 +244,15 @@ assert.equal(await zetTot(0), OK); assert.equal(await commit(h.t, set('orgs/' + 
   assert.equal(await visit(901, 9102), OK); assert.equal(await visit(902, 9103), NEE); assert.equal(await prob(9104, 52.11), OK); assert.equal(await prob(9105, 52.06), NEE);
   assert.equal(await commit(a.t, met(`orgs/${A}/problemen/9106`, {}, 52.06)), NEE); assert.equal(await commit(a.t, set('users/' + j.id, { gebied: null }, mask('gebied'))), OK); assert.equal(await visit(902, 9107), OK, 'weer overal'); assert.equal(await commit(a.t, del(G)), OK);
 }
+{ // het hoofdaccount krijgt een ander adres: zelfde account, wachtwoord en gegevens, en pas als het veilig is
+  const { hoofdOm } = await import('./hoofd.js'), sha = s => createHash('sha256').update(s).digest('hex'), oud = `oud-${run}@test.nl`, nieuw = `nieuw-${run}@test.nl`, w = await user(oud), IN = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:', login = e => call(null, 'POST', IN + 'signInWithPassword?key=x', { email: e, password: 'lang-genoeg-1', returnSecureToken: true });
+  assert.equal((await call('owner', 'PATCH', `${FS}/users/${w.id}`, { fields: fields({ ...lid('H' + run, 'beheerder'), email: oud }) })).status, 200);
+  const o = { project: P, nieuw: sha(nieuw), vorig: sha(oud), token: () => 'owner', vraag: async () => ` ${nieuw.toUpperCase()} `, domein: async () => true, auth: 'http://127.0.0.1:9099/identitytoolkit.googleapis.com', store: 'http://127.0.0.1:8080' }, veld = async () => (await call('owner', 'GET', `${FS}/users/${w.id}`)).data.fields;
+  await assert.rejects(hoofdOm({ ...o, vraag: async () => 'fout@test.nl' }), /typefout/); await assert.rejects(hoofdOm({ ...o, domein: async () => false }), /nog niet van jou/); assert.equal((await login(oud)).status, 200, 'er is nog niets veranderd');
+  assert.equal(await hoofdOm(o), 'omgezet'); const na = await login(nieuw); assert.equal(na.data.localId, w.id, 'zelfde account en wachtwoord'); assert.equal((await login(oud)).status, 400); assert.equal((await veld()).email.stringValue, nieuw); assert.equal((await veld()).role.stringValue, 'beheerder');
+  await call('owner', 'PATCH', `${FS}/users/${w.id}?updateMask.fieldPaths=email`, { fields: fields({ email: oud }) }); assert.equal(await hoofdOm({ ...o, vraag: null }), 'klaar'); assert.equal((await veld()).email.stringValue, nieuw, 'half gelukt wordt hersteld');
+  await user(oud); await assert.rejects(hoofdOm(o), /los account/); await assert.rejects(hoofdOm({ ...o, nieuw: sha('q'), vorig: sha('z') }), /nog geen hoofdaccount/);
+}
 // vervangen, verwijderen en opnieuw versturen na 20 seconden
 await new Promise(r => setTimeout(r, 20500)); assert.equal(await stuur(c), OK, 'na 20 seconden mag het weer');
 assert.equal(await commit(m.t, set('sensoren/' + c2, { actief: false, ritme: '' }, mask('actief', 'ritme'))), OK); assert.equal(await stuur(c2), NEE, 'uitgezette sensor');

@@ -7,7 +7,7 @@ service firebase.storage {
     function loopt() { return ik().get('tot', 0) == 0 || ik().get('tot', 0) > request.time.toMillis(); }
     function recht(org, r) { return eigen(org) && loopt() && (ik().role == 'beheerder' || r in ik().get('rechten', ik().role == 'medewerker' ? ['werk', 'meld', 'ticket'] : [])); }
     // Meekijken door het hoofdaccount, zolang de klant dat goedvindt. Een regel mag hooguit twee documenten lezen: daarom eerst dit, en dan pas eigen().
-    function hoofd() { return request.auth != null && hashing.sha256(request.auth.token.email.lower()).toHexString().lower() == '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5'; }
+    function hoofd() { return request.auth != null && hashing.sha256(request.auth.token.email.lower()).toHexString().lower() == '63423c0c25da3e39172a2f2d2bb164ba68327c937520fa883021432fd93a67f8'; }
     function hulp(org) { return firestore.get(/databases/(default)/documents/hulp/$(org)).data; }
     function gever(org) { return firestore.get(/databases/(default)/documents/users/$(hulp(org).uid)).data; }
     function helpt(org) { return hoofd() && firestore.exists(/databases/(default)/documents/hulp/$(org)) && hulp(org).tot > request.time.toMillis() && gever(org).org == org && gever(org).get('uit', false) == false && gever(org).get('dicht', false) == false; }

@@ -65,7 +65,7 @@ export function zicht(s) {
 }
 
 /** Het hoofdaccount van MijnBOR, als sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan. Staat ook in firestore.rules. */
-export const HOOFD = '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5';
+export const HOOFD = '63423c0c25da3e39172a2f2d2bb164ba68327c937520fa883021432fd93a67f8';
 export async function isHoofd(email, hash = HOOFD) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(email ?? '').trim().toLowerCase()));
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') === hash;
