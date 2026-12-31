@@ -12,7 +12,7 @@ export const blaadje = ts => html`<time class="blaadje" datetime="${new Date(ts)
 /** Een bestand dat de agenda op telefoon of computer begrijpt. */
 export function inAgenda(t) {
   const u = ts => new Date(ts).toISOString().replace(/[-:]|\.\d+/g, ''), e = s => String(s).replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
-  const r = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BOR-IoT//NL', 'BEGIN:VEVENT', `UID:${t.id}-${t.bel.ts}@bor-iot`, `DTSTAMP:${u(Date.now())}`, `DTSTART:${u(t.bel.ts)}`, `DTEND:${u(t.bel.ts + HALFUUR)}`, `SUMMARY:${e('Bellen met BOR-IoT: ' + t.titel)}`, `DESCRIPTION:${e(`${t.naam}, ${t.orgnaam}\nTelefoon: ${t.bel.tel}`)}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Bellen', 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  const r = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MijnBOR//NL', 'BEGIN:VEVENT', `UID:${t.id}-${t.bel.ts}@bor-iot`, `DTSTAMP:${u(Date.now())}`, `DTSTART:${u(t.bel.ts)}`, `DTEND:${u(t.bel.ts + HALFUUR)}`, `SUMMARY:${e('Bellen met MijnBOR: ' + t.titel)}`, `DESCRIPTION:${e(`${t.naam}, ${t.orgnaam}\nTelefoon: ${t.bel.tel}`)}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Bellen', 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.join('\r\n') + '\r\n'], { type: 'text/calendar' })); a.download = 'belafspraak.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 }
 

@@ -80,7 +80,7 @@ async function load() {
   const anders = S && wat(S.me) !== wat(s.me); S = s; if (anders) setTimeout(() => { shell(); go(); net(); }); kleed(S.org); choose(P?.id ?? store.get('project').id);
 }
 /** Kiest het project waar alle schermen over gaan. */
-const NONE = { id: 0, name: 'BOR-IoT', lat: 52.16, lng: 5.39, none: true }; // er is nog geen project
+const NONE = { id: 0, name: 'MijnBOR', lat: 52.16, lng: 5.39, none: true }; // er is nog geen project
 function choose(id) {
   P = S.projects.find(p => p.id === id) ?? S.projects.reduce((a, b) => !a || b.id < a.id ? b : a, null) ?? NONE;
   S.at = { lat: P.lat, lng: P.lng };
@@ -115,11 +115,11 @@ if (PRE?.rondleiding) for (const v of NIET_DEMO) VIEWS[v] = () => { location.has
 const ZIEN = { keuringen: 'werk|zgesch', overzicht: () => TEL.matches ? 'zlijst' : 'zdash', analyse: 'zanalyse', meldingen: 'zmeld', rondes: 'zronde', planning: 'zplan', problemen: 'zprob', apparaten: 'zlijst', regels: 'zregels', projecten: 'zproject', scherm: 'zdash', assetkosten: 'zanalyse', resultaat: 'zanalyse' };
 const NIETHULP = ['keuringen', 'resultaat', 'instellingen', 'tickets', 'gebruikers', 'gebieden', 'abonnement', 'bedrijven', 'prijzen', 'mail', 'aanvragen', 'facturen', 'pushberichten', 'plaatjes', 'assetkosten'];
 const ziet = id => { if (S.me.hulp && NIETHULP.includes(id)) return false; const r = ZIEN[id]; return !r || can(typeof r === 'function' ? r() : r); };
-const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">BOR<i>-IoT</i></span>`;
+const LOGO = html`<img class="mark" src="icon.svg" width="46" height="46" alt=""><span class="word">Mijn<i>BOR</i></span>`;
 
 function shell() {
   if (TEL.matches) return tel.shell();
-  put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="BOR-IoT, naar de kaart">${S.org.logo ? html`<img class="klantlogo" src="${S.org.logo}" alt="${S.org.name}">` : LOGO}</a>
+  put($('#app'), html`<div class="shell"><header class="top"><div class="merk"><a class="logo" href="#kaart" aria-label="MijnBOR, naar de kaart">${S.org.logo ? html`<img class="klantlogo" src="${S.org.logo}" alt="${S.org.name}">` : LOGO}</a>
       <label class="switch"><span id="pname"></span>${icon('down', 18)}<select id="pick" aria-label="Kies een project of gemeente"></select></label></div>
     <nav class="pil" aria-label="Hoofdmenu">${NAV.filter(([id]) => ziet(id)).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}<span>${l}</span><em></em></a>`)}
       <details id="meer"><summary>${icon('dots', 19)}<span>Meer</span><em class="tel1" data-teller="samen"></em></summary><div class="menu2">${MEER.filter(magMeer).map(([id, l, ic]) => html`<a href="#${id}" data-nav="${id}">${icon(ic, 19)}${l}${['aanvragen', 'tickets'].includes(id) && html`<em class="tel1" data-teller="${id}"></em>`}</a>`)}${S.me.hoofd && html`<a href="demo" data-act="demogeven">${icon('eye', 19)}Demo geven</a>`}<p>${S.me.name}<small>${S.org.name}</small></p>${!PRE && html`<button data-act="logout">Uitloggen</button>`}</div></details>
@@ -168,12 +168,12 @@ async function kijkAls(rol) {
   const b = document.createElement('div'); b.id = 'alsbalk'; b.setAttribute('role', 'status'); put(b, html`${icon('eye', 20)}<span>Je kijkt mee als <b>${rol.naam}</b></span><button data-act="alsstop">Stop</button>`); document.body.append(b);
 }
 
-/** Zolang BOR-IoT mag meekijken, staat dat in beeld: bij de klant en bij wie meekijkt. Stoppen kan altijd meteen. */
+/** Zolang MijnBOR mag meekijken, staat dat in beeld: bij de klant en bij wie meekijkt. Stoppen kan altijd meteen. */
 let balkKlok = null, balkWas = '';
 function hulpbalk() {
   if (!S.me.hulp && !S.me.hoofd) hulp.verzoek(); const h = S.me.hulp ?? S.hulp, nu = h && h.tot > Date.now() ? [!!S.me.hulp, h.tot, h.doen].join() : ''; if (nu === balkWas) return; if (!S.me.hulp) hulp.ververs(); balkWas = nu; clearTimeout(balkKlok); $('#hulpbalk')?.remove(); document.body.classList.toggle('hulp', !!nu); if (!nu) return;
   const b = document.createElement('div'); b.id = 'hulpbalk'; b.setAttribute('role', 'status');
-  put(b, html`${icon('eye', 20)}<span>${S.me.hulp ? html`<b>${S.org.name}</b> met ${h.naam}` : html`<b>BOR-IoT mag ${h.doen ? 'meehelpen' : 'meekijken'}</b>`}<small>${S.me.hulp ? h.doen ? 'Kijken en helpen' : 'Alleen kijken' : 'Zet het uit wanneer je wilt'}</small></span><button data-act="hulpstop">Stop</button>`); document.body.append(b); balkKlok = setTimeout(() => S.me.hulp ? CLOUD ? hulpbalk() : hulpUit() : hulpbalk(), h.tot - Date.now() + 500);
+  put(b, html`${icon('eye', 20)}<span>${S.me.hulp ? html`<b>${S.org.name}</b> met ${h.naam}` : html`<b>MijnBOR mag ${h.doen ? 'meehelpen' : 'meekijken'}</b>`}<small>${S.me.hulp ? h.doen ? 'Kijken en helpen' : 'Alleen kijken' : 'Zet het uit wanneer je wilt'}</small></span><button data-act="hulpstop">Stop</button>`); document.body.append(b); balkKlok = setTimeout(() => S.me.hulp ? CLOUD ? hulpbalk() : hulpUit() : hulpbalk(), h.tot - Date.now() + 500);
 }
 
 /* ---------- dashboard ---------- */
@@ -330,7 +330,7 @@ function instellingen(el) {
   put(el, html`<div class="settings">
     ${admin && html`<section class="panel full"><h2>Abonnement ${plan.label}</h2><p>${used} van ${nl(plan.devices)} assets en ${S.projects.length} van ${nl(plan.projects)} projecten in gebruik</p><div class="meter"><i style="width:${Math.min(100, used / plan.devices * 100)}%"></i></div><div class="acts"><a class="btn quiet" href="#abonnement">${icon('kaartje', 19)}Bekijk abonnement</a></div></section>`}
     ${admin && html`<section class="panel"><h2>Gebruikers en rollen</h2><p>Voeg collega’s toe, geef ze een rol en bepaal per rol wat wel en niet mag.</p><div class="acts"><a class="btn quiet" href="#gebruikers">${icon('mensen', 19)}Gebruikers beheren</a>${S.me.hoofd && html`<a class="btn quiet" href="#bedrijven">${icon('bedrijf', 19)}Bedrijven</a><a class="btn quiet" href="#prijzen">${icon('chart', 19)}Prijzen</a><a class="btn quiet" href="#mail">${icon('mail', 19)}Mail</a><a class="btn quiet" href="#aanvragen">${icon('kaartje', 19)}Aanvragen</a><a class="btn quiet" href="#facturen">${icon('kaartje', 19)}Facturen</a><a class="btn quiet" href="demo" data-act="demogeven">${icon('eye', 19)}Demo geven</a>`}</div></section>`}
-    ${magMeer(['tickets']) && html`<section class="panel"><h2>${S.me.hoofd ? 'Tickets' : 'Hulp nodig?'}</h2><p>${S.me.hoofd ? 'Vragen en problemen van al je klanten.' : 'Werkt er iets niet of heb je een vraag? Maak een ticket, dan kijkt BOR-IoT ernaar.'}</p><div class="acts"><a class="btn quiet" href="#tickets">${icon('ticket', 19)}${S.me.hoofd ? 'Bekijk tickets' : 'Hulp en tickets'}</a></div></section>`}
+    ${magMeer(['tickets']) && html`<section class="panel"><h2>${S.me.hoofd ? 'Tickets' : 'Hulp nodig?'}</h2><p>${S.me.hoofd ? 'Vragen en problemen van al je klanten.' : 'Werkt er iets niet of heb je een vraag? Maak een ticket, dan kijkt MijnBOR ernaar.'}</p><div class="acts"><a class="btn quiet" href="#tickets">${icon('ticket', 19)}${S.me.hoofd ? 'Bekijk tickets' : 'Hulp en tickets'}</a></div></section>`}
     ${stijl && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
       ${!CLOUD && !PRE?.vrij && admin && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
       <div class="acts"><button class="btn">Opslaan</button>${!CLOUD && !PRE?.vrij && admin && html`<button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button>`}</div></form></section>`}
@@ -370,7 +370,7 @@ function apparaat(el) {
     arrange();
     map = makeMap($('#map'), S); draw = markers(map, x => x !== id && openDevice(x)); map.setView([d.lat, d.lng], 17);
     put($('#b-now'), html`<div id="dnow"></div>${!pub ? html`<div class="acts">${op && gedaan(d) && html`<button class="btn" data-act="visit" data-id="${id}">${icon('check')}${gedaan(d)}</button>`}${op && bin && html`<button class="btn quiet" data-act="visit" data-kijk="1" data-id="${id}">Vulgraad invullen</button>`}${op && gedaan(d) && html`<button class="btn quiet" data-act="fwerk" data-id="${id}">${icon('foto', 19)}Met foto’s</button>`}${keur.mag(d) && ziet('keuringen') && html`<button class="btn quiet" data-act="kropen" data-id="${id}">${icon('keur', 19)}Keuringen</button>`}${can('meld') && html`<button class="btn quiet" data-act="pnieuw" data-id="${id}">Probleem melden</button>`}${eigen && can('code') && html`<button class="btn quiet" data-act="stickers" data-id="${id}">${icon('qr', 18)}QR-sticker</button><button class="btn quiet" data-act="nfc" data-id="${id}">${icon('nfc', 18)}NFC-tag</button>`}${can('pas') && html`<button class="btn quiet" data-act="aanpassen" data-id="${id}">Aanpassen</button>`}</div>`
-      : pub && can('weg') && html`<p>Deze sensor is van ${pub.source}. Naam, plek en metingen komen daar vandaan.</p><div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder uit BOR-IoT</button></div>`}`);
+      : pub && can('weg') && html`<p>Deze sensor is van ${pub.source}. Naam, plek en metingen komen daar vandaan.</p><div class="acts"><button class="btn danger" data-act="deldevice" data-sure data-id="${id}">Verwijder uit MijnBOR</button></div>`}`);
   }
   async function log() {
     if (!gesch) return;
@@ -504,7 +504,7 @@ let plaats = null; // de vorige plek, handig als je er een rij van plaatst
 function csv(naam, koppen, rijen) {
   const t = s => s == null ? '' : typeof s === 'number' ? String(s).replace('.', ',') : `"${(/^[=+\-@]/.test(s) ? "'" + s : String(s)).replaceAll('"', '""')}"`, a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + [koppen, ...rijen].map(r => r.map(t).join(';')).join('\r\n')], { type: 'text/csv' }));
-  a.download = `bor-iot-${naam}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+  a.download = `mijnbor-${naam}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
 $('#dialog').addEventListener('close', e => { if (e.target.open) return; W?.map?.remove(); W = null; }); // het signaal komt iets later: staat er alweer een nieuw venster, dan blijft dat heel
 

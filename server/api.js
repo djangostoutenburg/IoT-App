@@ -1,5 +1,5 @@
 import { interesseVan } from '../shared/interesse.js';
-import { antwoordVan, beantwoordbaar, voorKlant } from '../shared/offerte.js';
+import { antwoordVan, beantwoordbaar, nieuweNaam, voorKlant } from '../shared/offerte.js';
 import { TARIEF, openbaar } from '../shared/prijs.js';
 import { all, get, run, tx } from './db.js';
 import { alleBestellingen, alleFacturen, doeTaak, leesBestelling, leesFactuur, leesInstel, maakBestelling, wijzigBestelling, zetInstel } from './factuur.js';
@@ -140,7 +140,7 @@ const team = me => {
   const maak = async (org, u) => { const password = newToken('').slice(0, 14), hash = await hashPassword(password); return { password, voeg: o => unique(() => run('INSERT INTO users(org,email,name,pass,role,nieuw) VALUES(?,?,?,?,?,2)', o, email(u.email), u.name, hash, u.role)) }; };
   return {
     me, users: org => (org === null ? all(U + ' ORDER BY name') : all(U + ' WHERE org = ? ORDER BY name', Number(org))).map(persoon), user: id => persoon(get(U + ' WHERE id = ?', Number(id))),
-    org: id => bedrijf(get('SELECT id, name, plan, rollen, dicht FROM orgs WHERE id = ?', Number(id))), orgs: () => all('SELECT id, name, plan, rollen, dicht FROM orgs WHERE demo = 0').map(bedrijf),
+    org: id => bedrijf(get('SELECT id, name, plan, rollen, dicht FROM orgs WHERE id = ?', Number(id))), orgs: () => all('SELECT id, name, plan, rollen, dicht FROM orgs WHERE demo = 0').map(o => bedrijf({ ...o, name: nieuweNaam(o.name) })),
     maakUser: async (org, u) => { const m = await maak(org, u); m.voeg(org.id); return { password: m.password }; },
     zetUser: (u, o) => { run('UPDATE users SET name = ?, role = ?, uit = ? WHERE id = ?', o.name, o.role ?? u.role, (o.uit ?? u.uit) ? 1 : 0, u.id); if (o.uit) run('DELETE FROM sessions WHERE user = ?', u.id); changed(u.org); },
     reset: async u => { const password = newToken('').slice(0, 14); run('UPDATE users SET pass = ?, nieuw = CASE WHEN nieuw IN (1, 2) THEN 2 ELSE 3 END WHERE id = ?', await hashPassword(password), u.id); run('DELETE FROM sessions WHERE user = ?', u.id); return { password }; },
@@ -196,7 +196,7 @@ export const routes = [
 
   ['POST', '/api/register', null, async ({ body, ip, setCookie }) => {
     need(!limited('reg:' + ip, 10, 3600e3), 'Te veel pogingen, probeer het later opnieuw', 429);
-    need(process.env.OPEN_REGISTRATION === '1' || hoofdMail(email(body.email)), 'Je kunt niet zelf een account maken. Vraag je beheerder of BOR-IoT.', 403);
+    need(process.env.OPEN_REGISTRATION === '1' || hoofdMail(email(body.email)), 'Je kunt niet zelf een account maken. Vraag je beheerder of MijnBOR.', 403);
     const org = str(body.org, 'de naam van je organisatie'), name = str(body.name, 'je naam'), mail = email(body.email);
     const hash = await hashPassword(password(body.password));
     const uid = unique(() => tx(() => {
@@ -242,7 +242,7 @@ export const routes = [
     const o = get('SELECT * FROM orgs WHERE id = ?', user.org), k = kast(user), l = all('SELECT * FROM devices WHERE org = ? ORDER BY name', user.org), g = schat(user.org, k, l);
     return zicht(binnen({
       ...extraStand(k, bezoeken(user.org)), now: Date.now(), me: { id: user.id, name: user.name, email: user.email, role: user.role, rechten: user.rechten, hoofd: user.hoofd, tot: user.tot, zonder: user.zonder, nieuw: user.nieuw, ...(user.hulp && { hulp: user.hulp }) }, hulp: (h => !user.hulp && geldig(h) && (user.role === 'beheerder' || h.uid === String(user.id)) ? { naam: h.naam, uid: h.uid, ticket: h.ticket, doen: h.doen, tot: h.tot } : null)(hulpVan(user.org)), hulpvraag: (v => !user.hulp && geldig(v) ? v : null)(vraagVan(user.id)),
-      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: o.name, ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
+      org: { kleur: KLEUR, logo: '', ...JSON.parse(o.stijl ?? '{}'), name: nieuweNaam(o.name), ...(({ contract, wens, tarief, offerte, ...a }) => a)(abo(o.id)), limiet: limiet(abo(o.id)), rollen: JSON.parse(o.rollen ?? '{}'), demo: o.demo === 1, has_token: !!o.token_hash, sensor: { ...BEGIN, ...JSON.parse(o.sensor ?? '{}') },
         webhook_url: user.role === 'beheerder' ? o.webhook_url : null },
       tiles: process.env.TILE_URL || 'pdok',
       projects: all('SELECT id, kind, name, lat, lng, zoom, public_on public FROM projects WHERE org = ? ORDER BY name', user.org),
@@ -414,7 +414,7 @@ export const routes = [
     need(!limited('hook:' + user.org, 5, 60e3), 'Wacht even voor je opnieuw test', 429);
     const o = get('SELECT name, webhook_url FROM orgs WHERE id = ?', user.org);
     need(o.webhook_url, 'Sla eerst een webhook op');
-    need(await postWebhook(o.webhook_url, { text: `Testbericht van BOR-IoT voor ${o.name}` }), 'De webhook gaf geen goed antwoord', 502);
+    need(await postWebhook(o.webhook_url, { text: `Testbericht van MijnBOR voor ${o.name}` }), 'De webhook gaf geen goed antwoord', 502);
     return { ok: true };
   }],
   ['POST', '/api/org/token', 'beheerder', ({ user }) => {
@@ -427,7 +427,7 @@ export const routes = [
     const p = project(user.org, query.get('project')), type = typeOf(query.get('type')), [span] = range(query);
     const rows = all(`SELECT d.name, r.metric, r.ts, r.value FROM devices d JOIN readings r ON r.device = d.id
       WHERE d.project = ?2 AND d.type = ?3 AND r.ts > ?4 AND ${HIER} ORDER BY d.name, r.metric, r.ts LIMIT 500000`, mijnIds(user), p.id, type, Date.now() - span);
-    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="bor-iot-${type}.csv"` });
+    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="mijnbor-${type}.csv"` });
     res.end('\ufeffnaam;meetwaarde;eenheid;tijd (UTC);waarde\r\n' + rows.map(r =>
       [r.name, METRICS[r.metric].label, METRICS[r.metric].unit, new Date(r.ts).toISOString(), String(r.value).replace('.', ',')].map(csv).join(';')).join('\r\n'));
   }],

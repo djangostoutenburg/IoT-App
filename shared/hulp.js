@@ -1,4 +1,4 @@
-// Meekijken: een klant laat BOR-IoT toe in het eigen account. Het hoofdaccount vraagt, de klant accepteert, en allebei zetten het uit.
+// Meekijken: een klant laat MijnBOR toe in het eigen account. Het hoofdaccount vraagt, de klant accepteert, en allebei zetten het uit.
 // firestore.rules controleert dezelfde grenzen.
 import { kijkt } from './rechten.js';
 
@@ -6,7 +6,7 @@ import { kijkt } from './rechten.js';
 export const VANGNET = 864e5;
 /** Dit mag nooit tijdens meekijken, ook niet als de klant het zelf wel mag. */
 export const NOOIT = ['weg', 'export', 'blok', 'stijl', 'ticket'];
-/** Wat BOR-IoT mag: nooit meer dan de klant zelf, en zonder toestemming om te helpen alleen kijken. */
+/** Wat MijnBOR mag: nooit meer dan de klant zelf, en zonder toestemming om te helpen alleen kijken. */
 export const hulpRechten = (rechten, doen) => rechten.filter(r => !NOOIT.includes(r) && (doen || kijkt(r)));
 export const geldig = (h, nu = Date.now()) => !!h && h.tot > nu;
 /** Alleen deze onderdelen zijn bereikbaar. Wachtwoord, gebruikers aanpassen, abonnement, tickets en verwijderen dus niet. */

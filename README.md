@@ -1,4 +1,4 @@
-# BOR-IoT
+# MijnBOR
 
 Plaats en bewaak alles wat er in de buitenruimte staat: prullenbakken, bomen, speeltoestellen, banken, lichtmasten, bruggen en meer. Elke asset heeft een QR-sticker, een taak en een termijn. Bij prullenbakken schat de app zelf wanneer ze vol zijn.
 

@@ -70,9 +70,9 @@ export const ticketRoutes = [
   ['DELETE', /^\/tickets\/(\w+)\/hulp$/, 'hoofd', async (k, id) => { await losmaken(k, await mijnTicket(k, id)); return { ok: true }; }],
   /** De klant accepteert. Minder toestaan dan gevraagd mag, meer niet. */
   ['PUT', /^\/hulp$/, 'kijker', async (k, _, b) => {
-    const v = !k.me.hoofd && await k.vraag(String(k.me.id)); need(geldig(v), 'BOR-IoT heeft niet gevraagd om mee te kijken'); const t = await mijnTicket(k, v.ticket); need(t.status !== 'klaar', 'Dit ticket is al opgelost');
-    const er = await k.hulp(k.me.org); need(!geldig(er) || er.uid === v.uid, 'BOR-IoT kijkt al mee bij een collega. Wacht tot dat is gestopt.');
-    const h = { uid: v.uid, naam: k.me.name, ticket: t.id, doen: v.doen && b.doen === true, tot: Date.now() + VANGNET }; await k.zetHulp(k.me.org, h); await k.zetTicket(t, met(k, t, `Akkoord. BOR-IoT mag ${h.doen ? 'meekijken en helpen' : 'alleen meekijken'}.`), true); return { ok: true };
+    const v = !k.me.hoofd && await k.vraag(String(k.me.id)); need(geldig(v), 'MijnBOR heeft niet gevraagd om mee te kijken'); const t = await mijnTicket(k, v.ticket); need(t.status !== 'klaar', 'Dit ticket is al opgelost');
+    const er = await k.hulp(k.me.org); need(!geldig(er) || er.uid === v.uid, 'MijnBOR kijkt al mee bij een collega. Wacht tot dat is gestopt.');
+    const h = { uid: v.uid, naam: k.me.name, ticket: t.id, doen: v.doen && b.doen === true, tot: Date.now() + VANGNET }; await k.zetHulp(k.me.org, h); await k.zetTicket(t, met(k, t, `Akkoord. MijnBOR mag ${h.doen ? 'meekijken en helpen' : 'alleen meekijken'}.`), true); return { ok: true };
   }],
   ['POST', /^\/hulp\/nee$/, 'kijker', async k => { const v = await k.vraag(String(k.me.id)); if (!v) return { ok: true }; await k.wegVraag(v.uid); const t = await k.ticket(v.ticket); if (t) await k.zetTicket(t, met(k, t, 'Liever niet meekijken in mijn account.'), true); return { ok: true }; }],
   ['DELETE', /^\/hulp$/, 'kijker', async (k, _, b) => { const h = await k.hulp(k.me.org); if (!h) return { ok: true }; need(h.uid === String(k.me.id) || k.me.role === 'beheerder', 'Dit kan alleen wie de toegang gaf, of een beheerder'); await k.wegHulp(k.me.org); return { ok: true }; }],

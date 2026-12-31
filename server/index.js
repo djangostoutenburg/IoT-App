@@ -112,4 +112,4 @@ opruimen(); setInterval(opruimen, 24 * 3600e3).unref();
 const facturen = () => doeTaak({ soort: 'nu' }).catch(e => console.warn('Facturen', e.message)); if (!process.env.DEMO) { setTimeout(facturen, 20e3).unref(); setInterval(facturen, 3600e3).unref(); }
 
 const port = process.env.PORT ?? 3000;
-server.listen(port, () => console.log(`BOR-IoT draait op http://localhost:${server.address().port}/inloggen`));
+server.listen(port, () => console.log(`MijnBOR draait op http://localhost:${server.address().port}/inloggen`));

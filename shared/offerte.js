@@ -10,7 +10,10 @@ export const OSTAND = { open: 'Wacht op antwoord', akkoord: 'Akkoord', nee: 'Afg
 /** Niet geaccepteerde offertes gaan na een jaar weg. */
 export const BEWAAR_OFFERTE = 365 * DAG;
 /** Jouw gegevens boven elke offerte. Niets is verplicht; wat leeg is, staat er niet op. */
-export const GEGEVENS = { naam: 'BOR-IoT', adres: '', plaats: '', kvk: '', btwnr: '', email: '', tel: '', btw: 21, dagen: 30, afspraken: '' };
+export const GEGEVENS = { naam: 'MijnBOR', adres: '', plaats: '', kvk: '', btwnr: '', email: '', tel: '', btw: 21, dagen: 30, afspraken: '' };
+/** De app heette eerst anders. Wat nog met de oude naam is opgeslagen, krijgt overal de nieuwe; eerder verstuurde stukken blijven zoals ze waren. */
+export const nieuweNaam = n => n === ['BOR', 'IoT'].join('-') ? GEGEVENS.naam : n;
+const metNaam = g => g?.naam ? { ...g, naam: nieuweNaam(g.naam) } : g;
 export function gegevensVan(b = {}) {
   return { naam: tekst(b.naam, 120, 'de naam van je bedrijf'), adres: tekst(b.adres, 120, 'je adres', false), plaats: tekst(b.plaats, 120, 'je postcode en plaats', false), kvk: tekst(b.kvk, 30, 'je KvK-nummer', false), btwnr: tekst(b.btwnr, 30, 'je btw-nummer', false),
     email: mailadres(b.email, false), tel: tekst(b.tel, 30, 'je telefoonnummer', false), btw: Number(b.btw) === 0 ? 0 : 21, dagen: heel(b.dagen ?? 30, 1, 365, 'Het aantal dagen'), afspraken: tekst(b.afspraken, 2000, 'de afspraken', false) };
@@ -36,7 +39,7 @@ export function beantwoordbaar(o, versie) {
 }
 
 const vind = async (k, id) => { const o = await k.offerte(id); need(o, 'Deze offerte bestaat niet meer'); return o; };
-const basis = async k => { const { nr, ...g } = await k.offertegegevens() ?? {}; return { geg: { ...GEGEVENS, ...g }, nr }; };
+const basis = async k => { const { nr, ...g } = await k.offertegegevens() ?? {}; return { geg: { ...GEGEVENS, ...metNaam(g) }, nr }; };
 /** Routes voor het hoofdaccount; k is de opslag, zie team.js. */
 export const offerteRoutes = tariefNu => [
   ['GET', /^\/offertes$/, 'hoofd', async k => {

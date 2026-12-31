@@ -100,7 +100,7 @@ export function mail(x) {
     mfilter: e => { filter = e.dataset.v; toon = 100; tekenLijst(); }, mmeer: () => { toon += 200; tekenLijst(); },
     mopen: async e => { await sluit(); const m = vind(e.dataset.id); if (!m) return tekenLijst(); keus = m.id; if (m.map === 'concept') return begin(open(m)); if (!m.gelezen && m.map !== 'vraag') zet(m, { gelezen: true }).then(tekenLijst).catch(() => {}); naarLees(); },
     mbewerk: () => begin(open(vind(keus))),
-    mantwoord: () => { const m = vind(keus); return begin(m.map === 'vraag' ? { aan: adres(m.van), onderwerp: 'Je aanvraag bij BOR-IoT', tekst: `Beste ${m.van.naam},\n\n` } : { aan: adres(m.van), onderwerp: ervoor(m), tekst: citaat(m) }); },
+    mantwoord: () => { const m = vind(keus); return begin(m.map === 'vraag' ? { aan: adres(m.van), onderwerp: 'Je aanvraag bij MijnBOR', tekst: `Beste ${m.van.naam},\n\n` } : { aan: adres(m.van), onderwerp: ervoor(m), tekst: citaat(m) }); },
     mallen: () => { const m = vind(keus), ik = [x.S.me.email, m.van.email].map(a => a.toLowerCase()); return begin({ aan: adres(m.van), cc: [m.aan, m.cc].flatMap(adressen).filter(a => a.goed && !ik.includes(a.email.toLowerCase())).map(adres).join('; '), onderwerp: ervoor(m), tekst: citaat(m) }); },
     mdoor: () => { const m = vind(keus); return begin({ onderwerp: (/^(fwd?|doorst)\s*:/i.test(m.onderwerp) ? '' : 'Fwd: ') + m.onderwerp, tekst: `\n\n\nDoorgestuurd bericht\n${m.van ? `Van: ${adres(m.van)}\n` : ''}Datum: ${voluit(m.ts)}\nOnderwerp: ${m.onderwerp}\n\n${m.tekst}` }); },
     mvlag: async e => { const m = nu(e); await zet(m, { vlag: !m.vlag }); tekenLijst(); if (!schrijf) put($('#mbalk'), balk()); },

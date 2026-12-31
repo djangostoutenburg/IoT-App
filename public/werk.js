@@ -142,13 +142,13 @@ export function werk(x) {
     /** Luistert naar NFC-tags zolang dit venster open is. */
     function tags() {
       c.nfc?.abort(); c.nfc = new AbortController(); rij('', 'NFC', 'Even wachten…');
-      luister(c.nfc.signal, code => { if (c.stop) return; try { if (!code) throw new Error('Op deze tag staat geen code van BOR-IoT'); navigator.vibrate?.(80); naarBak(code); } catch (e) { zeg(e.message); } })
+      luister(c.nfc.signal, code => { if (c.stop) return; try { if (!code) throw new Error('Op deze tag staat geen code van MijnBOR'); navigator.vibrate?.(80); naarBak(code); } catch (e) { zeg(e.message); } })
         .then(() => rij('aan', 'NFC staat aan', 'Houd de achterkant van je telefoon tegen de tag.'), e => e.name !== 'AbortError' && rij('', 'NFC werkt nog niet', uitleg(e).message, e.name !== 'NotSupportedError'));
     }
-    if (kanNfc()) tags(); else if (/iPhone|iPad/.test(navigator.userAgent)) rij('', 'NFC in de app kan niet op een iPhone', 'Scan de QR-code op hetzelfde plaatje. Je komt dan bij dezelfde asset.'); else if (/Android/.test(navigator.userAgent)) rij('', 'NFC werkt alleen in Chrome', 'Open BOR-IoT in Chrome, of scan de QR-code.'); else $('#snfc').remove();
+    if (kanNfc()) tags(); else if (/iPhone|iPad/.test(navigator.userAgent)) rij('', 'NFC in de app kan niet op een iPhone', 'Scan de QR-code op hetzelfde plaatje. Je komt dan bij dezelfde asset.'); else if (/Android/.test(navigator.userAgent)) rij('', 'NFC werkt alleen in Chrome', 'Open MijnBOR in Chrome, of scan de QR-code.'); else $('#snfc').remove();
     const { jsQR } = await import('./vendor/qr.js'), video = $('#svid');
     try { c.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); }
-    catch { zeg('De camera is niet beschikbaar. Geef BOR-IoT toestemming bij de instellingen van je telefoon, of kies de asset hieronder.'); return; }
+    catch { zeg('De camera is niet beschikbaar. Geef MijnBOR toestemming bij de instellingen van je telefoon, of kies de asset hieronder.'); return; }
     if (c.stop || !video.isConnected) return c.stream.getTracks().forEach(t => t.stop());
     video.srcObject = c.stream; await video.play().catch(() => {}); const doek = document.createElement('canvas'), ctx = doek.getContext('2d', { willReadFrequently: true });
     const kijk = () => {
@@ -157,7 +157,7 @@ export function werk(x) {
         // Om en om op twee formaten: van dichtbij storen kleine naadjes in een geprinte code op het grote formaat.
         const s = Math.min(1, ((c.beurt = !c.beurt) ? 640 : 400) / video.videoWidth); doek.width = video.videoWidth * s; doek.height = video.videoHeight * s; ctx.drawImage(video, 0, 0, doek.width, doek.height);
         const r = jsQR(ctx.getImageData(0, 0, doek.width, doek.height).data, doek.width, doek.height, { inversionAttempts: 'dontInvert' });
-        if (r) { let code; try { code = leesBord(new URL(r.data).searchParams.get('b')); } catch { /* geen adres */ } try { if (!code) throw new Error('Dit is geen sticker van BOR-IoT'); return naarBak(code); } catch (e) { $('#sstand').textContent = e.message; } }
+        if (r) { let code; try { code = leesBord(new URL(r.data).searchParams.get('b')); } catch { /* geen adres */ } try { if (!code) throw new Error('Dit is geen sticker van MijnBOR'); return naarBak(code); } catch (e) { $('#sstand').textContent = e.message; } }
       }
       setTimeout(kijk, 160);
     };

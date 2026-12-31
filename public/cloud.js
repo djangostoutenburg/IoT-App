@@ -2,7 +2,7 @@
 import * as F from './vendor/firebase.js';
 import { fotokast } from './fotokast.js';
 import { interesseVan } from './shared/interesse.js';
-import { antwoordVan, beantwoordbaar, voorKlant } from './shared/offerte.js';
+import { antwoordVan, beantwoordbaar, nieuweNaam, voorKlant } from './shared/offerte.js';
 import { TARIEF, openbaar } from './shared/prijs.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
 import { kaartZoom, METRICS, TYPES, heeftCode, isAsset, LIJST } from './shared/types.js';
@@ -54,7 +54,7 @@ async function verbind() {
   if (L?.uid === u.uid) return L.klaar;
   sluit();
   const hoofd = await isHoofd(u.email), ref = F.doc(db, 'users', u.uid); let me = await wacht(F.getDoc(ref));
-  if (!me.exists() && hoofd) { await nieuwBedrijf({ name: 'BOR-IoT', plan: 'stad' }, { id: u.uid, name: 'Hoofdbeheer', email: u.email }); me = await wacht(F.getDoc(ref)); }
+  if (!me.exists() && hoofd) { await nieuwBedrijf({ name: 'MijnBOR', plan: 'stad' }, { id: u.uid, name: 'Hoofdbeheer', email: u.email }); me = await wacht(F.getDoc(ref)); }
   if (!me.exists()) { await F.signOut(auth); throw new Error('Dit account hoort niet bij een organisatie. Vraag je beheerder om je toe te voegen.'); }
   if (me.data().uit || me.data().dicht) { await F.signOut(auth); throw new Error('Dit account staat uit. Vraag je beheerder om hulp.'); }
   if (HULP) return verbindHulp(u, me.data(), hoofd);
@@ -81,7 +81,7 @@ async function openen(l, ref, ikke) {
   l.klaar = wacht(Promise.all([
     // Een andere rol of een uitgezet account werkt meteen, ook als de app al open is.
     volg('me', ref, s => { const d = s.data(); if (l.helpt && (!d || d.uit || d.dicht || d.org !== l.org)) { verlaat(); return l.me; } if (!d || d.uit || d.dicht || d.org !== l.org) { sluit(); F.signOut(auth).finally(() => location.reload()); return l.me; } return ikke(d); }),
-    volg('info', F.doc(db, 'orgs', l.org), s => s.data()),
+    volg('info', F.doc(db, 'orgs', l.org), s => { const d = s.data(); return d && { ...d, name: nieuweNaam(d.name) }; }),
     volg('hulp', F.doc(db, 'hulp', l.org), s => { const h = s.data() ?? null; if (l.helpt && (!geldig(h) || h.uid !== l.helpt.uid || h.doen !== l.helpt.doen || h.tot !== l.helpt.tot)) verlaat(); return h; }).catch(e => { if (l.helpt) throw e; }), // vlak na een update kunnen de regels nog even de oude zijn
     !l.helpt && volg('hulpvraag', F.doc(db, 'hulpvraag', l.uid), s => s.data() ?? null).catch(() => {}),
     volg('projects', col('projects'), lijst), volgAssets(l, volg),
@@ -301,7 +301,7 @@ const teamkast = () => {
   return {
     me: ik(), users: async org => (await lees(org === null ? U : F.query(U, F.where('org', '==', org)))).sort((a, b) => a.name.localeCompare(b.name, 'nl')),
     user: async id => { const s = await wacht(F.getDoc(van(id))).catch(() => null); return s?.exists() ? persoon(s) : null; }, org: async id => { const s = await wacht(F.getDoc(F.doc(db, 'orgs', String(id)))); return s.exists() ? { id: s.id, ...s.data() } : null; },
-    orgs: async () => (await wacht(F.getDocs(F.collection(db, 'orgs')))).docs.map(d => ({ id: d.id, ...d.data() })),
+    orgs: async () => (await wacht(F.getDocs(F.collection(db, 'orgs')))).docs.map(d => ({ id: d.id, ...d.data(), name: nieuweNaam(d.data().name) })),
     maakUser: (org, u) => maakLogin(u.email, async user => { await wacht(F.setDoc(van(user.uid), { org: org.id, name: u.name, email: user.email, role: u.role, rechten: u.rechten, nieuw: 2, ...(org.dicht && { dicht: true }), ...(org.tot && { tot: org.tot }) })); }),
     gebieden: () => L.gebieden, nieuwId, zetGebieden: (l, wie) => { const batch = F.writeBatch(db); for (const [id, g] of l) if (g) batch.set(docIn('gebieden', id), g); else batch.delete(docIn('gebieden', id)); for (const [uid, v] of wie) batch.update(van(uid), { gebied: v }); return wacht(batch.commit()); },
     zetUser: (u, o) => wacht(F.updateDoc(van(u.id), o)), wegUser: u => wacht(F.deleteDoc(van(u.id))), reset: async u => { await F.sendPasswordResetEmail(auth, u.email); return { mail: true }; },
@@ -442,7 +442,7 @@ const zonder = { // werkt ook als je niet bent ingelogd
   'POST /login': async b => { await F.signInWithEmailAndPassword(auth, b.email.trim(), b.password); await open(); return { ok: true, nieuw: L.me.nieuw ?? 0 }; },
   'POST /reset': async b => { await F.sendPasswordResetEmail(auth, b.email.trim()); return ok; },
   'POST /register': async b => { // alleen voor het hoofdaccount, de eerste keer
-    need(await isHoofd(b.email), 'Je kunt niet zelf een account maken. Vraag je beheerder of BOR-IoT.'); const name = naam(b.name, 'je naam'), org = naam(b.org, 'de naam van je organisatie'); wachtwoord(b.password);
+    need(await isHoofd(b.email), 'Je kunt niet zelf een account maken. Vraag je beheerder of MijnBOR.'); const name = naam(b.name, 'je naam'), org = naam(b.org, 'de naam van je organisatie'); wachtwoord(b.password);
     const { user } = await F.createUserWithEmailAndPassword(auth, b.email.trim(), b.password); await nieuwBedrijf({ name: org, plan: 'stad' }, { id: user.uid, name, email: user.email });
     await open(); return ok;
   },
@@ -474,7 +474,7 @@ async function stand() {
   await rijGelezen; if (navigator.onLine && wachtrij.some(w => w.uid === L.uid)) verstuurRij();
   const l = L, s = table[0][2](); clearTimeout(standWekker); standWekker = setTimeout(() => { if (L === l) winkel('readwrite', k => k.put({ uid: l.uid, s: { ...s, bewaard: s.now } }, 'stand')); }, l.devices.length > 1000 ? 2500 : 0); return s;
 }
-/** Alles wat BOR-IoT in het account van een klant doet, komt eerst in het logboek van het ticket. Lukt dat niet, dan gebeurt het ook niet. */
+/** Alles wat MijnBOR in het account van een klant doet, komt eerst in het logboek van het ticket. Lukt dat niet, dan gebeurt het ook niet. */
 let logrij = Promise.resolve();
 const hulpLog = wat => logrij = logrij.catch(() => {}).then(async () => { const ref = F.doc(db, 'tickets', L.helpt.ticket), t = (await wacht(F.getDoc(ref))).data(); need(t, 'Het ticket bestaat niet meer'); need((t.log?.length ?? 0) < 300, 'Het logboek van dit ticket is vol. Maak een nieuw ticket.'); await wacht(F.updateDoc(ref, { log: [...t.log ?? [], { ts: Date.now(), wat }] })); });
 async function route(method, path, body) {

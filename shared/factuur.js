@@ -1,7 +1,7 @@
 // Facturen. Uit het contract van een bedrijf komt elke maand of elk jaar vanzelf een factuur. Een factuur ligt daarna vast: een fout herstel je met een creditfactuur.
 // Dit bestand rekent en controleert; factuurwerk.js maakt en verstuurt ze, op de eigen server of in functions/.
 import { nieuwBord } from './extra.js';
-import { GEGEVENS, gegevensVan, metBtw } from './offerte.js';
+import { GEGEVENS, gegevensVan, metBtw, nieuweNaam } from './offerte.js';
 import { dagVan, isDag, plusDag, tussenDagen } from './plan.js';
 import { nlTijd } from './toets.js';
 import { eVan } from './efactuur.js';
@@ -65,7 +65,7 @@ const nummer = (nr, vandaag) => { const jaar = Number(vandaag.slice(0, 4)), n = 
 export function volgendeFactuur({ org, contract: c, nr, dubbel }, geg, nu = Date.now()) {
   const f = c?.factuur, vandaag = dagVan(nu); if (!f?.aan || !(c.prijs > 0) || !org || org.dicht || !f.volgende || f.volgende > vandaag || org.tot && f.volgende > dagVan(org.tot) || ontbreekt(geg).length) return null;
   const van = f.volgende, na = erbij(van, c.per, f.dag || undefined), contract = { ...c, factuur: { ...f, volgende: na, extra: dubbel ? f.extra : [] } }; if (dubbel) return { contract };
-  return { contract, ...maak(org, c, nr, geg, nu, { per: c.per, periode: { van, tot: plusDag(na, -1) }, regels: [{ tekst: `Abonnement BOR-IoT, 1 ${c.per}`, bedrag: c.prijs }, ...f.extra] }) };
+  return { contract, ...maak(org, c, nr, geg, nu, { per: c.per, periode: { van, tot: plusDag(na, -1) }, regels: [{ tekst: `Abonnement MijnBOR, 1 ${c.per}`, bedrag: c.prijs }, ...f.extra] }) };
 }
 function maak(org, c, nr, geg, nu, wat) {
   const f = c.factuur, vandaag = dagVan(nu), n = nummer(nr, vandaag), { afspraken, dagen, btw, herinner, ...wie } = geg;
@@ -95,7 +95,7 @@ export const vastPerMaand = l => Math.round(l.filter(c => c?.factuur?.aan && c.p
 
 /* ---------- routes; k is de opslag, zie team.js ---------- */
 export const TAKEN = ['nu', 'betaald', 'open', 'credit', 'mail', 'herinner', 'gemaild', 'mailtest', 'bestel'];
-export const alleGegevens = (g, i) => { const { nr, ...geg } = g ?? {}, { mail, herinner, ...ins } = i ?? {}; return { ...GEGEVENS, ...geg, ...INSTEL, ...ins, herinner: herinnerVan(herinner) }; };
+export const alleGegevens = (g, i) => { const { nr, ...geg } = g ?? {}, { mail, herinner, ...ins } = i ?? {}; return { ...GEGEVENS, ...geg, naam: nieuweNaam(geg.naam || GEGEVENS.naam), ...INSTEL, ...ins, herinner: herinnerVan(herinner) }; };
 const nieuwste = l => l.sort((a, b) => b.ts - a.ts || b.nr.localeCompare(a.nr));
 export const factuurRoutes = [
   ['GET', /^\/facturen$/, 'hoofd', async k => { const [l, g, i] = await Promise.all([k.facturen(), k.offertegegevens(), k.factuurinstel()]), gegevens = alleGegevens(g, i); return { lijst: nieuwste(l), gegevens, mist: ontbreekt(gegevens), mail: i?.mail ?? null, kanMailen: !!k.kanMailen }; }],

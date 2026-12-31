@@ -100,7 +100,7 @@ export function maaischerm(x, spreek) {
     const wakker = async () => { if (m.aan && document.visibilityState === 'visible') waker = await navigator.wakeLock?.request('screen').catch(() => null); else if (document.visibilityState !== 'visible') { vorig = null; bewaar(); } };
     document.addEventListener('visibilitychange', wakker);
     map.on('dragstart', () => { if (m.aan) { m.volg = false; toon(); } });
-    let wacht = null; if (navigator.geolocation) wacht = navigator.geolocation.watchPosition(gps, e => { if (m.plek && e.code !== 1) return; m.fout = e.code === 1 ? 'BOR-IoT mag je locatie niet gebruiken. Sta locatie toe in je browser en open dit scherm opnieuw.' : 'Je locatie is niet gevonden'; toon(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }); else m.fout = 'Dit apparaat kan je locatie niet bepalen';
+    let wacht = null; if (navigator.geolocation) wacht = navigator.geolocation.watchPosition(gps, e => { if (m.plek && e.code !== 1) return; m.fout = e.code === 1 ? 'MijnBOR mag je locatie niet gebruiken. Sta locatie toe in je browser en open dit scherm opnieuw.' : 'Je locatie is niet gevonden'; toon(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }); else m.fout = 'Dit apparaat kan je locatie niet bepalen';
     map.on('unload', () => { m.dood = true; bewaar(); cancelAnimationFrame(beeld); meetlat.disconnect(); if (wacht !== null) navigator.geolocation.clearWatch(wacht); waker?.release?.(); document.removeEventListener('visibilitychange', wakker); });
     Object.assign(m, {
       wissel() { m.aan = !m.aan; m.volg = true; vorig = null; if (m.aan) { wakker(); spreek('Je kunt gaan maaien'); } else { waker?.release?.(); waker = null; bewaar(); } toon(); },

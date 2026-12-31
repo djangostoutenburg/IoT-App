@@ -45,7 +45,7 @@ export function pdf(titel) {
     maak() {
       const o = [], stroom = (kop, s) => `<<${kop}/Length ${s.length}>>\nstream\n${s}\nendstream`, na = plaat ? 7 : 6, eerst = na + extra.length, beeld = (e, filter) => `/Type/XObject/Subtype/Image/Width ${e.px}/Height ${e.py}/ColorSpace/Device${e.grijs ? 'Gray' : 'RGB'}/BitsPerComponent 8/Filter/${filter}`;
       o[1] = '<</Type/Catalog/Pages 2 0 R/Lang(nl-NL)>>'; o[2] = `<</Type/Pages/Count ${bladen.length}/Kids[${bladen.map((_, i) => `${eerst + i * 2} 0 R`).join(' ')}]>>`;
-      o[3] = '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'; o[4] = '<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>'; o[5] = `<</Title${zin(titel)}/Producer(BOR-IoT)>>`;
+      o[3] = '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'; o[4] = '<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>'; o[5] = `<</Title${zin(titel)}/Producer(MijnBOR)>>`;
       if (plaat) o[6] = stroom(beeld(plaat, 'DCTDecode'), plaat.data); extra.forEach((e, i) => { o[na + i] = stroom(beeld(e, e.filter), e.data); });
       const lijst = [...(plaat ? ['/P 6 0 R'] : []), ...extra.map((_, i) => `/F${i} ${na + i} 0 R`)].join('');
       bladen.forEach((b, i) => { const k = eerst + i * 2; o[k] = `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</S 3 0 R/V 4 0 R>>${lijst && `/XObject<<${lijst}>>`}>>${b.links ? `/Annots[${b.links.join('')}]` : ''}/Contents ${k + 1} 0 R>>`; o[k + 1] = stroom('', b.join('\n')); });

@@ -1,4 +1,4 @@
-// De BOR-IoT vulgraadsensor: LilyGO T-SIM7080G-S3 met een M5Stack ToF (VL53L0X) op het witte klikstekkertje.
+// De MijnBOR vulgraadsensor: LilyGO T-SIM7080G-S3 met een M5Stack ToF (VL53L0X) op het witte klikstekkertje.
 // Eén programma voor alle sensoren. Elke sensor maakt bij de eerste start zelf een code, en die koppel je in de app.
 // Beginwaarden. De afstanden (cm) horen bij de bak van 50 liter uit het 3D-ontwerp, de APN bij een simkaart van 1NCE.
 export const BEGIN = { depth_cm: 66.5, full_cm: 13.5, every_h: 4, night: false, night_from: 22, night_to: 6, fast: false, fast_at: 70, fast_h: 1,
@@ -77,7 +77,7 @@ const viaServer = url => ({ adres: `const char* ADRES = ${JSON.stringify(url)};`
   if (!isnan(mm)) tekst += String(tekst.length() > 1 ? "," : "") + "\\"distance_mm\\":" + String(mm, 0);
   tekst += "}";
   HTTPClient http;
-  http.useBuiltinCACertBundle();   // controleert of het echt BOR-IoT is
+  http.useBuiltinCACertBundle();   // controleert of het echt MijnBOR is
   http.setConnectTimeout(30000); http.setTimeout(30000);
   if (!http.begin(ADRES)) return -1;
   http.addHeader("Content-Type", "application/json");
@@ -152,7 +152,7 @@ int verstuur(float mm, int lading) {
 /** doel: het adres van een eigen server, of { firebase: projectnaam }. s: de instellingen uit de app, plus eventueel pin (simkaart) en test (slaaptest). Die twee worden nergens bewaard. */
 export function sketch(doel, s = BEGIN) {
   const weg = doel.firebase ? viaFirebase(doel.firebase) : viaServer(doel);
-  return `// BOR-IoT vulgraadsensor. De instellingen hieronder heb je in de app gekozen.
+  return `// MijnBOR vulgraadsensor. De instellingen hieronder heb je in de app gekozen.
 // Je kunt dit programma op al je sensoren zetten.
 // Bibliotheken: XPowersLib en VL53L0X (van Pololu)
 #define XPOWERS_CHIP_AXP2101
@@ -306,14 +306,14 @@ void setup() {
     antwoord = verstuur(mm, lading);
     // Nog niet gekoppeld: tien minuten wachten tot iemand de code in de app invult.
     for (unsigned long start = millis(); !wakker && antwoord != 200 && millis() - start < 600000; ) {
-      if (antwoord == 401) { toonCode(); Serial.println("Vul deze code in bij BOR-IoT. Ik probeer het over 20 seconden opnieuw."); }
+      if (antwoord == 401) { toonCode(); Serial.println("Vul deze code in bij MijnBOR. Ik probeer het over 20 seconden opnieuw."); }
       else Serial.printf("Versturen mislukt (%d), ik probeer het opnieuw\\n", antwoord);
       delay(20000);
       antwoord = verstuur(mm, lading);
     }
   }
   verbreek();
-  if (antwoord == 200) { mislukt = 0; Serial.println("Gelukt: de meting staat in BOR-IoT"); slaap(slaapMin); }
+  if (antwoord == 200) { mislukt = 0; Serial.println("Gelukt: de meting staat in MijnBOR"); slaap(slaapMin); }
   slaap(++mislukt <= 12 ? OPNIEUW : max(OPNIEUW, 240));   // na twaalf keer spaarzamer
 }
 

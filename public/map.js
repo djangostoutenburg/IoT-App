@@ -22,7 +22,7 @@ function naarMij(map, alles, pad) {
   return b => {
     knop = b; if (!navigator.geolocation) return toast('Dit apparaat kan je locatie niet bepalen'); if (volg) { los(); return plek && alles(); }
     volg = true; b.setAttribute('aria-pressed', true); if (plek) spring(); else b.classList.add('zoekt');
-    wacht ??= navigator.geolocation.watchPosition(gps, e => { if (plek && e.code !== 1) return; b.classList.remove('zoekt'); los(); stop(); toast(e.code === 1 ? 'BOR-IoT mag je locatie niet gebruiken. Sta locatie toe bij de instellingen van je telefoon of browser' : 'Je locatie is niet gevonden. Probeer het buiten of met wifi aan'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+    wacht ??= navigator.geolocation.watchPosition(gps, e => { if (plek && e.code !== 1) return; b.classList.remove('zoekt'); los(); stop(); toast(e.code === 1 ? 'MijnBOR mag je locatie niet gebruiken. Sta locatie toe bij de instellingen van je telefoon of browser' : 'Je locatie is niet gevonden. Probeer het buiten of met wifi aan'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
   };
 }
 /** Kaart van het Kadaster. all(): punten voor de knop "alles in beeld". */

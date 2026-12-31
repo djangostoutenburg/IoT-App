@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TARIEF, reken } from '../shared/prijs.js';
-import { GEGEVENS, antwoordVan, beantwoordbaar, gegevensVan, metBtw, offerteRoutes, offerteVan, standVan, voorKlant } from '../shared/offerte.js';
+import { GEGEVENS, antwoordVan, beantwoordbaar, gegevensVan, metBtw, nieuweNaam, offerteRoutes, offerteVan, standVan, voorKlant } from '../shared/offerte.js';
+import { alleGegevens } from '../shared/factuur.js';
 
 const v = { org: 'Gemeente X', naam: 'Kim', email: 'kim@voorbeeld.nl', assets: 500, users: 10 }, DAG = 864e5;
 test('een offerte legt de prijs vast volgens het tarief', () => {
@@ -25,4 +26,8 @@ test('nummers lopen door, en na akkoord ligt een offerte vast', async () => {
   const c = await doe('PUT', '/offertes/' + a.id, { ...v, assets: 100 }); assert.deepEqual([c.nr, c.versie, c.id], [a.nr, 2, a.id]);
   await assert.rejects(doe('PATCH', '/offertes/' + a.id, { klant: true })); kast[a.id].status = 'akkoord'; for (const [m, d] of [['PUT', v], ['DELETE'], ['PATCH', { status: 'weg' }]]) await assert.rejects(doe(m, '/offertes/' + a.id, d)); await doe('PATCH', '/offertes/' + a.id, { klant: true }); assert.equal(kast[a.id].klant, true);
   await doe('PATCH', '/offertes/' + b.id, { status: 'weg' }); await doe('DELETE', '/offertes/' + b.id); assert.equal((await doe('GET', '/offertes')).lijst.length, 1);
+});
+test('de oude naam van de app wordt overal de nieuwe, een eigen naam blijft', () => {
+  const oud = 'BOR' + '-IoT'; assert.equal(nieuweNaam(oud), 'MijnBOR'); assert.equal(nieuweNaam('Groen BV'), 'Groen BV'); assert.equal(nieuweNaam(undefined), undefined);
+  assert.equal(alleGegevens({ naam: oud }, {}).naam, 'MijnBOR'); assert.equal(alleGegevens({ naam: 'Groen BV' }, {}).naam, 'Groen BV'); assert.equal(alleGegevens(null, null).naam, 'MijnBOR');
 });

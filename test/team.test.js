@@ -41,7 +41,7 @@ test('rollen, gebruikers en het hoofdaccount', async () => {
   // het hoofdaccount
   delete process.env.OPEN_REGISTRATION; process.env.HOOFD = createHash('sha256').update('baas@test.nl').digest('hex');
   try {
-    assert.equal((await client()('POST', '/api/register', { org: 'X', name: 'X', email: 'vreemd@test.nl', password: 'lang-genoeg-1' })).status, 403, 'niemand maakt zelf een account'); const b = await signup('Baas@test.nl', 'BOR-IoT');
+    assert.equal((await client()('POST', '/api/register', { org: 'X', name: 'X', email: 'vreemd@test.nl', password: 'lang-genoeg-1' })).status, 403, 'niemand maakt zelf een account'); const b = await signup('Baas@test.nl', 'MijnBOR');
     const n = (await b('POST', '/api/bedrijven', { name: 'Gemeente Test', plan: 'team', persoon: 'Kim', email: 'kim@test.nl' })).data, k = client(); assert.equal((await eerste(k, 'kim@test.nl', n.password)).status, 200); const s = (await k('GET', '/api/state')).data; assert.equal(s.org.name, 'Gemeente Test'); assert.equal(s.org.plan, 'team'); assert.equal(s.me.hoofd, false);
     const c = await nieuw('medewerker', 'cor@test.nl', b, { org: n.id }); assert.equal((await c('GET', '/api/state')).data.org.name, 'Gemeente Test'); assert.equal((await lijst(k)).length, 2); assert.equal((await lijst(b)).length, 1); const vreemd = (await b('GET', '/api/bedrijven')).data.find(y => y.id === n.id); assert.equal(vreemd.users.length, 2);
     assert.equal((await k('PATCH', '/api/users/' + ik, { role: 'kijker' })).status, 400, 'ander bedrijf'); assert.equal((await b('PATCH', '/api/bedrijven/' + n.id, { dicht: true })).status, 200); assert.equal((await k('GET', '/api/state')).status, 401); assert.equal((await client()('POST', '/api/login', { email: 'kim@test.nl', password: 'eigen-wachtwoord' })).status, 403);
@@ -53,7 +53,7 @@ test('rollen, gebruikers en het hoofdaccount', async () => {
 test('abonnement: limieten, looptijd, onderdelen en aanvragen', async () => {
   process.env.HOOFD = createHash('sha256').update('abo@test.nl').digest('hex');
   try {
-    const b = await signup('abo@test.nl', 'BOR-IoT'), DAG = 864e5, maak = async o => (await b('POST', '/api/bedrijven', { name: 'Klein', plan: 'proef', persoon: 'Kim', email: 'k2@test.nl', ...o })), n = (await maak({ extra: { devices: 1, users: 2 }, tot: Date.now() + 9 * DAG, contract: { prijs: 4950, per: 'maand', kenmerk: 'PO 1' } })).data, k = client(), zet = o => b('PATCH', '/api/bedrijven/' + n.id, o);
+    const b = await signup('abo@test.nl', 'MijnBOR'), DAG = 864e5, maak = async o => (await b('POST', '/api/bedrijven', { name: 'Klein', plan: 'proef', persoon: 'Kim', email: 'k2@test.nl', ...o })), n = (await maak({ extra: { devices: 1, users: 2 }, tot: Date.now() + 9 * DAG, contract: { prijs: 4950, per: 'maand', kenmerk: 'PO 1' } })).data, k = client(), zet = o => b('PATCH', '/api/bedrijven/' + n.id, o);
     await eerste(k, 'k2@test.nl', n.password); const bak = () => k('POST', '/api/devices', { type: 'bin', name: 'Bak', ...place }), user = i => k('POST', '/api/users', { name: 'U', email: `u${i}@test.nl`, role: 'medewerker' });
     const s = (await k('GET', '/api/state')).data.org; assert.deepEqual(s.limiet, { devices: 1, projects: 2, users: 2 }); assert.equal(s.contract, undefined, 'de prijs staat niet in wat iedereen krijgt');
     assert.equal((await bak()).status, 200); assert.equal((await bak()).status, 402); assert.equal((await user(1)).status, 200); assert.match((await user(2)).data.error, /tot 2 gebruikers/);

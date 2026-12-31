@@ -1,4 +1,4 @@
-# BOR-IoT
+# MijnBOR
 
 App om alles in de buitenruimte te beheren (bakken, bomen, speeltoestellen). Live op bor-iot.web.app. De eigenaar is geen programmeur.
 

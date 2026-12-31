@@ -18,7 +18,7 @@ const overal = () => html`<div class="ubeeld uover"><span>${icon('chart', 30)}Co
 
 /* Een stap: hoofdstuk, titel, tekst, scherm (hash), doel (wat er oplicht; [pc, telefoon] als dat verschilt), doe (iets openen), beeld. */
 const STAPPEN = [
-  { h: 'Welkom', t: 'Dit is BOR-IoT', p: 'Alles wat buiten staat op één kaart: prullenbakken, bomen, speeltoestellen, banken en meer. In een paar minuten zie je wat de app kan. Alle gegevens zijn verzonnen.', hash: 'kaart', midden: true, welkom: { t: 'Welkom bij BOR-IoT', p: 'Fijn dat je er bent. In een paar minuten zie je hoe de app werkt. Je kijkt nu naar voorbeeldgegevens. Daarna ga je naar je eigen app.' } },
+  { h: 'Welkom', t: 'Dit is MijnBOR', p: 'Alles wat buiten staat op één kaart: prullenbakken, bomen, speeltoestellen, banken en meer. In een paar minuten zie je wat de app kan. Alle gegevens zijn verzonnen.', hash: 'kaart', midden: true, welkom: { t: 'Welkom bij MijnBOR', p: 'Fijn dat je er bent. In een paar minuten zie je hoe de app werkt. Je kijkt nu naar voorbeeldgegevens. Daarna ga je naar je eigen app.' } },
   { h: 'Kaart', t: 'Alles op één kaart', p: 'Staan er veel assets bij elkaar, dan zie je een bolletje met het aantal. Zoom je in, dan valt het uit elkaar. Groen is in orde, oranje is bijna aan de beurt en rood moet nu.', hash: 'kaart' },
   { h: 'Kaart', t: 'Zoeken en filteren', p: 'Zoek een straat, ga naar je eigen plek of laat alleen bomen of alleen prullenbakken zien. Je kunt ook lagen aan- en uitzetten.', hash: 'kaart', doel: '.leaflet-right .leaflet-control:not(.leaflet-control-attribution)' },
   { h: 'Assets', t: 'Een asset plaatsen', p: 'Kies wat je wilt bijhouden en prik het op de kaart. Er zijn tientallen soorten, van afvalbak tot brug. Je legt ook merk, jaar, staat en een notitie vast.', hash: 'kaart', doe: x => x.act.add(), doel: '#ksoorten' },
@@ -46,7 +46,7 @@ const STAPPEN = [
   { h: 'Beheer', t: 'Projecten en gemeentes', p: 'Werk je voor meer wijken of gemeentes? Geef elk een eigen project met een eigen kaart en wissel hier.', hash: 'kaart', beheer: true, doel: ['.switch', '.switch, .kop'], een: true },
   { h: 'Beheer', t: 'Wie mag wat', p: 'Geef collega’s een eigen account. Per rol bepaal je precies wat iemand mag, bijvoorbeeld alleen kijken of alleen werk afvinken.', hash: 'gebruikers', beheer: true, doe: () => $('[data-act=gtab][data-v=rollen]')?.click(), doel: '#gvak' },
   { h: 'Beheer', t: 'Helemaal van jullie', p: 'De app werkt op de computer en de telefoon en krijgt jullie eigen naam, kleur en logo. Elke organisatie ziet alleen haar eigen gegevens.', hash: 'kaart', verkoop: true, beeld: overal, midden: true },
-  { h: 'Klaar', t: 'Dit was BOR-IoT', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een gratis online demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true, welkom: { t: 'Je kunt beginnen', p: 'Dit was de uitleg. Wil je hem later nog eens zien? Je vindt hem bij Instellingen.' } },
+  { h: 'Klaar', t: 'Dit was MijnBOR', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een gratis online demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true, welkom: { t: 'Je kunt beginnen', p: 'Dit was de uitleg. Wil je hem later nog eens zien? Je vindt hem bij Instellingen.' } },
 ];
 const wijze = (...namen) => namen.map(v => $(`[data-act=pwijze][data-v=${v}]`)).find(Boolean)?.click();
 const even = ms => new Promise(r => setTimeout(r, ms));

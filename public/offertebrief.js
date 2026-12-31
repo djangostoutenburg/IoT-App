@@ -10,7 +10,7 @@ const precies = c => `${c < 0 ? '- ' : ''}€ ${(Math.abs(c) / 100).toLocaleStri
 export const omvang = o => `${nl(o.assets)} ${o.assets === 1 ? 'asset' : 'assets'} en ${nl(o.users)} ${o.users === 1 ? 'gebruiker' : 'gebruikers'}`;
 /** De regels boven het totaal: [omschrijving, bedrag of null]. */
 function regels(o) {
-  if (!o.som) return [[`BOR-IoT voor ${omvang(o)}`, o.bedrag]];
+  if (!o.som) return [[`MijnBOR voor ${omvang(o)}`, o.bedrag]];
   const m = o.som, som = m.regels.reduce((s, r) => s + r.bedrag, 0), rond = m.maand - som;
   return [...m.regels.map(r => [regelNaam(r), r.bedrag]), ...(rond ? [[m.opMinimum ? `Aangevuld tot het minimum van ${geld(m.minimum)}` : 'Afronding', rond]] : []), ...(o.per === 'jaar' ? [['Per maand', m.maand], [`12 maanden vooruit${m.korting ? `, min ${m.korting}% korting` : ''}`, m.jaar]] : [])];
 }

@@ -1,4 +1,4 @@
-// De prijscalculator op het inlogscherm: iedereen kan uitrekenen wat BOR-IoT kost. Rekent met de openbare prijzen (shared/prijs.js).
+// De prijscalculator op het inlogscherm: iedereen kan uitrekenen wat MijnBOR kost. Rekent met de openbare prijzen (shared/prijs.js).
 import { $, html, icon, put, renew } from './ui.js';
 import { PLANS } from './shared/abonnement.js';
 import { pakketPrijs, pastIn, reken, uitOpenbaar } from './shared/prijs.js';
@@ -7,7 +7,7 @@ import { geld, naarAantal, naarSchuif, optelling, plaatKeus, plaatLuister, plaat
 
 const nl = n => n.toLocaleString('nl-NL');
 export async function kosten(api) {
-  const dlg = $('#dialog'), kop = html`<header><h2>Wat kost BOR-IoT?</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
+  const dlg = $('#dialog'), kop = html`<header><h2>Wat kost MijnBOR?</h2><button type="button" class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>`;
   put(dlg, html`${kop}<p class="note">Even kijken…</p>`); if (!dlg.open) dlg.showModal();
   let t; try { t = uitOpenbaar(await api('GET', '/prijzen')); } catch { put(dlg, html`${kop}<p class="nfout">De prijzen zijn nu niet op te halen. Controleer je verbinding en probeer het opnieuw.</p><div class="acts"><button type="button" class="btn" data-act="kosten">Opnieuw</button></div>`); return; }
   const v = { assets: 250, users: 5 }; let jaar = false;

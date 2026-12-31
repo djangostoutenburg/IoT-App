@@ -29,7 +29,7 @@ export const RECHTEN = {
   project: ['Beheer', 'Projecten aanpassen', 'Aanmaken, aanpassen en verwijderen'],
   regels: ['Beheer', 'Slimme regels aanpassen', 'Vanaf welke grens je een melding krijgt'],
   stijl: ['Beheer', 'Naam en huisstijl', 'Naam, kleur en logo van de organisatie'],
-  ticket: ['Beheer', 'Hulp vragen aan BOR-IoT', 'Zelf een ticket maken'],
+  ticket: ['Beheer', 'Hulp vragen aan MijnBOR', 'Zelf een ticket maken'],
 };
 export const ALLES = Object.keys(RECHTEN);
 export const kijkt = r => r[0] === 'z';
@@ -64,7 +64,7 @@ export function zicht(s) {
   uit.ritten = zonder(uit.ritten); uit.klussen = zonder(uit.klussen); return uit;
 }
 
-/** Het hoofdaccount van BOR-IoT, als sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan. Staat ook in firestore.rules. */
+/** Het hoofdaccount van MijnBOR, als sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan. Staat ook in firestore.rules. */
 export const HOOFD = '7d742823349955ca3af87761976ba980baa42b51cc49292af17d2ebc54b48be5';
 export async function isHoofd(email, hash = HOOFD) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(email ?? '').trim().toLowerCase()));

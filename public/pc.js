@@ -93,7 +93,7 @@ export function pc(x) {
       if (!A.rij.length) return toast('Er zijn nog geen legingen om te exporteren');
       const g = v => v === null ? '' : String(Math.round(v * 10) / 10).replace('.', ','), t = s => `"${(/^[=+\-@]/.test(s) ? "'" + s : s).replaceAll('"', '""')}"`;
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeffnaam;legingen;gevuld bij legen (%);vult per dag (%);vol aangetroffen;advies\r\n' + A.rij.map(r => [t(r.d.name), r.legingen.length, g(r.bij), g(r.per_dag), r.vol, ADVIES[r.advies][0]].join(';')).join('\r\n')], { type: 'text/csv' }));
-      a.download = `bor-iot-rapport-${DUUR[A.range]}-dagen.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+      a.download = `mijnbor-rapport-${DUUR[A.range]}-dagen.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
     },
     kpi: e => { const v = e.dataset.v; if (/ronde$/.test(v)) return x.ronde({ ronde: 'bin', waterronde: 'tree', allesronde: 'alles' }[v]); if (v === 'problemen') return void (location.hash = v); Object.assign(x.q, { text: '', soort: v === 'leert' ? 'bin' : '', status: v === 'leert' ? 'new' : '', sort: { stand: 'stand', eta: 'eta' }[v] ?? 'status', om: false }); location.hash = 'apparaten'; },
   };

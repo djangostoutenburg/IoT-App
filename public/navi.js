@@ -256,7 +256,7 @@ export function navigatie(x) {
     function zoekPlek() {
       if (!navigator.geolocation) return fout('Dit apparaat kan je locatie niet bepalen.', true);
       n.fase = 'plek'; toon(); if (wacht !== null) navigator.geolocation.clearWatch(wacht);
-      wacht = navigator.geolocation.watchPosition(gps, e => { if (!n.plek && !n.dood) fout(e.code === 1 ? 'BOR-IoT mag je locatie niet gebruiken. Sta locatie toe in je browser en probeer het opnieuw.' : 'Je locatie is niet gevonden.', true); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+      wacht = navigator.geolocation.watchPosition(gps, e => { if (!n.plek && !n.dood) fout(e.code === 1 ? 'MijnBOR mag je locatie niet gebruiken. Sta locatie toe in je browser en probeer het opnieuw.' : 'Je locatie is niet gevonden.', true); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     }
     map.on('click', e => { if (n.fase === 'fout' && n.tik || n.vast) { n.vast = true; start({ lat: e.latlng.lat, lng: e.latlng.lng }); } });
     map.on('dragstart', () => { if (n.fase === 'rijden') { n.volg = false; toon(); } });
