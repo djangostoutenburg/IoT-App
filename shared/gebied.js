@@ -37,7 +37,8 @@ export function binnen(s) {
   const perk = perkVan(s.me.id, s.gebieden); if (!perk) return s;
   const devices = s.devices.filter(perk), ids = new Set(devices.map(d => d.id)), er = x => ids.has(x.device), mijn = x => String(x.voor) === String(s.me.id);
   return { ...s, gebieden: gebiedenVan(s.me.id, s.gebieden), devices, alerts: s.alerts.filter(er), visits: s.visits.filter(er), problemen: s.problemen.filter(p => p.device ? er(p) : perk(p)), borden: Object.fromEntries(Object.entries(s.borden).filter(([id]) => ids.has(Number(id)))),
-    klussen: s.klussen.filter(k => k.device == null ? !k.titel || !k.voor || mijn(k) : er(k)), ritten: s.ritten.map(r => ({ ...r, stops: r.stops.filter(id => ids.has(id)) })).filter(r => r.stops.length) };
+    klussen: s.klussen.filter(k => k.device == null ? !k.titel || !k.voor || mijn(k) : er(k)), ritten: s.ritten.map(r => ({ ...r, stops: r.stops.filter(id => ids.has(id)) })).filter(r => r.stops.length),
+    veegroutes: (s.veegroutes ?? []).filter(r => mijn(r) || perk(r)) };
 }
 
 /* ---------- vakjes voor de database ---------- */

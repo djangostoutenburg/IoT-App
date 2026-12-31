@@ -12,6 +12,7 @@ import { nlTijd } from './toets.js';
 import { taakVan, heelKlaar } from './beurt.js';
 import { BUITEN, magGeven } from './gebied.js';
 import { bestelRoutes } from './bestel.js';
+import { veegRoutes } from './veeg.js';
 import { kostenRoutes } from './assetkosten.js';
 import { isFoto } from './foto.js';
 import { dagVan, isDag, planRoutes, tussenDagen } from './plan.js';
@@ -57,7 +58,7 @@ const ritDatum = d => { need(isDag(d) && Math.abs(tussenDagen(dagVan(Date.now())
 /** Wat er in de toestand bij komt. */
 export function extraStand(k, visits) {
   const eigen = k.open('problemen'), ids = new Set(k.open('bewoners').map(b => b.device)), plek = new Map(ids.size ? k.devices().filter(d => ids.has(d.id)).map(d => [d.id, d]) : []), bewoner = k.open('bewoners').flatMap(b => { const d = plek.get(b.device); return d ? [{ ...b, bewoner: true, project: d.project, lat: d.lat, lng: d.lng }] : []; });
-  return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), klussen: k.open('klussen'), gebieden: k.open('gebieden') ?? [], visits: visits.filter(heelKlaar),
+  return { problemen: [...eigen, ...bewoner].sort((a, b) => b.ts - a.ts), ritten: k.open('ritten').sort((a, b) => b.ts - a.ts), klussen: k.open('klussen'), veegroutes: k.open('veegroutes') ?? [], gebieden: k.open('gebieden') ?? [], visits: visits.filter(heelKlaar),
     borden: Object.fromEntries(k.open('borden').map(b => [b.device, b.id])), geblokkeerd: k.open('borden').filter(b => b.blok).map(b => b.device), nfc: k.open('borden').filter(b => b.nfc).map(b => b.device) };
 }
 
@@ -67,7 +68,7 @@ const hier = (k, id, bewoner) => { if (!k.perk) return; const p = k.open(bewoner
 
 /** [methode, pad, rol, afhandeling(kast, id, invoer, vraag)] */
 export const extraRoutes = [
-  ...planRoutes, ...bestelRoutes, ...kostenRoutes, ...keurRoutes, ...resultaatRoutes,
+  ...planRoutes, ...bestelRoutes, ...kostenRoutes, ...keurRoutes, ...resultaatRoutes, ...veegRoutes,
   ['GET', /^\/fotos\/(\w{2,24}[vn])$/, 'zgesch|zplan', async (k, id) => ({ data: await k.foto(id) })], // voor (v) of na (n) het werk
   ['POST', /^\/problemen$/, 'meld', async (k, _, b) => {
     const { soort, tekst: t } = bewonerMelding(b), d = b.device && k.devices().find(x => x.id === b.device), p = d?.project ?? k.projects().find(x => x.id === b.project)?.id;

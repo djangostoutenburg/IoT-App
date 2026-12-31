@@ -72,7 +72,7 @@ const P = {
   klus: '<rect x="5" y="4.500" width="14" height="16" rx="2.500"/><path d="M9 4.500V3h6v1.500M8.500 13l2.500 2.500 4.500-5"/>',
   kaartje: '<rect x="3" y="5.500" width="18" height="13" rx="2.500"/><path d="M3 10h18M7 14.500h4"/>',
   bedrijf: '<path d="M4 21V5l9-2v18M13 9l7 2v10M2.500 21h19M7.500 8h2M7.500 12h2M7.500 16h2M16.500 14h.5M16.500 17.500h.5"/>',
-  wis: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', gebied: '<path d="M6 6.500 17.500 5l1.500 11.500L8 19z"/><circle cx="6" cy="6.500" r="2" fill="currentColor"/><circle cx="17.500" cy="5" r="2" fill="currentColor"/><circle cx="19" cy="16.500" r="2" fill="currentColor"/><circle cx="8" cy="19" r="2" fill="currentColor"/>',
+  wis: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', veeg: '<path d="M19.500 3.500 12.800 10.200"/><path d="M10 8.600l5.400 5.400c-1 3.800-4 6.300-8.900 6.500L3.500 17.500c.2-4.900 2.700-7.900 6.500-8.900z"/><path d="M7 14.500l-2 2M10 16.500l-2 2.500"/>', gebied: '<path d="M6 6.500 17.500 5l1.500 11.500L8 19z"/><circle cx="6" cy="6.500" r="2" fill="currentColor"/><circle cx="17.500" cy="5" r="2" fill="currentColor"/><circle cx="19" cy="16.500" r="2" fill="currentColor"/><circle cx="8" cy="19" r="2" fill="currentColor"/>',
   koppel: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/>',
   left: '<path d="M19 12H5M11 6l-6 6 6 6"/>', right: '<path d="M5 12h14M13 6l6 6-6 6"/>',

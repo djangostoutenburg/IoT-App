@@ -6,7 +6,7 @@ import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebas
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import * as webpush from 'web-push';
-import { LEER, berichtAfhaken, berichtBestelklaar, berichtBestelling, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtLaat, berichtMailfout, berichtRapportfout, berichtProbleem, berichtOchtend, berichtOfferte, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
+import { LEER, berichtAfhaken, berichtBestelklaar, berichtBestelling, berichtBewoner, berichtFactuur, berichtInteresse, berichtKlus, berichtLaat, berichtMailfout, berichtRapportfout, berichtProbleem, berichtOchtend, berichtOfferte, berichtVeeg, berichtRit, berichtTest, berichtTicket, bijMeting, goedAdres, regels, beurtenVandaag, voor, volleBakken } from './push.js';
 import { heeft, isHoofd, rechtenVan } from './shared/rechten.js';
 import { planVandaag, werkVoor } from './shared/plan.js';
 import { perkVan } from './shared/gebied.js';
@@ -69,6 +69,8 @@ export const meting = onDocumentUpdated('sensoren/{code}', async e => {
   if (bericht) await stuur(na.org, bericht, await inGebied(na.org, p.device), 'zmeld');
 });
 export const ronde = onDocumentCreated('orgs/{org}/ritten/{id}', async e => { const r = e.data.data(), van = (await db.collection('users').where('org', '==', e.params.org).where('name', '==', r.by).get()).docs.map(d => d.id); if (!van.includes(r.voor)) await stuur(e.params.org, berichtRit(r), s => s.uid === r.voor); });
+/** Een veegroute krijgt een (andere) medewerker. Wie hem aan zichzelf geeft, krijgt geen bericht. */
+export const veegroute = onDocumentWritten('orgs/{org}/veegroutes/{id}', async e => { const r = e.data?.after?.data(); if (!r?.voor || r.voor === e.data.before?.data()?.voor || (await db.doc('users/' + r.voor).get()).data()?.name === r.by) return; await stuur(e.params.org, berichtVeeg(r), s => s.uid === r.voor); });
 export const klus = onDocumentCreated('orgs/{org}/klussen/{id}', async e => { const k = e.data.data(); if (!k.titel || !k.voor || (await db.doc('users/' + k.voor).get()).data()?.name === k.by) return; await stuur(e.params.org, berichtKlus(k), s => s.uid === k.voor); });
 export const bewoner = onDocumentCreated('bewoners/{id}', async e => { const b = e.data.data(), d = await db.doc(`orgs/${b.org}/devices/${b.device}`).get(); if (d.exists) await stuur(b.org, berichtBewoner(b, d.data().name), await inGebied(b.org, d.data()), 'zprob'); });
 /** Een collega meldt een probleem. Wie het zelf meldt, krijgt geen bericht. */

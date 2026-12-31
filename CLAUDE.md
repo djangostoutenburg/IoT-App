@@ -26,6 +26,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Kaart en route tekenen | `map.js`, `kaart.js`, `thuis.js` | |
 | Rollen, gebruikers, bedrijven | `gebruikers.js` | `rechten.js`, `team.js` |
 | Gebieden (wie beheert welk deel) | `gebieden.js` | `gebied.js` (ook de vakjes voor `firestore.rules`) |
+| Veegroutes (wegen kiezen, geven, vegen op gps) | `veegroutes.js` | `veeg.js` (soorten weg, rekenen, routes); voorbeeld in `demo-veeg.js` (maakt `scripts/demo-veeg.mjs`) |
 | Verwijderen met een getekend gebied | `wissen.js` | `wissen.js` |
 | Rondes: weekbord / samenstellen / navigeren | `rittenbord.js` / `ronde.js` / `navi.js` | `extra.js`, `route.js`, `weg.js` |
 | Planning en klussen | `planning.js` | `plan.js`, `beurt.js` |
@@ -76,4 +77,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt` en `gebied` (echte PDOK) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `gebied` en `veeg` (echte PDOK), `veegrit` met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

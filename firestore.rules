@@ -118,6 +118,32 @@ service cloud.firestore {
         allow delete: if mijnrecht(org, 'weg') || mijnrecht(org, 'ronde') || (mijnrecht(org, 'vrij') && resource.data.voor == request.auth.uid);
         function dag() { let r = request.resource.data; return !('dag' in r) || (r.dag is string && r.dag.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')); }
       }
+      // Veegroutes: wie het werk verdeelt maakt ze, wie hem heeft (of mag kiezen als hij van niemand is) houdt bij wat er schoon is.
+      match /veegroutes/{id} {
+        allow read: if lid(org);
+        allow create: if recht(org, 'ronde') && vers() && request.resource.data.keys().hasOnly(velden()) && request.resource.data.status == 'open' && request.resource.data.beurt == null && request.resource.data.laatst == 0 && route();
+        allow update: if (recht(org, 'ronde') && binnen(org, resource.data) && request.resource.data.keys().hasOnly(velden()) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['project', 'ts', 'status']) && route())
+          || (recht(org, 'werk') && (zelf(org, resource.data.voor) || (resource.data.voor == '' && recht(org, 'vrij'))) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['beurt', 'laatst', 'laatst_by', 'dag']) && gang());
+        allow delete: if mijnrecht(org, 'ronde') && binnen(org, resource.data);
+        function velden() { return ['naam', 'kleur', 'notitie', 'dag', 'elke', 'voor', 'voor_naam', 'machine', 'n', 'meters', 'min', 'm2', 'soorten', 'omtrek', 'lat', 'lng', 'project', 'versie', 'beurt', 'laatst', 'laatst_by', 'by', 'ts', 'status']; }
+        function route() { let r = request.resource.data; return tekst(r.naam, 80) && r.kleur.matches('^#[0-9a-f]{6}$') && r.notitie is string && r.notitie.size() <= 300 && r.elke is int && r.voor is string && r.voor.size() <= 128 && r.voor_naam is string && r.voor_naam.size() <= 120 && r.machine.keys().hasOnly(['hoe', 'breed', 'kmu'])
+          && r.n is int && r.n > 0 && r.n <= 8000 && r.meters is int && r.min is int && r.m2 is int && r.soorten is string && r.soorten.size() <= 12 && r.omtrek is string && r.omtrek.size() <= 600 && r.versie is int && binnen(org, r) && gang(); }
+        function gang() { let r = request.resource.data; return r.dag is string && r.dag.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && r.laatst is int && r.laatst <= request.time.toMillis() + 60000 && r.laatst_by is string && r.laatst_by.size() <= 120
+          && (r.beurt == null || (r.beurt.keys().hasOnly(['klaar', 'n', 'begin', 'by']) && r.beurt.klaar is string && r.beurt.klaar.size() <= 1400 && r.beurt.n is int && r.beurt.begin is int && r.beurt.by is string && r.beurt.by.size() <= 120)); }
+      }
+      // De stukken weg van een route. Apart, want dat kan bijna een megabyte zijn.
+      match /veegkaarten/{id} {
+        allow get: if lid(org);
+        allow create, update: if recht(org, 'ronde') && request.resource.data.keys().hasOnly(['stukken', 'gebied', 'by', 'ts']) && tekst(request.resource.data.stukken, 900000) && request.resource.data.gebied is string && request.resource.data.gebied.size() <= 960000;
+        allow delete: if mijnrecht(org, 'ronde');
+      }
+      // Wanneer er is geveegd, en door wie. Een logboek: nooit wijzigen of weghalen.
+      match /veeglog/{id} {
+        allow read: if lid(org);
+        allow create: if recht(org, 'werk') && vers() && request.resource.data.keys().hasOnly(['route', 'project', 'naam', 'dag', 'begin', 'eind', 'n', 'van', 'meters', 'notitie', 'by', 'ts']) && tekst(request.resource.data.naam, 80) && request.resource.data.notitie is string && request.resource.data.notitie.size() <= 300
+          && request.resource.data.n is int && request.resource.data.van is int && request.resource.data.n <= request.resource.data.van && request.resource.data.meters is int && wegvanmij(request.resource.data.route);
+        function wegvanmij(r) { let v = get(/databases/$(db)/documents/orgs/$(org)/veegroutes/$(string(r))).data.voor; return zelf(org, v) || recht(org, 'ronde') || (v == '' && recht(org, 'vrij')); }
+      }
       // De planning: een beurt die is verplaatst of toegewezen (zonder titel), een losse klus, of wie welk werk altijd doet (vast). Afvinken mag iedereen die buiten werkt.
       match /klussen/{id} {
         allow read: if lid(org);

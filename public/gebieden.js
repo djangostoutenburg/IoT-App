@@ -6,12 +6,13 @@ import { $, html, icon, put, renew, toast } from './ui.js';
 import { fit, kleurlaag, makeMap, verfVorm } from './map.js';
 
 const L = window.L, CBS = 'https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/collections/', ZOEK = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/';
-const LAAG = { wijk: ['wijken', 'Wijken', 11], buurt: ['buurten', 'Buurten', 13], gemeente: ['gemeenten', 'Gemeente', 8] };
+export const LAAG = { wijk: ['wijken', 'Wijken', 11], buurt: ['buurten', 'Buurten', 13], gemeente: ['gemeenten', 'Gemeente', 8] };
 /** Stadsdelen staan niet als vlak in de landelijke gegevens. In Amsterdam begint de code van elke wijk met de letter van het stadsdeel. */
-const STADSDEEL = { A: 'Centrum', B: 'Westpoort', E: 'West', F: 'Nieuw-West', K: 'Zuid', M: 'Oost', N: 'Noord', S: 'Weesp', T: 'Zuidoost' };
-const netjes = n => String(n ?? '').replace(/^Wijk \d+ /, ''), ringen = v => leesVorm(v, 4e5)?.map(d => d.ringen) ?? [];
+export const STADSDEEL = { A: 'Centrum', B: 'Westpoort', E: 'West', F: 'Nieuw-West', K: 'Zuid', M: 'Oost', N: 'Noord', S: 'Weesp', T: 'Zuidoost' };
+const netjes = n => String(n ?? '').replace(/^Wijk \d+ /, '');
+export const ringen = v => leesVorm(v, 4e5)?.map(d => d.ringen) ?? [];
 
-const stuks = new Map(), gehaald = []; // alle grenzen die al binnen zijn, per code; en welke stukken kaart al zijn opgehaald
+export const stuks = new Map(), gehaald = []; // alle grenzen die al binnen zijn, per code; en welke stukken kaart al zijn opgehaald
 function lees(soort, f) {
   const p = f.properties, code = p[soort + 'code']; if (!code || p.water === 'JA') return null;
   if (!stuks.has(code)) { const vorm = vlakkenUit(f.geometry, soort === 'gemeente' ? 30000 : 14000); if (!vorm) return null; stuks.set(code, { code, soort, naam: netjes(p[soort + 'naam']), plaats: p.gemeentenaam, vorm }); } return stuks.get(code);
@@ -22,19 +23,19 @@ async function haal(soort, vraag) {
   return uit;
 }
 /** De grenzen in dit stuk kaart. Wat al eens is opgehaald, komt uit het geheugen. */
-async function inBeeld(soort, b) {
+export async function inBeeld(soort, b) {
   if (gehaald.some(g => g.soort === soort && g.b.contains(b))) return; const ruim = b.pad(.25), n = v => v.toFixed(4);
   await haal(soort, { bbox: [n(ruim.getWest()), n(ruim.getSouth()), n(ruim.getEast()), n(ruim.getNorth())].join() }); gehaald.push({ soort, b: ruim });
 }
 /** De wijken of buurten waar deze plekken in liggen. */
 export async function grenzenBij(soort, plekken) { if (!plekken.length) return []; const b = L.latLngBounds(plekken.map(p => [p.lat, p.lng])); await inBeeld(soort, b); return [...stuks.values()].filter(s => s.soort === soort && b.intersects(s.kader ??= L.latLngBounds(ringen(s.vorm).flatMap(r => r[0])))); }
-async function zoekNaam(q, bij) {
+export async function zoekNaam(q, bij) {
   const r = await fetch(ZOEK + 'suggest?' + new URLSearchParams({ q, rows: 8, fq: 'type:(gemeente OR wijk OR buurt)', fl: 'id,type,weergavenaam', lat: bij.lat.toFixed(3), lon: bij.lng.toFixed(3) })); if (!r.ok) throw new Error('zoeken ' + r.status);
   const w = q.toLowerCase().replace(/stadsdeel|amsterdam/g, '').trim(), deel = /stadsdeel|amsterdam/i.test(q) || w.length > 2 ? Object.entries(STADSDEEL).filter(([, n]) => w ? n.toLowerCase().startsWith(w) : true).map(([k, n]) => ({ stadsdeel: k, type: 'stadsdeel', naam: `${n}, Amsterdam` })) : [];
   const l = (await r.json()).response.docs.map(d => ({ id: d.id, type: d.type, naam: netjes(d.weergavenaam) })); return /stadsdeel|amsterdam/i.test(q) && w ? [...deel, ...l] : [...l, ...deel];
 }
 /** Van een zoekresultaat naar een of meer vlakken. */
-async function vlakVan(p) {
+export async function vlakVan(p) {
   if (p.stadsdeel) return (await haal('wijk', { gemeentecode: 'GM0363' })).filter(s => s.code[6] === p.stadsdeel);
   const r = await fetch(ZOEK + 'lookup?' + new URLSearchParams({ id: p.id, fl: 'type,gemeentecode,wijkcode,buurtcode' })); if (!r.ok) throw new Error('zoeken ' + r.status); const d = (await r.json()).response.docs[0], code = p.type === 'gemeente' ? 'GM' + String(d?.gemeentecode).replace('GM', '') : d?.[p.type + 'code'];
   return stuks.has(code) ? [stuks.get(code)] : haal(p.type, { [p.type + 'code']: code });

@@ -133,6 +133,8 @@ Een organisatie verdeelt haar assets over projecten: een gemeente, project, wijk
 
 Assets die al in de BGT staan (de open basiskaart van alle gemeentes) hoef je niet zelf te plaatsen: kies op de kaart het lagen-knopje, kies een soort en tik de puntjes aan (`public/bgt.js`, `shared/bgt.js`). Wat al in de app staat, wordt niet nog eens getoond. Grasvelden, hagen, plantvakken, water, bruggen en hekken houden hun vorm (`shared/vorm.js`). Meerdere objecten kun je samenvoegen tot één asset, of bij een bestaande asset zetten. Niet elke gemeente levert elke soort aan. Bij een gemeente kies je de naam uit de lijst (`public/gemeenten.json`, bron PDOK) en staat de kaart meteen goed. Meldingsregels, team en abonnement gelden voor de hele organisatie. Een bestaande database krijgt bij de eerste start één project met alle apparaten. Met **Teken gebied** zet je hoeken op de kaart en kiest de app alles van die soort daarbinnen, tot 300 tegelijk.
 
+**Veegroutes** (Meer, Veegroutes): kies wijken of teken een gebied, zet per soort weg aan of uit wat je wilt vegen, klik losse stukken weg en geef de route aan een collega. Die rijdt hem met de gps; wat schoon is kleurt groen en de planner kijkt live mee (`public/veegroutes.js`, `shared/veeg.js`). De wegen komen uit de BGT, via PDOK.
+
 ## Openbare sensoren
 
 Een beheerder zet ze per project aan. Elke 5 minuten haalt de server echte metingen op rond het middelpunt van het project:

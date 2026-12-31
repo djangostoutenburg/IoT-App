@@ -29,6 +29,7 @@ export function volleBakken(devices, acties, gemeld, rules, now) {
 export const beurtenVandaag = (devices, acties, now) => devices.filter(d => TYPES[d.type]?.taak && !d.config?.public).map(d => ({ d, b: bekijkBeurt(d, { bezoeken: acties.filter(a => a.visit === d.id && !a.kijk).map(a => ({ ts: a.op ?? a.ts, vak: a.vak })) }, now).d }))
   .filter(({ b }) => b.eta && b.eta <= now + 17 * 36e5 && b.eta > now - 7 * 36e5).sort((a, b) => a.b.eta - b.b.eta).map(({ d, b }) => `${d.name} (${TAKEN[b.beurt.taak][0].toLowerCase()})`);
 /** Een losse klus voor iemand anders. */
+export const berichtVeeg = r => ({ soort: 'ronde', ernst: 'altijd', titel: 'Nieuwe veegroute voor jou', tekst: `${r.naam}, ${(r.meters / 1000).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} km, vanaf ${new Date(r.dag + 'T12:00:00Z').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })}. Van ${r.by}.`, naar: '#veegroutes', tag: 'veeg' });
 export const berichtKlus = k => ({ soort: 'klus', ernst: 'altijd', titel: 'Nieuwe klus voor jou', tekst: `${k.titel}, ${new Date(k.dag + 'T12:00:00Z').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })}. Van ${k.by}.`, naar: '#planning', tag: 'klus' });
 export function berichtOchtend(bakken, beurten = []) {
   const vol = bakken.length === 1 ? '1 bak is waarschijnlijk vol' : `${bakken.length} bakken zijn waarschijnlijk vol`, werk = `${beurten.length} ${beurten.length === 1 ? 'asset is' : 'assets zijn'} aan de beurt`, l = [...bakken, ...beurten];

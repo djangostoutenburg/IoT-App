@@ -35,4 +35,4 @@ dialog{border-radius:24px}.kinds span{border-radius:20px}.login .btn{min-height:
 .szoek{top:88px;right:76px;width:380px}
 :is(.v-planning,.v-sensoren){padding-inline:28px!important}
 .bgt{left:20px;top:88px;width:372px}
-[data-scherm=gebieden] .top{position:absolute;inset:0 0 auto}.gpaneel{left:20px;top:88px;width:392px;max-height:calc(100% - 108px)}.v-gebieden .leaflet-top{top:84px}.v-gebieden .leaflet-right{right:10px}
+:is([data-scherm=gebieden],[data-scherm=veegroutes]) .top{position:absolute;inset:0 0 auto}.gpaneel{left:20px;top:88px;width:392px;max-height:calc(100% - 108px)}:is(.v-gebieden,.v-veegroutes) .leaflet-top{top:84px}:is(.v-gebieden,.v-veegroutes) .leaflet-right{right:10px}

@@ -23,7 +23,7 @@ const teamkast = { me: S.me, users: () => [S.me, ...team], user: id => [S.me, ..
 const kast = { NU, me: S.me, id: () => next++, devices: () => S.devices, projects: () => S.projects, open: s => lijst(s).filter(x => x.status !== 'klaar'), klaar: async s => lijst(s).filter(x => x.status === 'klaar'),
   tussen: async (s, van, tot) => lijst(s).filter(x => x.ts >= van && x.ts < tot), zet: async (s, id, o) => { (zaken[s] ??= []).push({ ...vul(o), id }); }, wijzig: async (s, id, o) => { Object.assign(lijst(s).find(x => String(x.id) === String(id)), vul(o)); },
   weg: async (s, id) => { zaken[s] = lijst(s).filter(x => String(x.id) !== String(id)); }, foto: async id => lijst('fotos').find(x => String(x.id) === String(id))?.data, bezoeken: async () => [...(keep.eerder ?? []), ...bezoeken()], stijl: async o => { Object.assign(S.org, o); },
-  kosteninstel: async () => keep.kosten ?? null, zetKosteninstel: async o => { keep.kosten = o; }, instel: async naam => (naam === 'kosten' ? keep.kosten : keep.instel?.[naam]) ?? null, zetInstel: async (naam, o) => { (keep.instel ??= {})[naam] = o; }, van: async (s, id) => lijst(s).filter(x => x.device === id), bestellingen: async () => [], plaatprijs: async () => 0 };
+  kosteninstel: async () => keep.kosten ?? null, zetKosteninstel: async o => { keep.kosten = o; }, instel: async naam => (naam === 'kosten' ? keep.kosten : keep.instel?.[naam]) ?? null, zetInstel: async (naam, o) => { (keep.instel ??= {})[naam] = o; }, van: async (s, id, veld = 'device') => lijst(s).filter(x => x[veld] === id), een: async (s, id) => lijst(s).find(x => String(x.id) === String(id)) ?? null, bestellingen: async () => [], plaatprijs: async () => 0 };
 const bezoeken = () => Object.entries(visits).flatMap(([d, l]) => l.map(v => ({ device: +d, ...v }))).sort((a, b) => a.ts - b.ts);
 const need = (ok, msg) => { if (!ok) throw new Error(msg); }, conf = (type, c) => ({ ...(type === 'bin' && { vol_dagen: c.vol_dagen ?? null }), ...gegevens(type, c, need) });
 const bekijk = d => { const r = d.type !== 'bin' ? bekijkBeurt(d, { bezoeken: visits[d.id] }) : bekijkBak(d, { legingen: visits[d.id] ?? [], gemeld: volGemeld(kast, d.id), rules: S.rules }); return { ...r, alerts: r.alerts.map(a => opgepakt(a, lijst('acks'))) }; }, alles = () => S.devices.map(d => ({ d: { id: d.id, project: d.project, type: d.type, name: d.name, lat: d.lat, lng: d.lng, config: d.config, ...bekijk(d).d }, alerts: bekijk(d).alerts }));
@@ -50,7 +50,7 @@ const table = [
   ['PUT', /^\/rules\/(\d+)$/, (id, b) => { if (b.value !== undefined && !Number.isFinite(b.value)) throw new Error('Vul een getal in'); Object.assign(S.rules.find(x => x.id === +id), b); ping(); return ok; }],
 ];
 /** In de demo kun je kijken, werk afvinken, plannen, melden en een asset plaatsen. Aanpassen, verwijderen, stickers en beheer niet. */
-const DEMO_MAG = /^\/(devices(\/\d+\/visit|\/lijst)?$|alerts\/|problemen|ritten|klussen|planning|verdeling)/;
+const DEMO_MAG = /^\/(devices(\/\d+\/visit|\/lijst)?$|alerts\/|problemen|ritten|klussen|planning|verdeling|veegroutes\/\d+\/)/;
 window.borPreview = {
   /** In een demo die je zelf geeft: een bewoner meldt dat een bak vol is. Kiest een bak in het gekozen project die nog niet vol is. */
   melding() {

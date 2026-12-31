@@ -52,16 +52,16 @@ export const rechtenVan = (role, rollen) => alleRollen(rollen).find(r => r.id ==
 export const heeft = (me, r) => r.split('|').some(y => y === 'kijker' || (y === 'hoofd' ? !!me.hoofd : y !== 'beheerder' && (verlopen(me.tot) && !kijkt(y) && y !== 'ticket' || me.zonder?.includes(y)) ? false : me.role === 'beheerder' || (y !== 'beheerder' && (me.rechten ?? VAST[me.role]?.[1] ?? []).includes(y))));
 
 /** Haalt namen van collega's weg voor wie die niet mag zien. Je eigen naam blijft staan. */
-export const zonderNamen = (me, l) => heeft(me, 'znamen') ? l : l.map(o => { const n = { ...o }; for (const k of ['by', 'ack_by', 'klaar_by', 'voor_naam']) if (n[k] && n[k] !== me.name) n[k] = 'een collega'; return n; });
+export const zonderNamen = (me, l) => heeft(me, 'znamen') ? l : l.map(o => { const n = { ...o }; for (const k of ['by', 'ack_by', 'klaar_by', 'voor_naam', 'laatst_by']) if (n[k] && n[k] !== me.name) n[k] = 'een collega'; return n; });
 /** Haalt uit de toestand wat deze gebruiker niet mag zien. */
 export function zicht(s) {
-  const me = s.me, zonder = l => zonderNamen(me, l ?? []), uit = { ...s, visits: zonder(s.visits), alerts: zonder(s.alerts), problemen: heeft(me, 'zprob') ? zonder(s.problemen) : [], ritten: s.ritten ?? [], klussen: s.klussen ?? [] };
+  const me = s.me, zonder = l => zonderNamen(me, l ?? []), uit = { ...s, visits: zonder(s.visits), alerts: zonder(s.alerts), problemen: heeft(me, 'zprob') ? zonder(s.problemen) : [], ritten: s.ritten ?? [], klussen: s.klussen ?? [], veegroutes: heeft(me, 'zronde') ? s.veegroutes ?? [] : [] };
   if (!heeft(me, 'znamen')) uit.devices = s.devices.map(d => d.beurt?.vakken?.length ? { ...d, beurt: { ...d.beurt, vakken: zonder(d.beurt.vakken) } } : d);
   if (!heeft(me, 'zteam')) { // van een ander: losse klussen en rondes weg; een toegewezen asset blijft bezet, maar zonder te zeggen door wie
     const mijn = w => !w.voor || String(w.voor) === String(me.id), dicht = w => mijn(w) ? w : { ...w, voor: 'x', voor_naam: 'een collega' };
-    uit.ritten = uit.ritten.filter(mijn); uit.klussen = uit.klussen.filter(k => !k.titel || mijn(k)).map(k => ({ ...dicht(k), ...(k.vast && { vast: Object.fromEntries(Object.entries(k.vast).map(([q, w]) => [q, dicht(w)])) }) }));
+    uit.ritten = uit.ritten.filter(mijn); uit.veegroutes = uit.veegroutes.filter(mijn); uit.klussen = uit.klussen.filter(k => !k.titel || mijn(k)).map(k => ({ ...dicht(k), ...(k.vast && { vast: Object.fromEntries(Object.entries(k.vast).map(([q, w]) => [q, dicht(w)])) }) }));
   }
-  uit.ritten = zonder(uit.ritten); uit.klussen = zonder(uit.klussen); return uit;
+  uit.ritten = zonder(uit.ritten); uit.veegroutes = zonder(uit.veegroutes).map(r => r.beurt ? { ...r, beurt: zonder([r.beurt])[0] } : r); uit.klussen = zonder(uit.klussen); return uit;
 }
 
 /** Het hoofdaccount van MijnBOR, als sha256 van het e-mailadres. Alleen dit account maakt bedrijven aan. Staat ook in firestore.rules. */
