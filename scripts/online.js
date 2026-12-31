@@ -33,7 +33,7 @@ function fotos() {
 }
 if (!proef) try {
   const s = await hoofdOm({ project: HOOFD });
-  if (s === 'omgezet') console.log('Gelukt: het hoofdaccount heeft het nieuwe adres. Je wachtwoord is hetzelfde gebleven.');
+  if (s === 'omgezet') console.log('Gelukt: het hoofdaccount heeft het nieuwe adres, met alle rechten en gegevens. Log in met het wachtwoord van je oude hoofdaccount.');
 } catch (e) { console.log(`\nGestopt, er is niets veranderd. ${e.message}`); process.exit(1); }
 const hier = proef ? [] : (console.log('Even kijken naar je adressen…'), sites(HOOFD)), meld = proef ? BEGIN : meldsite(hier), bij = proef ? HOOFD : appProject(hier);
 if (!meld) console.log('Let op: het aparte adres voor de stickers is niet gelukt. De app gaat wel online; stickers wijzen dan naar de app zelf.');

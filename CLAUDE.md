@@ -65,7 +65,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 - Grafisch en eigen, niet standaard. Vlot: geen haperingen op de telefoon. Op de telefoon voelt het als een echte app.
 - De repository is openbaar: geen e-mailadressen of sleutels erin.
 - Meekijken: het hoofdaccount vraagt, de klant accepteert, allebei kunnen stoppen. Nooit zonder akkoord, tijdelijk, met logboek, en nooit met meer rechten dan die klant. Nieuwe route? Zet hem alleen bewust in `shared/hulp.js`.
-- Het hoofdaccount wordt herkend aan de sha256 van het e-mailadres. Wijzigen? Altijd via `scripts/hoofd.js`: eerst het account om, dan pas de regels, en alleen met een domein dat bestaat.
+- Het hoofdaccount wordt herkend aan de sha256 van het e-mailadres. Wijzigen? Altijd via `scripts/hoofd.js`: eerst het account om, dan pas de regels. Bestaat het domein nog niet, dan waarschuwt het (keuze van de eigenaar).
 - Facturen: alleen de server schrijft ze, nooit verwijderen maar crediteren, nooit twee voor dezelfde periode. De klant maakt over met het factuurnummer als betaalkenmerk, het hoofdaccount vinkt af; geen betaaldienst. Het wachtwoord van de mail staat in `geheim/` en is voor niemand leesbaar.
 - Een `//` midden op een lange regel zet de rest uit: controleer met `node --check`.
 
