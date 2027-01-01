@@ -4,6 +4,7 @@ import { KLEUREN, inGebieden } from './shared/gebied.js';
 import { dagVan } from './shared/plan.js';
 import { rijder } from './shared/rijden.js';
 import { HERHAAL, MACHINES, MAX_STUKKEN, MAX_TEKST, TEHARD, WEGEN, leesKlaar, leesStukken, magVegen, opVolgorde, pakKlaar, pakStukken, rekenen, standVan, vakkenBij, veger, wegAdressen, wegdelen } from './shared/veeg.js';
+import { aansluiten, hartlijnen } from './shared/hartlijn.js';
 import { binnenRing, leesVorm, vlakkenUit } from './shared/vorm.js';
 import { meter, strak, wegennet, zoekRoute } from './shared/weg.js';
 import { LAAG, STADSDEEL, inBeeld, ringen, stuks, vlakVan, zoekNaam } from './gebieden.js';
@@ -15,24 +16,31 @@ const L = window.L, SCHOON = '#4f9a12', km = m => m < 950 ? `${nl(Math.round(m /
 const lees = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, schrijf = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* dan alleen voor nu */ } };
 const kaarten = new Map(), gehaald = new Map(); // kaarten van routes die al open zijn geweest, en wegen per soort en kaartvak
 let net = null;
+const donker = k => '#' + [1, 3, 5].map(i => Math.round(parseInt(k.slice(i, i + 2), 16) * .55).toString(16).padStart(2, '0')).join('');
 
 export function veegroutes(x) {
-  let map = null, el = null, vak = null, beurt = 0, doek = null, st = null, dicht = false;
+  let map = null, el = null, vak = null, beurt = 0, doek = null, onderdoek = null, st = null, dicht = false;
   const lijst = () => (x.S.veegroutes ?? []).filter(r => r.project === x.P.id || mijn(r)).sort((a, b) => (standVan(a).s === 'klaar') - (standVan(b).s === 'klaar') || a.dag.localeCompare(b.dag) || a.naam.localeCompare(b.naam, 'nl', { numeric: true })), vind = id => (x.S.veegroutes ?? []).find(r => String(r.id) === String(id)), tik = () => x.tel() ? 'Tik' : 'Klik';
   const mijn = r => !!r.voor && String(r.voor) === String(x.S.me.id), mag = () => x.can('ronde') && !x.PRE?.rondleiding, wanneer = r => { const { s, over } = standVan(r); return s === 'bezig' ? `Bezig, ${Math.floor(r.beurt.n / r.n * 100)}% klaar` : s === 'klaar' ? `Klaar, ${opDag(r.laatst)}` : s === 'telaat' ? over === -1 ? 'Had gisteren gemoeten' : `${-over} dagen te laat` : dagNaam(r.dag); };
   async function kaartVan(r) { const k = r.id + '/' + r.versie; if (kaarten.has(k)) return kaarten.get(k); const d = await x.api('GET', `/veegroutes/${r.id}/kaart`), v = { stukken: leesStukken(d.stukken), gebied: d.gebied }; if (kaarten.size > 12) kaarten.clear(); kaarten.set(k, v); return v; }
 
   /* ---------- kaart ---------- */
   function bouwKaart() {
-    map = x.map = makeMap($('#map', el), x.S, { zoom: 'topright' }); map.createPane('keuze').style.zIndex = 346; map.createPane('wegen').style.zIndex = 347; map.createPane('teken').style.cssText = 'z-index:460;pointer-events:none'; doek = L.canvas({ pane: 'wegen', tolerance: x.tel() ? 7 : 2, padding: .3 });
+    map = x.map = makeMap($('#map', el), x.S, { zoom: 'topright' }); map.createPane('keuze').style.zIndex = 346; map.createPane('wegrand').style.zIndex = 347; map.createPane('wegen').style.zIndex = 348; map.createPane('teken').style.cssText = 'z-index:460;pointer-events:none'; doek = L.canvas({ pane: 'wegen', tolerance: x.tel() ? 9 : 4, padding: .3 }); onderdoek = L.canvas({ pane: 'wegrand', padding: .3 }); onderdoek.options.interactive = false;
     map.setView([x.S.at.lat, x.S.at.lng], x.P.none ? 8 : 13, { animate: false }); const m = map; map.on('unload', () => { if (map === m) { map = null; beurt++; } }); return map;
   }
   const rand = (onder = 24) => x.tel() ? { paddingTopLeft: [24, 24], paddingBottomRight: [24, Math.min(innerHeight * .55, (vak?.offsetHeight ?? 0) + onder)] } : { paddingTopLeft: [440, 40], paddingBottomRight: [90, 40] };
   const passend = (p, maxZoom = 17) => { if (p.length && map) map.fitBounds(L.latLngBounds(p), { ...rand(), maxZoom, animate: false }); }, hoekenVan = l => l.flatMap(q => [q.ringen[0][0], q.ringen[0][Math.floor(q.ringen[0].length / 2)]]);
-  /** Alle stukken weg op de kaart. stijl(q, i) zegt hoe; zet(i) tekent er een opnieuw. */
+  /** Alle stukken weg op de kaart, als lijnen door het midden van de weg, net als een route. stijl(q) geeft { k: kleur, uit, dik }; zet(q) tekent er een opnieuw. */
   function wegenLaag(stijl, klik, tekst) {
-    const groep = L.layerGroup().addTo(map), v = new Map(), kaal = q => ({ weight: 1, opacity: .9, ...stijl(q) });
-    return { bij(q) { if (v.has(q)) return; const p = L.polygon(q.ringen, { renderer: doek, pane: 'wegen', bubblingMouseEvents: false, interactive: !!klik, smoothFactor: .6, ...kaal(q) }).addTo(groep); if (klik) p.on('click', () => klik(q)); if (tekst && !x.tel()) p.bindTooltip(() => tekst(q), { sticky: true, className: 'gnaam' }); v.set(q, p); }, weg(q) { v.get(q)?.remove(); v.delete(q); }, zet(q) { v.get(q)?.setStyle(kaal(q)); }, alles() { for (const [q, p] of v) p.setStyle(kaal(q)); }, heeft: q => v.has(q), lijst: () => [...v.keys()], leeg() { groep.clearLayers(); v.clear(); } };
+    const m = map, groep = L.layerGroup().addTo(m), v = new Map(), wacht = new Set(); let klok = null, beeld = 0; const weg = () => map !== m;
+    const dik = () => [2, 2.5, 3.2, 4.5, 6, 7.5, 9][Math.max(0, Math.min(6, Math.floor(m.getZoom()) - 13))], smal = { v: .7, z: .8, t: .7, i: .7, p: .7, f: .8 };
+    const maten = q => { const { k, uit, dik: extra = 1 } = stijl(q), w = dik() * (smal[q.s] ?? 1) * extra; return [{ color: uit ? '#fff' : donker(k), opacity: uit ? .8 : 1, weight: w + (uit ? 1 : Math.max(1, Math.min(2.6, w * .35))) }, { color: uit ? '#8b978f' : k, opacity: 1, weight: uit ? Math.max(1.5, w * .45) : w }]; }, zet = q => { const o = v.get(q); if (o) maten(q).forEach((s, i) => o[i].setStyle(s)); };
+    /** Het rekenen gaat in korte stukjes, zodat de kaart blijft lopen. */
+    const werk = () => { beeld = 0; if (weg()) return; const t = performance.now(); for (const q of wacht) { wacht.delete(q); q.hart ??= hartlijnen(q.ringen, q.b); const [a, b] = maten(q), onder = L.polyline(q.hart, { renderer: onderdoek, pane: 'wegrand', interactive: false, smoothFactor: .6, ...a }).addTo(groep), p = L.polyline(q.hart, { renderer: doek, pane: 'wegen', bubblingMouseEvents: false, interactive: !!klik, smoothFactor: .6, ...b }).addTo(groep); if (klik) p.on('click', () => klik(q)); if (tekst && !x.tel()) p.bindTooltip(() => tekst(q), { sticky: true, className: 'gnaam' }); v.set(q, [onder, p]); if (performance.now() - t > 12) break; } if (wacht.size) beeld = requestAnimationFrame(werk); else { clearTimeout(klok); klok = setTimeout(knoop, 150); } };
+    const knoop = () => { if (weg() || wacht.size) return; for (const [q, l] of aansluiten([...v.keys()])) { const s = l.map(r => r.join()).join(); if (q.net === s && v.get(q).net) continue; q.net = s; const o = v.get(q); o.net = true; for (const p of o) p.setLatLngs(l); } };
+    m.on('zoomend', () => { for (const q of v.keys()) zet(q); });
+    return { bij(q) { if (v.has(q)) return; v.set(q, null); wacht.add(q); beeld ||= requestAnimationFrame(werk); }, weg(q) { wacht.delete(q); v.get(q)?.forEach(p => p.remove()); v.delete(q); }, zet, alles() { for (const q of v.keys()) zet(q); }, lijst: () => [...v.keys()], leeg() { wacht.clear(); groep.clearLayers(); v.clear(); } };
   }
   const maat = q => `${WEGEN[q.s].naam}, ${nl(Math.round(q.l))} m lang en ${nl(q.b, 1)} m breed`;
   const kopje = (titel, terug, meer) => html`<header>${terug && html`<button type="button" class="iconbtn" data-v="terug" aria-label="Terug">${icon('back', 22)}</button>`}<h2>${titel}</h2>${meer}<button type="button" class="iconbtn gklap" data-v="klap" aria-label="Paneel in- of uitklappen">${icon('down', 22)}</button></header>`;
@@ -52,7 +60,7 @@ export function veegroutes(x) {
 
   /* ---------- één route bekijken ---------- */
   function bekijk(id) {
-    let kaart = null, log = null, fout = '', klaar = new Set(), nr = ++beurt, versie = null, zeker = false; const laag = wegenLaag(q => { const k = q.klaar, w = WEGEN[q.s]; return { color: k ? SCHOON : w.kleur, fillColor: k ? SCHOON : w.kleur, fillOpacity: k ? .75 : .45 }; }, () => {}, maat);
+    let kaart = null, log = null, fout = '', klaar = new Set(), nr = ++beurt, versie = null, zeker = false; const laag = wegenLaag(q => { return { k: q.klaar ? SCHOON : WEGEN[q.s].kleur }; }, () => {}, maat);
     const teken = () => {
       const r = vind(id); if (!r) { location.hash = 'veegroutes'; return; } const rijdt = magVegen(x.S.me, r), kan = mag();
       if (kaart) { klaar = leesKlaar(r.beurt?.klaar, r.n); kaart.stukken.forEach((q, i) => { const k = klaar.has(i); if (q.klaar !== k) { q.klaar = k; laag.zet(q); } }); }
@@ -79,7 +87,7 @@ export function veegroutes(x) {
     const vrij = KLEUREN.find(k => !lijst().some(y => y.kleur === k)) ?? KLEUREN[lijst().length % KLEUREN.length], bewaard = lees('bor-veegmachine') ?? { hoe: 'goot', breed: 2, kmu: 8 };
     st = { id: r?.id ?? null, stap: r ? 'route' : 'gebied', delen: [], soorten: new Set(r ? r.soorten : Object.keys(WEGEN).filter(k => WEGEN[k].aan)), uit: new Set(), oud: null, anders: !r, naam: r?.naam ?? '', zelfNaam: !!r, kleur: r?.kleur ?? vrij, machine: { ...(r?.machine ?? bewaard) }, dag: r?.dag ?? dagVan(Date.now()), elke: r?.elke ?? 7, voor: r?.voor ?? '', notitie: r?.notitie ?? '' };
     let laagSoort = 'wijk', tekent = null, lasso = null, uit = [], wekker, laadt = false, fout = '', grensFout = false, grensLaadt = false, bezig = false, team = [x.S.me], vakken = null, klaarVak = 0, wilVak = 0, som = null, somWacht = null, nr = ++beurt, open = true, meer = false, gewaarschuwd = false;
-    const s0 = st, nog = () => map && st === s0 && nr === beurt, laag = wegenLaag(q => { const w = WEGEN[q.s], a = !st.uit.has(q.k); return a ? { color: w.kleur, fillColor: w.kleur, fillOpacity: .55, opacity: .95 } : { color: '#6b7a72', fillColor: '#fff', fillOpacity: .35, opacity: .55 }; }, q => { if (tekent || st.stap === 'gebied') return; st.uit.has(q.k) ? st.uit.delete(q.k) : st.uit.add(q.k); st.anders = true; laag.zet(q); tel(); }, q => `${maat(q)}${st.uit.has(q.k) ? ' (niet mee)' : ''}`);
+    const s0 = st, nog = () => map && st === s0 && nr === beurt, laag = wegenLaag(q => { return { k: WEGEN[q.s].kleur, uit: st.uit.has(q.k) }; }, q => { if (tekent || st.stap === 'gebied') return; st.uit.has(q.k) ? st.uit.delete(q.k) : st.uit.add(q.k); st.anders = true; laag.zet(q); tel(); }, q => `${maat(q)}${st.uit.has(q.k) ? ' (niet mee)' : ''}`);
     const omtrek = L.layerGroup().addTo(map), gekozen = L.layerGroup().addTo(map), hoeken = L.layerGroup().addTo(map), randen = L.polygon([], { pane: 'teken', interactive: false, color: '#0b3d1e', weight: 3, dashArray: '7 7', fillOpacity: .08 }).addTo(map);
     const mee = () => laag.lijst().filter(q => !st.uit.has(q.k));
 
@@ -205,7 +213,7 @@ export function veegroutes(x) {
     el.className = 'v-navigeer'; el.dataset.fase = 'maaien'; document.body.dataset.scherm = 'navigeer'; vak = null; put(el, html`<div id="map"></div><button class="btn nmidden" id="nmidden" data-v="volg" hidden>${icon('target', 20)}Volg mij</button><section class="nonder veegt" id="nonder"></section>`); bouwKaart();
     const nr = ++beurt, onder = $('#nonder'), sleutel = 'bor-veeg-' + r.id, rij = rijder(), meetlat = new ResizeObserver(() => el.style.setProperty('--laag', onder.offsetHeight + 'px')); meetlat.observe(onder);
     let kaart = null, v = null, aan = false, plek = null, vorig = null, volg = true, zwak = false, hard = false, fout = '', ik = null, beeld = 0, waker = null, wacht = null, stuurKlok = null, vuil = false, begin = r.beurt?.begin ?? null, lijn = null, wijst = false, doel = -1, laatsteRoute = 0, zoekt = false, spel = null, eind = false, notitie = '', dood = false, bezig = false;
-    const laag = wegenLaag(q => { const k = v?.klaar.has(q.i), w = WEGEN[q.s], d = q.i === doel && !k; return { color: d ? '#0b3d1e' : k ? SCHOON : w.kleur, weight: d ? 3 : 1, fillColor: k ? SCHOON : w.kleur, fillOpacity: k ? .8 : .4 }; }, q => { v.klaar.has(q.i) ? v.klaar.delete(q.i) : v.klaar.add(q.i); laag.zet(q); veranderd(); });
+    const laag = wegenLaag(q => { const k = v?.klaar.has(q.i), d = q.i === doel && !k; return { k: d ? '#f28c00' : k ? SCHOON : WEGEN[q.s].kleur, dik: d ? 1.5 : 1 }; }, q => { v.klaar.has(q.i) ? v.klaar.delete(q.i) : v.klaar.add(q.i); laag.zet(q); veranderd(); });
     const over = () => kaart.stukken.filter(q => !v.klaar.has(q.i));
     const veranderd = () => { vuil = true; begin ??= Date.now(); schrijf(sleutel, { t: Date.now(), versie: r.versie, begin, klaar: pakKlaar(v.klaar, r.n) }); if (doel >= 0 && v.klaar.has(doel)) { doel = -1; kiesDoel(); } toon(); stuurKlok ??= setTimeout(stuur, 45000); };
     /** De stand gaat hooguit elke 45 seconden naar de planner; op dit toestel staat hij altijd meteen. */
