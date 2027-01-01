@@ -11,6 +11,7 @@ import { filtervak, kaartfilter } from './filter.js';
 import { wisser } from './wissen.js';
 import { gebiedLaag, kaderVan } from './gebieden.js';
 import { bgt, vormenErbij } from './bgt.js';
+import { schuifbaar } from './schuif.js';
 import { bgtIds } from './shared/bgt.js';
 import { maatTekst } from './shared/kenmerk.js';
 import { beheerRegel, beheerVelden, leesBeheer, niveauVeld } from './kenmerken.js';
@@ -41,13 +42,15 @@ export function thuis(x) {
   }
   /** Wat voor een deel geldt: wat daar zelf is ingevuld, en anders wat bij de hele asset staat. */
   const samenDeel = (d, q) => ({ beheer: q.eigen.beheer ?? d.config.beheer, niveau: q.eigen.niveau ?? d.config.niveau, kenmerk: [...new Set([...(d.config.kenmerk ?? []), ...(q.eigen.kenmerk ?? [])])], uitvoerder: d.config.uitvoerder });
+  /** Op de telefoon schuif je het kaartje hiermee omlaag en weer omhoog. */
+  const greep = () => x.tel() && html`<button type="button" class="tgreep" aria-label="Kaartje omlaag schuiven" aria-expanded="true"></button>`;
   /** Het kaartje van één deel. */
-  const deelkaart = (d, q) => html`<section class="tkaart tvak"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><button type="button" class="link tterug" data-act="vak">${icon('back', 18)}${d.name}</button><header><div><h2>${q.naam ?? q.label}</h2><p>${q.naam ? `${q.label}, ` : ''}${d.beurt && d.beurt.taak !== 'geen' ? q.ts ? `${gedaan(d).toLowerCase()} ${opDag(q.ts)}${q.by ? ` door ${q.by}` : ''}` : 'nog niet gedaan' : `onderdeel van ${d.name}`}</p></div><div class="tstand ${q.stand === 'fris' ? 'ok' : q.stand ?? ''}">${icon(d.type, 26)}</div></header>
+  const deelkaart = (d, q) => html`<section class="tkaart tvak">${greep()}<button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><button type="button" class="link tterug" data-act="vak">${icon('back', 18)}${d.name}</button><header><div><h2>${q.naam ?? q.label}</h2><p>${q.naam ? `${q.label}, ` : ''}${d.beurt && d.beurt.taak !== 'geen' ? q.ts ? `${gedaan(d).toLowerCase()} ${opDag(q.ts)}${q.by ? ` door ${q.by}` : ''}` : 'nog niet gedaan' : `onderdeel van ${d.name}`}</p></div><div class="tstand ${q.stand === 'fris' ? 'ok' : q.stand ?? ''}">${icon(d.type, 26)}</div></header>
     ${beheerRegel(d.type, samenDeel(d, q))}${maatTekst(q.vorm) && html`<p class="tdeel">${maatTekst(q.vorm)}</p>`}${q.notitie && html`<p class="tnotitie">${q.notitie}</p>`}
     <div class="tknop">${d.beurt && gedaan(d) && x.can('werk') && html`<button class="btn" data-act="vakklaar">${gedaan(d)}</button>`}${x.can('pas') && html`<button class="btn quiet" data-act="vakpas">${icon('pen', 18)}Aanpassen</button>`}</div></section>`;
   function kaartje(d) {
     const klaar = gedaan(d), eta = d.status !== 'crit' && x.etaText(d);
-    return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><div class="tstand ${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong>${bron(d) && html`<small>${bron(d)}</small>`}</span>`}</div></header>
+    return html`<section class="tkaart">${greep()}<button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><div class="tstand ${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong>${bron(d) && html`<small>${bron(d)}</small>`}</span>`}</div></header>
       ${(n => n > 1 && html`<p class="teta">${n.toLocaleString('nl-NL')} ${TYPES[d.type].plural.toLowerCase()} samen als 1 asset</p>`)(bgtIds(d).length)}${lijn(d)}${eta && html`<p class="teta">${eta[0].toUpperCase() + eta.slice(1)}</p>`}
       ${beheerRegel(d.type, d.config)}${deelLijst(d)}
       <div class="tknop">${klaar && !d.config.public && x.can('werk') && html`<button class="btn" data-act="visit" data-id="${d.id}">${klaar}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon(maait(d) ? d.type : 'nav', 18)}${maait(d) ? 'Maaien' : 'Route'}</button></div></section>`;
@@ -67,6 +70,7 @@ export function thuis(x) {
     // Bij het openen de hele stad in beeld, of de zoom die bij het project is ingesteld.
     const begin = x.P.zoom ?? (tel ? 12 : 13);
     map.setZoom(x.P.none ? 8 : begin, { animate: false });
+    const blad = tel ? schuifbaar($('#tkaart'), () => act.tdicht()) : null;
     /** Vrije ruimte op de kaart, naast of boven de panelen. */
     const ruimte = () => tel ? { paddingTopLeft: [40, 96], paddingBottomRight: [40, Math.max(80, ($('#paneel')?.offsetHeight ?? 0) + 30)] } : { paddingTopLeft: uit ? [450, 110] : [70, 110], paddingBottomRight: [gekozen !== null ? Math.min(470, innerWidth * .45) : 70, 70] };
     function toonBij(d, zoom) {
@@ -83,7 +87,7 @@ export function thuis(x) {
     function kies(id, vlieg = true, k) {
       if (wis?.aan()) return; // dan kies je met het gebied
       if (k && id === gekozen && !basis.aan()) return kiesDeel(k); deel = null; // de eerste tik kiest de hele asset, de volgende een deel ervan
-      if (basis.aan()) basis.open(false); lagen.open(false); const doel = x.byId(id); if (doel) f.laatZien(doel); gekozen = id; update();
+      if (basis.aan()) basis.open(false); lagen.open(false); const doel = x.byId(id); if (doel) f.laatZien(doel); gekozen = id; update(); blad?.laag(false, true);
       const d = x.byId(id); if (!d) return;
       if (d.config?.vorm) toonVlak(d); else if (vlieg || tel) toonBij(d, vlieg ? 16 : 0);
       haal(d);
@@ -95,11 +99,11 @@ export function thuis(x) {
     }
     function toon() {
       const d = gekozen && x.S.devices.find(y => y.id === gekozen);
-      const q = d && deel && delenStand(d).find(y => y.k === deel); if (!q) deel = null; renew($('#tkaart'), q ? deelkaart(d, q) : d ? kaartje(d) : ''); el.classList.toggle('gekozen', !!d);
+      const q = d && deel && delenStand(d).find(y => y.k === deel); if (!q) deel = null; renew($('#tkaart'), q ? deelkaart(d, q) : d ? kaartje(d) : ''); el.classList.toggle('gekozen', !!d); blad?.bij(true);
       draw.kies(gekozen ?? null); draw.deel(q ? q.vorm : null);
     }
     function kiesDeel(k) {
-      deel = k ?? null; toon(); const q = deel && delenStand(x.byId(gekozen)).find(y => y.k === deel); if (!q) return; const p = L.latLng(eerste(q.vorm)), s = map.latLngToContainerPoint(p), v = $('#tkaart').firstElementChild?.getBoundingClientRect(), m = $('#map').getBoundingClientRect(), g = map.getSize();
+      deel = k ?? null; toon(); blad?.laag(false, true); const q = deel && delenStand(x.byId(gekozen)).find(y => y.k === deel); if (!q) return; const p = L.latLng(eerste(q.vorm)), s = map.latLngToContainerPoint(p), v = $('#tkaart').firstElementChild?.getBoundingClientRect(), m = $('#map').getBoundingClientRect(), g = map.getSize();
       if (s.x < 30 || s.y < 90 || s.x > g.x - 70 || s.y > g.y - 30 || v && s.x > v.left - m.left - 20 && s.y > v.top - m.top - 20) toonBij(p, 16);
     }
     function update() {

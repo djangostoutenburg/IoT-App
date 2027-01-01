@@ -123,3 +123,8 @@ body.demo #dialog[open]{inset:0 0 auto;margin:calc(var(--boven) + 10px) auto 0;m
 .tkaart .maailijst{margin-top:8px}.tkaart .maailijst ul{max-height:62px}
 .bgt #bwaar>span{display:none}.bgt #bwaar .seg button{padding:0 9px;font-size:15px}.bgt .gzoek label>*{position:static;opacity:1}.bgt.zoekt{top:12px;bottom:auto}.bgt.zoekt>:not(header,#bzoek){display:none}
 .tkaart.tvak{min-height:0}.maailijst li button{min-height:31px}
+
+#tkaart{transition:transform .3s cubic-bezier(.2,.8,.2,1)}.tkaart{touch-action:none;-webkit-user-select:none;user-select:none}.tkaart button{touch-action:none}.tkaart .maailijst ul,.tkaart .maailijst ul button{touch-action:pan-y}
+.tgreep{position:absolute;inset:0 0 auto;height:30px;border:0;background:none;padding:0;display:grid;justify-items:center;align-items:start}.tgreep::before{content:"";width:40px;height:5px;margin-top:9px;border-radius:3px;background:#cfd8d2}.tkaart{position:relative;padding-top:28px}
+#tkaart.laag .tkaart>:not(.tgreep,header,.dicht,.tterug){visibility:hidden;transition:visibility 0s .25s}#tkaart.laag header p{opacity:0}
+@media(prefers-reduced-motion:reduce){#tkaart{transition:none}}
