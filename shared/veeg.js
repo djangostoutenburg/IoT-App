@@ -8,7 +8,7 @@ import { binnenRing, isVorm, leesVorm, vlakkenUit, vormVan } from './vorm.js';
 
 /** Soorten weg, elk met een vaste letter, de namen in de BGT en een kleur. aan: standaard mee. rij: een rijbaan, met aan twee kanten een goot. */
 export const WEGEN = {
-  w: { naam: 'Rijbaan', uitleg: 'Straten in de wijk', bgt: ['rijbaan lokale weg'], kleur: '#3b6fd4', aan: true, rij: true },
+  w: { naam: 'Rijbaan', uitleg: 'Straten in de wijk', bgt: ['rijbaan lokale weg'], kleur: '#2e7dff', aan: true, rij: true },
   g: { naam: 'Doorgaande weg', uitleg: 'Vaak van de provincie', bgt: ['rijbaan regionale weg', 'rijbaan autoweg'], kleur: '#1f3f8f', rij: true },
   f: { naam: 'Fietspad', uitleg: 'Vrijliggende fietspaden', bgt: ['fietspad'], kleur: '#c2452d', aan: true },
   v: { naam: 'Voetpad', uitleg: 'Stoepen en looppaden', bgt: ['voetpad'], kleur: '#8a6a1f' },

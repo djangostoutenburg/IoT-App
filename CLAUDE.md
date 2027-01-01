@@ -26,7 +26,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Kaart en route tekenen | `map.js`, `kaart.js`, `thuis.js` | |
 | Rollen, gebruikers, bedrijven | `gebruikers.js` | `rechten.js`, `team.js` |
 | Gebieden (wie beheert welk deel) | `gebieden.js` | `gebied.js` (ook de vakjes voor `firestore.rules`) |
-| Veegroutes (wegen kiezen, geven, vegen op gps) | `veegroutes.js` | `veeg.js` (soorten weg, rekenen, routes), `hartlijn.js` (van vlak naar strakke lijn per straat); voorbeeld in `demo-veeg.js` (maakt `scripts/demo-veeg.mjs`) |
+| Veegroutes (wegen kiezen, geven, vegen op gps) | `veegroutes.js` | `veeg.js` (soorten weg, rekenen, routes), `straten.js` (stukken op de lijnen van de navigatie, één straat is één lijn), `hartlijn.js` (zelf een lijn als het wegenbestand de weg niet kent); voorbeeld in `demo-veeg.js` (maakt `scripts/demo-veeg.mjs`) |
 | Verwijderen met een getekend gebied | `wissen.js` | `wissen.js` |
 | Rondes: weekbord / samenstellen / navigeren | `rittenbord.js` / `ronde.js` / `navi.js` | `extra.js`, `route.js`, `weg.js` |
 | Planning en klussen | `planning.js` | `plan.js`, `beurt.js` |
