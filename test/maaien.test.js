@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bekijkBeurt, heelKlaar } from '../shared/beurt.js';
-import { GENOEG, maaibaar, maaivakken, veld } from '../shared/maaien.js';
+import { GENOEG, afstandTot, banen, maaibaar, maaivakken, veld } from '../shared/maaien.js';
 import { heeftCode } from '../shared/types.js';
 import { vakkenVan, vormVan } from '../shared/vorm.js';
 
@@ -32,3 +32,9 @@ test('maaien: elk vak telt apart, en het veld is zo oud als het vak dat het lang
   assert.deepEqual(zie([{ ts: nu - 5, by: 'Bo' }]).v.map(v => [v.stand, v.by]), Array(3).fill(['fris', 'Bo']), 'in één keer gemaaid gemeld'); assert.deepEqual([{ vak: 'a' }, { vak: 'a', heel: 1 }, {}, { kijk: 1 }].map(heelKlaar), [false, true, true, false]);
 });
 test('een grasveld krijgt geen QR-code of NFC-tag, de rest wel', () => { assert.equal(heeftCode('gras'), false); assert.equal(heeftCode('haag'), true); assert.equal(heeftCode('bin'), true); assert.equal(heeftCode('bestaatniet'), false); });
+
+test('maaien: afstand tot de rand, en banen die bijna alles raken en netjes op elkaar volgen', () => {
+  const a = afstandTot(vorm); assert.equal(a(P(5, 5)).m, 0); assert.ok(Math.abs(a(P(25, 15)).m - 5) < .1, 'in de vijver'); const b = a(P(70, 20)); assert.ok(Math.abs(b.m - 10) < .1 && Math.abs(b.punt[1] - P(60, 20)[1]) < 1e-6);
+  const l = banen(vorm, 1.5, P(0, 0)), v = veld(vorm); let sprong = 0, vorig = null; for (const [p, q] of l) { v.rijd(p, q, 1.5); if (vorig) { const d = Math.hypot((p[0] - vorig[0]) * 111195, (p[1] - vorig[1]) * mx); if (d > 4) sprong++; } vorig = q; }
+  assert.ok(v.deel > .93, `${v.deel}`); assert.ok(l.length >= 27 && l.length < 45, `${l.length}`); assert.ok(sprong < 4, `${sprong} keer ver rijden`); for (const [p, q] of l) for (const t of [0, .25, .5, .75, 1]) assert.equal(a([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]).m, 0, 'nooit door de vijver');
+});

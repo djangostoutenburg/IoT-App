@@ -71,17 +71,17 @@ export function kijkhoogte(wat, v, bocht = Infinity, nu = 17) {
 }
 
 /* ---------- de nagedane auto in de demo (public/demorit.js) ---------- */
-const MAX = { auto: 12.5, fiets: 5, lopen: 1.6 }, REM = 1.8, OPTREK = 2; // meter per seconde (45 km/u in de auto) en meter per seconde kwadraat
+const MAX = { auto: 12.5, fiets: 5, lopen: 1.6, maaien: 3 }, REM = 1.8, OPTREK = 2; // meter per seconde (45 km/u in de auto) en meter per seconde kwadraat
 /** Rijdt een lijn af: remt voor bochten en rijdt rustig naar het eind. stap(dt) geeft waar je dan bent. */
 export function bestuurder(punten, wat = 'auto') {
-  const weg = baan(punten), max = MAX[wat] ?? MAX.auto; let s = 0, v = 0;
-  const bocht = op => { const a = weg.koers(Math.max(0, op - 8), 6), b = weg.koers(Math.min(weg.lang, op + 8), 6); return a === null || b === null ? 0 : Math.abs(((b - a) % 360 + 540) % 360 - 180); };
-  const mag = op => Math.max(Math.min(max, 3.5), max * (1 - Math.min(1, Math.max(0, bocht(op) - 12) / 70) * .72)); // een haakse bocht met zo'n 13 km/u
+  const weg = baan(punten), maait = wat === 'maaien', max = MAX[wat] ?? MAX.auto; let s = 0, v = 0;
+  const bocht = op => { const d = maait ? 2.5 : 8, a = weg.koers(Math.max(0, op - d), 6), b = weg.koers(Math.min(weg.lang, op + d), 6); return a === null || b === null ? 0 : Math.abs(((b - a) % 360 + 540) % 360 - 180); };
+  const mag = op => Math.max(maait ? 1.3 : Math.min(max, 3.5), max * (1 - Math.min(1, Math.max(0, bocht(op) - 12) / 70) * .72)); // een haakse bocht met zo'n 13 km/u
   function stap(dt) {
     let doel = mag(s); for (let k = 4; k <= 60 && s + k < weg.lang; k += 4) doel = Math.min(doel, Math.sqrt(mag(s + k) ** 2 + 2 * REM * k));
     doel = Math.min(doel, Math.sqrt(4 + 2 * REM * Math.max(0, weg.lang - s)));
     v = v < doel ? Math.min(doel, v + OPTREK * dt) : Math.max(doel, v - 3 * dt); s = Math.min(weg.lang, s + v * dt); return nu();
   }
-  const nu = () => ({ plek: weg.plek(s), koers: weg.koers(s), v: s < weg.lang ? v : 0, s, klaar: s >= weg.lang });
+  const nu = () => ({ plek: weg.plek(s), koers: maait ? weg.koers(s + 3.5, 1) : weg.koers(s), v: s < weg.lang ? v : 0, s, klaar: s >= weg.lang });
   return { stap, nu, lang: weg.lang, /** Vlak voor het eind, voor als het te lang duurt. */ vooruit(m = 130) { s = Math.max(s, weg.lang - m); v = Math.min(max, 8); } };
 }

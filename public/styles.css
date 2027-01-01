@@ -642,3 +642,6 @@ body[data-scherm=scherm] #demobalk{top:auto;bottom:18px;left:18px;right:auto;opa
 /* Schuine kaart: zonder dit knipt de browser elk tekenvlak bij op lage scherpte en krijgen lijnen en namen kartels */
 #map.draait,#map.draait canvas{overflow:visible!important}#map.draait,#map.draait *{will-change:auto!important}
 .v-navigeer:has(#map.draait){overflow:clip!important}
+
+/* Maaien: van achter de maaier, net als bij vegen */
+.kwagen.maaier{scale:var(--maaier,1)}.kwagen.maaier::before{left:-40px;top:-46px;width:80px;height:100px}.kwagen.maaier i{left:-34px;top:-45px;width:67px;height:98px;transform-origin:34px 45px;scale:1;background:url(maaier.webp) center/contain no-repeat;animation:none}.kwagen.maaier.veegt i{animation:maaitril .18s linear infinite}@keyframes maaitril{50%{translate:0 .6px}}@media(prefers-reduced-motion:reduce){.kwagen.maaier.veegt i{animation:none}}
