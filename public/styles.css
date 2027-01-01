@@ -638,3 +638,6 @@ body[data-scherm=scherm] #demobalk{top:auto;bottom:18px;left:18px;right:auto;opa
 .nik.rijdt{width:40px;height:56px;border:0;border-radius:0;background:none;box-shadow:none;transform:translate(-50%,-50%) rotate(var(--k,0deg)) scale(.8);will-change:transform;filter:drop-shadow(0 2px 3px #0b2d1880)}.nik.rijdt::before{display:none!important}.nik.rijdt svg{display:block;overflow:visible}
 .nik.veegt .borstel{animation:borstel .5s linear infinite}@keyframes borstel{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.nik.veegt .borstel{animation:none}}
 .btn.quiet:hover{filter:brightness(.97)}
+/* 3D-beeld van het vegen: kijk wisselen en laden */
+.czicht{position:absolute;z-index:2;right:14px;bottom:calc(34px + env(safe-area-inset-bottom,0px));width:48px;height:48px;display:grid;place-items:center;border:0;border-radius:50%;background:#fff;color:#0b2d18;box-shadow:0 2px 10px #06140c40;cursor:pointer}.czicht:active{transform:scale(.94)}
+.claadt{position:absolute;z-index:1;inset:0;display:grid;place-items:center;margin:0;background:#c3d3de;color:#0b2d18;font-size:16px}

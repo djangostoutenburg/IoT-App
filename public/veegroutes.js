@@ -5,7 +5,6 @@ import { dagVan } from './shared/plan.js';
 import { rijder } from './shared/rijden.js';
 import { HERHAAL, MACHINES, MAX_STUKKEN, MAX_TEKST, RUW, WEGEN, leesKlaar, leesStukken, magVegen, omtrek as grensVan, opVolgorde, pakKlaar, pakStukken, rekenen, standVan, vakkenBij, verVan, wegAdressen, wegdelen } from './shared/veeg.js';
 import { hartlijnen, strakNet } from './shared/hartlijn.js';
-import { cabine, kan3d } from './cabine.js';
 import { knip, leesSpoor, pakSpoor, spoorLijnen, volger } from './shared/spoor.js';
 import { straten } from './shared/straten.js';
 import { binnenRing, leesVorm, vlakkenUit } from './shared/vorm.js';
@@ -43,6 +42,7 @@ export function veegroutes(x) {
   const rand = (onder = 24) => x.tel() ? { paddingTopLeft: [24, 24], paddingBottomRight: [24, Math.min(innerHeight * .55, (vak?.offsetHeight ?? 0) + onder)] } : { paddingTopLeft: [440, 40], paddingBottomRight: [90, 40] };
   const passend = (p, maxZoom = 17) => { if (p.length && map) map.fitBounds(L.latLngBounds(p), { ...rand(), maxZoom, animate: false }); }, hoekenVan = l => l.flatMap(q => [q.ringen[0][0], q.ringen[0][Math.floor(q.ringen[0].length / 2)]]);
   const WAGEN = `<svg viewBox="0 0 40 56" width="40" height="56" aria-hidden="true"><g class="borstels">${[9, 31].map(x => `<g transform="translate(${x} 9)"><g class="borstel"><circle r="7.500" fill="#3a3f2c"/><path d="M0-7.500V7.500M-7.500 0H7.500M-5.300-5.300 5.300 5.300M5.300-5.300-5.300 5.300" stroke="#c9b458" stroke-width="1.500"/><circle r="2.600" fill="#f08a1d"/></g></g>`).join('')}</g><rect x="8" y="8" width="24" height="43" rx="6" fill="#fff" stroke="#0b2d18" stroke-width="2"/><path d="M12 13h16l-1.500 8h-13z" fill="#2b4a5c"/><rect x="11.500" y="25" width="17" height="21" rx="3" fill="#f08a1d"/><path d="M15 30h10M15 35.500h10M15 41h10" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/></svg>`;
+  const kan3d = () => { try { const c = document.createElement('canvas').getContext('webgl2'); c?.getExtension('WEBGL_lose_context')?.loseContext(); return !!c; } catch { return false; } };
   const TEMPO = [[4, 8, 16], [1, 2, 4]]; // het voorbeeld: op de kaart en in het 3D-beeld, keer zo snel als echt
   const NOG = '#8b9690'; // tijdens het rijden: wat nog moet is grijs, schoon is groen, en blauw is de weg erheen
   /**
@@ -290,10 +290,10 @@ export function veegroutes(x) {
       const k = cabDoos?.querySelector('.ckant'); if (!k) return; const op = v.nu.u && (aan || spel), ander = op && v.nu.kant && v.andere();
       renew(k, spel && (spel.wat !== 1 || !op) ? html`<p>${spel.zoekt ? 'De rit uitzetten…' : spel.wat === 2 ? 'Omkeren voor de andere kant' : 'Onderweg naar de volgende straat'}</p>` : !op ? hard && aan ? html`<p class="hard">Te snel, dit telt niet</p>` : html`<p>${aan || spel ? 'Rijd naar een grijze weg' : 'Druk op start en ga vegen'}</p>` : !v.nu.kant ? html`<p class="nu">${icon('veeg', 19)}Je veegt de hele breedte</p>` : html`<p class="${ander ? 'goed' : ''}"><b>Links</b>${ander ? html`${icon('check', 17)}Schoon` : 'Moet nog'}</p><p class="nu"><b>Rechts</b>${icon('veeg', 17)}Veeg je nu</p>`);
     }
-    function wisselBeeld(wil = !cab) {
+    async function wisselBeeld(wil = !cabDoos) {
       cab?.weg(); cabDoos?.remove(); cab = cabDoos = null; if (wil) {
-        const begin = plek ?? laag.lijnen().find(o => o.q.some(q => !v.klaar.has(q.i)))?.lijn[0] ?? [r.lat, r.lng]; cabDoos = document.createElement('div'); cabDoos.className = 'cabine'; cabDoos.innerHTML = '<div class="ckant" role="status"></div><small>Kadaster, PDOK (CC BY 4.0), gevels en blad nagemaakt</small>'; $('#map').after(cabDoos);
-        try { cab = cabine(cabDoos, { lijnen: laag.lijnen(), kleur: () => NOG, schoon: SCHOON, begin, rustig: matchMedia('(prefers-reduced-motion:reduce)').matches }); } catch (e) { console.warn(e); } if (!cab) { cabDoos.remove(); cabDoos = null; kan = false; toast('Dit toestel kan het 3D-beeld niet laten zien'); } else { cab.kanten(v); cab.plek(begin, null); }
+        const begin = plek ?? laag.lijnen().find(o => o.q.some(q => !v.klaar.has(q.i)))?.lijn[0] ?? [r.lat, r.lng]; cabDoos = document.createElement('div'); cabDoos.className = 'cabine'; cabDoos.innerHTML = '<div class="ckant" role="status"></div><button type="button" class="czicht" data-v="zicht" aria-label="Kijk vanuit de cabine of van achter de wagen">' + icon('eye', 22) + '</button><p class="claadt" role="status">De straat wordt gebouwd…</p><small>Kadaster, PDOK (CC BY 4.0). Gevels, blad en auto\'s nagemaakt</small>'; $('#map').after(cabDoos);
+        const dit = cabDoos; try { const { cabine } = await import('./cabine.js'); if (dood || cabDoos !== dit) return; cab = cabine(cabDoos, { binnen: lees('bor-veegzicht') === true, lijnen: laag.lijnen(), kleur: () => NOG, schoon: SCHOON, begin, rustig: matchMedia('(prefers-reduced-motion:reduce)').matches }); } catch (e) { console.warn(e); } if (!cab) { cabDoos.remove(); cabDoos = null; kan = false; toast('Dit toestel kan het 3D-beeld niet laten zien'); } else { cab.kanten(v); cab.plek(begin, null); }
       } else if (plek) map.panTo(plek, { animate: false }); schrijf('bor-veegbeeld', !!cab); toon();
     }
     /** Waar je het best kunt beginnen: het dichtstbijzijnde begin van een straat die nog moet. Geeft { p: [lat, lng], q }. */
@@ -352,6 +352,7 @@ export function veegroutes(x) {
       sluit: () => sluitNaar('#veegroutes-' + r.id), volg: () => { volg = true; if (plek) map.panTo(plek); toon(); },
       wissel: () => { aan = !aan; vorig = null; v.los(); volg = true; if (aan) { begin ??= Date.now(); vuil = true; stuur(); wakker(); if (plek) map.setView(plek, Math.max(18, map.getZoom()), { animate: false }); } else { waker?.release?.(); waker = null; stuur(); } toon(); },
       beeld: () => wisselBeeld(),
+      zicht: () => { if (cab) schrijf('bor-veegzicht', cab.zicht() || null); },
       wijs: () => { wijst = !wijst; if (!wijst) { doel = -1; lijnWeg(); } else { laatsteRoute = 0; kiesDoel(); } toon(); },
       eind: () => { eind = true; toon(); }, nogniet: () => { notitie = $('#vklaar').value; eind = false; toon(); },
       afronden: async () => { notitie = $('#vklaar').value; bezig = true; clearTimeout(stuurKlok); vuil = false; try { const n = await x.api('POST', `/veegroutes/${r.id}/klaar`, { klaar: pakKlaar(v.klaar, r.n), versie: r.versie, begin, meters: Math.round(r.meters * deel() / 100), deel: deel(), spoor: pakSpoor(hele()), notitie }); eind = 'weg'; schrijf(sleutel, null); await x.load().catch(() => {}); toast(n.later ? 'Je hebt geen internet. We versturen het zodra dat weer kan' : 'Goed gedaan, de route is afgerond'); terugNaar('#veegroutes'); } catch (e) { bezig = false; toast(e.message); toon(); } },

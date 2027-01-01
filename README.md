@@ -53,7 +53,7 @@ De app draait zonder eigen server op het Firebase-project `bor-iot`: inloggen vi
 - Opruimen van oude meldingen gebeurt als een beheerder de app opent, hooguit één keer per dag.
 - Niet op Firebase: webhooks, LoRaWAN, openbare sensoren en bomen met een waterklep. Die werken alleen op de eigen server.
 - Grenzen van het abonnement controleert alleen de app. Een ander abonnement stel je in de console in, bij `orgs/{id}`, veld `plan`.
-- Testen: `npm run test:firebase` (Java 25 nodig). `public/vendor/firebase.js` is firebase 13.5.1, gebundeld met esbuild.
+- Testen: `npm run test:firebase` (Java 25 nodig). `public/vendor/firebase.js` is firebase 13.5.1, gebundeld met esbuild. `public/vendor/three.js` is three.js r180, met alleen de onderdelen die `public/cabine.js` en `public/modellen.js` gebruiken (`export { … } from 'three'`, esbuild `--bundle --minify --format=esm`).
 
 ## Problemen, rondes, stickers en rapport
 

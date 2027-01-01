@@ -126,3 +126,4 @@ body.demo #dialog[open]{inset:0 0 auto;margin:calc(var(--boven) + 10px) auto 0;m
 .bgt #bwaar>span{display:none}.bgt #bwaar .seg button{padding:0 9px;font-size:15px}.bgt .gzoek label>*{position:static;opacity:1}.bgt.zoekt{top:12px;bottom:auto}.bgt.zoekt>:not(header,#bzoek){display:none}
 .tkaart.tvak{min-height:0}.maailijst li button{min-height:31px}
 body:has(#demobalk) .cabine .ckant{top:calc(68px + var(--boven,0px))}
+.czicht{bottom:62px}
