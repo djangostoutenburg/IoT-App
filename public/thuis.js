@@ -67,7 +67,7 @@ export function thuis(x) {
     const begin = x.P.zoom ?? (tel ? 12 : 13);
     map.setZoom(x.P.none ? 8 : begin, { animate: false });
     /** Vrije ruimte op de kaart, naast of boven de panelen. */
-    const ruimte = () => tel ? { paddingTopLeft: [40, 96], paddingBottomRight: [40, Math.max(80, ($('#paneel')?.offsetHeight ?? 0) + 30)] } : { paddingTopLeft: uit ? [450, 110] : [70, 110], paddingBottomRight: [innerWidth > 1300 && gekozen !== null ? 400 : 70, 70] };
+    const ruimte = () => tel ? { paddingTopLeft: [40, 96], paddingBottomRight: [40, Math.max(80, ($('#paneel')?.offsetHeight ?? 0) + 30)] } : { paddingTopLeft: uit ? [450, 110] : [70, 110], paddingBottomRight: [gekozen !== null ? Math.min(470, innerWidth * .45) : 70, 70] };
     function toonBij(d, zoom) {
       const z = Math.max(map.getZoom(), zoom), r = ruimte(), s = map.getSize(), dx = (r.paddingTopLeft[0] - r.paddingBottomRight[0]) / 2, dy = (r.paddingTopLeft[1] - r.paddingBottomRight[1]) / 2;
       const c = map.unproject(map.project([d.lat, d.lng], z).subtract([dx, dy]), z); s.x && map.flyTo(c, z, { duration: .6 });
