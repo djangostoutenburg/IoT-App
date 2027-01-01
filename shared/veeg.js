@@ -87,10 +87,13 @@ export function rekenen(l, m) {
   let veeg = 0, los = 0, m2 = 0; const per = {}; l.forEach((q, i) => { const e = q.l * keren(q, m); veeg += e; m2 += q.m2; const p = per[q.s] ??= { n: 0, m: 0, m2: 0 }; p.n++; p.m += q.l; p.m2 += q.m2; if (i) los += Math.max(0, afstand(l[i - 1], q) - (l[i - 1].l + q.l) / 2); });
   return { veeg, los, m2, per, min: (veeg / (m.kmu * 1000) + los / 15000) * 60 };
 }
-/** Een ruwe buitenlijn om alle stukken, voor op het overzicht. */
-export function omtrek(l) {
+/** Hoe lang de grens van een route als tekst mag zijn. Wat korter is dan RUW kan nog de oude, ruwe lijn zijn. Staat ook in firestore.rules. */
+export const OMTREK = 4000, RUW = 600;
+/** De grens voor op het overzicht: die van de gekozen wijken of vlakken (delen), en anders een ruwe lijn om alle stukken. */
+export function omtrek(l, delen = []) {
+  const echt = delen.flatMap(d => leesVorm(d.vorm, 4e5) ?? []).filter(d => d.soort === 'V').map(d => d.ringen.map(r => [...r, r[0]].map(([a, b]) => [b, a]))), grens = echt.length && vlakkenUit({ type: 'MultiPolygon', coordinates: echt }, OMTREK); if (grens) return grens; if (!l.length) return '';
   const p = l.flatMap(q => q.ringen[0].map(([a, b]) => [b, a])).sort((a, b) => a[0] - b[0] || a[1] - b[1]), kruis = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), helft = r => { const h = []; for (const q of r) { while (h.length > 1 && kruis(h.at(-2), h.at(-1), q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
-  const h = [...helft(p), ...helft([...p].reverse())]; return vlakkenUit({ type: 'Polygon', coordinates: [[...h, h[0]]] }, 600) ?? '';
+  const h = [...helft(p), ...helft([...p].reverse())]; return vlakkenUit({ type: 'Polygon', coordinates: [[...h, h[0]]] }, RUW) ?? '';
 }
 
 /* ---------- wanneer ---------- */
@@ -116,7 +119,7 @@ function kaartIn(b, wat) {
   need(new Set(l.map(q => q.k)).size === l.length, 'Er staat een stuk weg dubbel in'); need(l.every(q => Math.abs(q.lat) <= 90 && Math.abs(q.lng) <= 180), 'Deze route is niet te lezen');
   const delen = (Array.isArray(b.delen) ? b.delen : []).slice(0, 60).map(d => ({ naam: tekst(d.naam, 80, 'De naam'), code: /^[A-Z]{2}\w{4,10}$/.test(d.code ?? '') ? d.code : '', vorm: d.vorm })); need(delen.every(d => isVorm(d.vorm, 4e5)), 'Dit gebied is niet te lezen'); const gebied = JSON.stringify(delen);
   const m = rekenen(l, wat.machine), mid = { lat: l.reduce((s, q) => s + q.lat, 0) / l.length, lng: l.reduce((s, q) => s + q.lng, 0) / l.length };
-  return { l, kaart: { stukken: b.stukken, gebied: gebied.length + b.stukken.length <= MAX_TEKST + 6e4 ? gebied : '[]' }, licht: { n: l.length, meters: Math.round(m.veeg), min: Math.round(m.min), m2: Math.round(m.m2), soorten: Object.keys(m.per).join(''), omtrek: omtrek(l), lat: +mid.lat.toFixed(6), lng: +mid.lng.toFixed(6) } };
+  return { l, kaart: { stukken: b.stukken, gebied: gebied.length + b.stukken.length <= MAX_TEKST + 6e4 ? gebied : '[]' }, licht: { n: l.length, meters: Math.round(m.veeg), min: Math.round(m.min), m2: Math.round(m.m2), soorten: Object.keys(m.per).join(''), omtrek: omtrek(l, delen), lat: +mid.lat.toFixed(6), lng: +mid.lng.toFixed(6) } };
 }
 /** Klopt deze route met het gebied van wie hem maakt en van wie hem krijgt? */
 function pasIn(k, voor, naam, l) {

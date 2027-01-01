@@ -3,7 +3,7 @@
 import { KLEUREN, inGebieden } from './shared/gebied.js';
 import { dagVan } from './shared/plan.js';
 import { rijder } from './shared/rijden.js';
-import { HERHAAL, MACHINES, MAX_STUKKEN, MAX_TEKST, WEGEN, leesKlaar, leesStukken, magVegen, opVolgorde, pakKlaar, pakStukken, rekenen, standVan, vakkenBij, verVan, wegAdressen, wegdelen } from './shared/veeg.js';
+import { HERHAAL, MACHINES, MAX_STUKKEN, MAX_TEKST, RUW, WEGEN, leesKlaar, leesStukken, magVegen, omtrek as grensVan, opVolgorde, pakKlaar, pakStukken, rekenen, standVan, vakkenBij, verVan, wegAdressen, wegdelen } from './shared/veeg.js';
 import { hartlijnen, strakNet } from './shared/hartlijn.js';
 import { cabine, kan3d } from './cabine.js';
 import { knip, leesSpoor, pakSpoor, spoorLijnen, volger } from './shared/spoor.js';
@@ -77,10 +77,16 @@ export function veegroutes(x) {
 
   /* ---------- overzicht ---------- */
   const rij = r => { const { s } = standVan(r); return html`<li><button type="button" data-v="open" data-id="${r.id}"><i class="gkleur" style="background:${r.kleur}"></i><span><b>${r.naam}</b><small class="vst ${s}">${wanneer(r)}</small><small>${km(r.meters)}, ${tijd(r.min)}</small>${r.beurt && html`<em class="vbalk"><i style="width:${verVan(r)}%"></i></em>`}</span>${r.voor ? html`<i class="avatar" title="${r.voor_naam}">${r.voor_naam[0].toUpperCase()}</i>` : html`<small class="vniemand">Niemand</small>`}${icon('next', 18)}</button></li>`; };
+  /** De grens van de gekozen wijk. Een oudere route heeft alleen een ruwe lijn: dan halen we de wijk één keer uit zijn kaart. */
+  const grenzenVan = new Map();
+  function grens(r, klaar) {
+    const k = r.id + '/' + r.versie; if (r.omtrek.length > RUW) return r.omtrek; if (grenzenVan.has(k)) return grenzenVan.get(k); grenzenVan.set(k, r.omtrek);
+    x.api('GET', `/veegroutes/${r.id}/kaart`).then(d => { const v = grensVan([], d.gebied); if (v && v !== r.omtrek) { grenzenVan.set(k, v); klaar(); } }).catch(() => {}); return r.omtrek; // lukt het niet, dan blijft de ruwe lijn staan
+  }
   function overzicht() {
     const g = L.layerGroup().addTo(map), svg = L.svg({ pane: 'keuze', padding: .4 }); let was = '';
     const teken = () => {
-      const l = lijst(), k = l.map(r => r.id + r.kleur + r.versie + r.naam).join(); if (k !== was) { was = k; g.clearLayers(); for (const r of l) { const v = leesVorm(r.omtrek); if (v) L.polygon(v.map(d => d.ringen), { renderer: svg, pane: 'keuze', color: r.kleur, weight: 3, fillColor: r.kleur, fillOpacity: .22, bubblingMouseEvents: false }).bindTooltip(r.naam, l.length < 13 ? { permanent: true, direction: 'center', className: 'gnaam' } : { sticky: true, className: 'gnaam' }).on('click', () => { location.hash = 'veegroutes-' + r.id; }).addTo(g); } }
+      const l = lijst(), vorm = l.map(r => grens(r, () => { if (map?.hasLayer(g)) teken(); })), k = l.map((r, i) => r.id + r.kleur + r.versie + r.naam + vorm[i].length).join(); if (k !== was) { was = k; g.clearLayers(); for (const [i, r] of l.entries()) { const v = leesVorm(vorm[i]); if (v) L.polygon(v.map(d => d.ringen), { renderer: svg, pane: 'keuze', color: '#0b3d1e', weight: 2.5, lineJoin: 'round', fillColor: r.kleur, fillOpacity: .32, bubblingMouseEvents: false }).bindTooltip(r.naam, l.length < 13 ? { permanent: true, direction: 'center', className: 'gnaam' } : { sticky: true, className: 'gnaam' }).on('click', () => { location.hash = 'veegroutes-' + r.id; }).addTo(g); } }
       const nu = l.filter(r => ['bezig', 'telaat', 'vandaag'].includes(standVan(r).s)), rest = l.filter(r => !nu.includes(r)), kan = mag();
       renew(vak, html`${kopje(l.length ? 'Veegroutes' : 'Nog geen veegroutes')}${l.length ? html`<div class="vlijst">${nu.length > 0 && html`<h3>Nu aan de beurt</h3><ul class="glijst">${nu.map(rij)}</ul>`}${rest.length > 0 && html`<h3>${nu.length ? 'Daarna' : 'Straks'}</h3><ul class="glijst">${rest.map(rij)}</ul>`}</div>` : html`<p>${x.P.none ? 'Maak eerst een project of gemeente aan.' : kan ? 'Kies een wijk of teken een gebied. De app zoekt alle wegen, fietspaden en stoepen erin. Jij klikt aan wat er geveegd moet worden en geeft de route aan een collega.' : 'Krijg je een veegroute toegewezen, dan zie je hem hier.'}</p>`}
         ${kan && !x.P.none && html`<div class="acts"><a class="btn" href="#veegroutes-nieuw">${icon('plus', 18)}Nieuwe veegroute</a></div>`}`);

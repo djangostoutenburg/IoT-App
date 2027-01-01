@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_STUKKEN, WEGEN, code, keren, leesKlaar, leesStukken, magVegen, omtrek, opVolgorde, pakKlaar, pakStukken, rekenen, routeIn, standVan, stuk, vakkenBij, veegRoutes, volgendeDag, wegAdressen, wegdelen } from '../shared/veeg.js';
-import { binnenRing, vlakkenUit, vormVan } from '../shared/vorm.js';
+import { binnenRing, leesVorm, vlakkenUit, vormVan } from '../shared/vorm.js';
 import { binnen } from '../shared/gebied.js';
 import { ALLES, zicht } from '../shared/rechten.js';
 import { dagVan, plusDag } from '../shared/plan.js';
@@ -114,4 +114,9 @@ test('3D-beeld: de echte vorm van de weg, het midden en de stoeprand', async () 
   assert.ok(h.every(q => Math.abs(q.y - y0) < .35), 'de lijn lag er naast, het midden niet: ' + h.map(q => q.y.toFixed(1))); assert.ok(h.every(q => Math.abs(q.h - 3) < .35)); assert.equal(w.binnen(x0, y0, 'w'), true); assert.equal(w.binnen(x0, y0, 'f'), false); assert.equal(w.binnen(x0, y0 + 4), false);
   const d = w.drie(k(a)); let m = 0; for (let i = 0; i < d.length; i += 6) m += Math.abs((d[i + 2] - d[i]) * (d[i + 5] - d[i + 1]) - (d[i + 4] - d[i]) * (d[i + 3] - d[i + 1])) / 2; assert.ok(Math.abs(m - 360) < 8, String(m));
   const r = w.rand(k(a)), lang = r.reduce((s, [x, y, u, v]) => s + Math.hypot(u - x, v - y), 0); assert.ok(Math.abs(lang - 126) < 3, 'geen stoeprand dwars over de straat waar twee stukken aansluiten: ' + lang); assert.ok(r.every(([x, y, u, v, nx, ny]) => !w.binnen((x + u) / 2 + nx * .5, (y + v) / 2 + ny * .5, 'w')));
+});
+test('op het overzicht staat de grens van de gekozen wijk', () => {
+  const wijk = vlakkenUit({ type: 'Polygon', coordinates: [[[5, 52], [5.02, 52], [5.02, 52.02], [5.01, 52.005], [5, 52.02], [5, 52]]] }), v = leesVorm(omtrek([], [{ vorm: wijk }, { vorm: wijk }]));
+  assert.equal(v.length, 2); assert.equal(v[0].ringen[0].length, 5, 'met de hap eruit'); assert.equal(omtrek([], []), '');
+  const grillig = vlakkenUit({ type: 'Polygon', coordinates: [[...Array.from({ length: 3000 }, (_, i) => { const a = i / 3000 * 6.283, r = .02 + .002 * (i % 2); return [5 + Math.cos(a) * r, 52 + Math.sin(a) * r]; }), [5.02, 52]]] }, 4e5); assert.ok(omtrek([], [{ vorm: grillig }]).length <= 4000);
 });
