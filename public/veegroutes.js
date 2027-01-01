@@ -10,6 +10,7 @@ import { straten } from './shared/straten.js';
 import { binnenRing, leesVorm, vlakkenUit } from './shared/vorm.js';
 import { meter, strak, wegennet, zoekRoute } from './shared/weg.js';
 import { LAAG, STADSDEEL, inBeeld, ringen, stuks, vlakVan, zoekNaam } from './gebieden.js';
+import { goten } from './goten.js';
 import { achterna } from './kantel.js';
 import { fijneLijn, fit, makeMap } from './map.js';
 import { dagNaam, rijders, wieLijst } from './rittenbord.js';
@@ -21,7 +22,6 @@ const kaarten = new Map(), gehaald = new Map(); // kaarten van routes die al ope
 let net = null;
 const donker = k => '#' + [1, 3, 5].map(i => Math.round(parseInt(k.slice(i, i + 2), 16) * .55).toString(16).padStart(2, '0')).join('');
 
-let kan = null; // kan dit toestel 3D laten zien?
 const richting = (a, b) => Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI;
 /** Een lijn die een paar beeldpunten naast de weg ligt: de rechterkant (plus) of de linkerkant (min), gezien in de richting van de lijn. */
 const Naast = L.Polyline.extend({
@@ -43,8 +43,7 @@ export function veegroutes(x) {
   const rand = (onder = 24) => x.tel() ? { paddingTopLeft: [24, 24], paddingBottomRight: [24, Math.min(innerHeight * .55, (vak?.offsetHeight ?? 0) + onder)] } : { paddingTopLeft: [440, 40], paddingBottomRight: [90, 40] };
   const passend = (p, maxZoom = 17) => { if (p.length && map) map.fitBounds(L.latLngBounds(p), { ...rand(), maxZoom, animate: false }); }, hoekenVan = l => l.flatMap(q => [q.ringen[0][0], q.ringen[0][Math.floor(q.ringen[0].length / 2)]]);
   const WAGEN = `<svg viewBox="0 0 40 56" width="40" height="56" aria-hidden="true"><g class="borstels">${[31].map(x => `<g transform="translate(${x} 9)"><g class="borstel"><circle r="7.500" fill="#3a3f2c"/><path d="M0-7.500V7.500M-7.500 0H7.500M-5.300-5.300 5.300 5.300M5.300-5.300-5.300 5.300" stroke="#c9b458" stroke-width="1.500"/><circle r="2.600" fill="#f08a1d"/></g></g>`).join('')}</g><rect x="8" y="8" width="24" height="43" rx="6" fill="#fff" stroke="#0b2d18" stroke-width="2"/><path d="M12 13h16l-1.500 8h-13z" fill="#2b4a5c"/><rect x="11.500" y="25" width="17" height="21" rx="3" fill="#f08a1d"/><path d="M15 30h10M15 35.500h10M15 41h10" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/></svg>`;
-  const kan3d = () => { try { const c = document.createElement('canvas').getContext('webgl2'); c?.getExtension('WEBGL_lose_context')?.loseContext(); return !!c; } catch { return false; } };
-  const TEMPO = [[2, 4, 8], [1, 2, 4]]; // het voorbeeld: op de kaart en in het 3D-beeld, keer zo snel als echt
+  const TEMPO = [2, 4, 8]; // het voorbeeld, keer zo snel als echt
   const NOG = '#8b9690'; // tijdens het rijden: wat nog moet is grijs, schoon is groen, en blauw is de weg erheen
   /**
    * Alle stukken weg op de kaart, als de lijnen van de navigatie: één straat is één lijn. stijl(q) geeft { k: kleur, uit, schoon }; zet(q) tekent opnieuw wat bij dit stuk hoort.
@@ -265,9 +264,9 @@ export function veegroutes(x) {
   function rijden(id) {
     const r = vind(id); if (!r || !magVegen(x.S.me, r)) { vervang('#veegroutes'); return null; }
     // Hetzelfde volledige scherm als de navigatie, met het paneel onderin.
-    el.className = 'v-navigeer'; el.dataset.fase = 'maaien'; document.body.dataset.scherm = 'navigeer'; vak = null; put(el, html`<div id="map"></div><button class="btn nmidden" id="nmidden" data-v="volg" hidden>${icon('target', 20)}Volg mij</button><button class="btn nbeeld" id="nbeeld" data-v="beeld" hidden></button><section class="nonder veegt" id="nonder"></section>`); bouwKaart();
+    el.className = 'v-navigeer'; el.dataset.fase = 'maaien'; document.body.dataset.scherm = 'navigeer'; vak = null; put(el, html`<div id="map"></div><button class="btn nmidden" id="nmidden" data-v="volg" hidden>${icon('target', 20)}Volg mij</button><section class="nonder veegt" id="nonder"></section>`); bouwKaart();
     const nr = ++beurt, onder = $('#nonder'), sleutel = 'bor-veeg-' + r.id, rij = rijder(), meetlat = new ResizeObserver(() => { el.style.setProperty('--laag', onder.offsetHeight + 'px'); mee?.maat(); }); let mee = null; meetlat.observe(onder);
-    let kaart = null, v = null, aan = false, plek = null, vorig = null, volg = true, zwak = false, hard = false, fout = '', ik = null, beeld = 0, waker = null, wacht = null, stuurKlok = null, vuil = false, begin = r.beurt?.begin ?? null, lijn = null, wijst = false, doel = -1, laatsteRoute = 0, zoekt = false, spel = null, eind = false, notitie = '', dood = false, bezig = false, tempo = 1, cab = null, cabDoos = null, doelPlek = null, vlag = null, begint = null, pad = null; const zetPad = p => { pad = p; cab?.route(p); };
+    let kaart = null, v = null, aan = false, plek = null, vorig = null, volg = true, zwak = false, hard = false, fout = '', ik = null, beeld = 0, waker = null, wacht = null, stuurKlok = null, vuil = false, begin = r.beurt?.begin ?? null, lijn = null, wijst = false, doel = -1, laatsteRoute = 0, zoekt = false, spel = null, eind = false, notitie = '', dood = false, bezig = false, tempo = 1, goot = null, doelPlek = null, vlag = null, begint = null, pad = null; 
     const laag = wegenLaag(q => { const schoon = !!v?.klaar.has(q.i); return { k: NOG, schoon }; }, l => { const klaar = l.every(q => v.klaar.has(q.i)); for (const q of l) { klaar ? v.klaar.delete(q.i) : v.klaar.add(q.i); laag.zet(q); } veranderd(); });
     const sec = () => (Date.now() - begin) / 1000, hele = () => v?.spoor ?? [], deel = () => v ? v.klaar.size >= r.n ? 100 : Math.min(99, Math.floor(v.deel() * 100)) : verVan(r);
     const over = () => kaart.stukken.filter(q => !v.klaar.has(q.i));
@@ -275,7 +274,7 @@ export function veegroutes(x) {
     /** De stand en het spoor gaan hooguit elke 20 seconden naar de planner; op dit toestel staat hij altijd meteen. */
     async function stuur() { clearTimeout(stuurKlok); stuurKlok = null; if (!vuil || !v || eind === 'weg') return; vuil = false; try { await x.api('POST', `/veegroutes/${r.id}/stand`, { klaar: pakKlaar(v.klaar, r.n), versie: r.versie, begin, start: aan, deel: deel(), spoor: pakSpoor(hele()) }); } catch (e) { vuil = true; if (/aangepast|bestaat niet/.test(e.message)) toast(e.message); } }
     function toon() {
-      if (dood) return; if (mee.aan && (cab || eind || !aan && !spel)) { mee.uit(); if (plek && !cab) map.panTo(plek, { animate: false }); } if (!v) return renew(onder, html`<header><div><h2>${r.naam}</h2><p role="status">${fout || 'Wegen laden…'}</p></div><button class="iconbtn" data-v="sluit" aria-label="Sluiten">${icon('x', 24)}</button></header>`);
+      if (dood) return; if (mee.aan && (eind || !aan && !spel)) { mee.uit(); if (plek) map.panTo(plek, { animate: false }); } if (!v) return renew(onder, html`<header><div><h2>${r.naam}</h2><p role="status">${fout || 'Wegen laden…'}</p></div><button class="iconbtn" data-v="sluit" aria-label="Sluiten">${icon('x', 24)}</button></header>`);
       const n = v.klaar.size, p = deel(), rest = over(), alles = !rest.length, m = rekenen(rest, r.machine), ver = plek && doel >= 0 ? map.distance(plek, doelPlek) : 0;
       const zin = alles ? 'Alles is schoon' : spel?.zoekt ? 'De rit uitzetten over de weg…' : spel && spel.wat !== 1 ? spel.wat ? 'Omkeren voor de andere kant' : 'Onderweg naar de volgende straat' : spel ? v.nu.kant && v.andere() ? 'Nu de tweede kant, dan is deze straat klaar' : v.nu.kant ? 'Je veegt één kant. De andere kant moet nog' : 'Je veegt nu' : fout || (zwak ? 'Je gps is nu te onnauwkeurig om te meten' : !aan && !spel ? n || p ? 'Gepauzeerd' : 'Druk op start en ga vegen' : hard ? 'Te snel om te vegen, dit telt niet mee' : v.nu.u ? v.nu.kant ? v.andere() ? 'Deze straat is hier aan allebei de kanten schoon' : 'Je veegt één kant. De andere kant moet nog' : 'Je veegt nu' : plek && v.bij(plek) ? 'Je rijdt over je route' : 'Rijd naar een grijze weg');
       if (eind) return renew(onder, html`<header><div><h2>Route afronden</h2><p>${alles ? 'Alles is schoon.' : `${p}% is schoon. De rest blijft liggen tot de volgende keer.`}</p></div></header><label class="gveld">Wil je iets doorgeven?<textarea id="vklaar" rows="2" maxlength="300" placeholder="Bijvoorbeeld: Dorpsstraat was afgesloten">${notitie}</textarea></label><div class="nacts"><button class="btn" data-v="afronden" ${bezig && 'disabled'}>${icon('check', 19)}Afronden</button><button class="btn quiet" data-v="nogniet">Terug</button></div>`);
@@ -283,19 +282,8 @@ export function veegroutes(x) {
         <div class="maaimeter ${alles && 'klaar'}"><strong>${p}%</strong><div><div class="maaibalk vheel" role="progressbar" aria-label="Geveegd" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div><small>${alles ? veelStuks(r.n) : `Nog ${veelStuks(rest.length)}, ${km(m.veeg)}, ongeveer ${tijd(m.min)}`}</small></div></div>
         ${!aan && !spel && !p && html`<p class="note">Begin bij de vlag en rijd over de grijze wegen. Elke straat heeft twee kanten. De kant die je veegt wordt groen, en de straat is klaar als allebei de kanten groen zijn. Rijd je te snel, dan telt het niet.</p><p class="note">Tijdens het vegen ziet kantoor waar je rijdt. Op pauze niet.</p>`}${r.notitie && !aan && !spel && html`<p class="vnote">${icon('info', 18)}${r.notitie}</p>`}
         ${wijst && doel >= 0 && !alles && html`<p class="vnaar">${icon('nav', 18)}${WEGEN[kaart.stukken[doel].s].naam}${ver > 15 ? ` op ${km(Math.max(10, ver))}` : ', je bent er'}</p>`}
-        <div class="nacts">${alles ? html`<button class="btn" data-v="eind">${icon('check', 19)}Afronden</button>` : spel ? '' : html`<button class="btn ${aan && 'quiet'}" data-v="wissel">${aan ? 'Pauze' : p || n ? 'Verder vegen' : 'Start met vegen'}</button>${(aan || plek) && html`<button class="btn quiet" data-v="wijs" aria-pressed="${wijst}">${wijst ? 'Wijzer uit' : html`${icon('nav', 19)}Wijs de weg`}</button>`}${(n > 0 || p > 0) && html`<button class="btn quiet" data-v="eind">Afronden</button>`}`}${x.PRE && !alles && html`<button class="btn quiet" data-v="speel">${spel ? 'Stop het voorbeeld' : 'Voorbeeld afspelen'}</button>${spel && html`<button class="btn quiet" data-v="tempo" aria-label="Snelheid van het voorbeeld">${TEMPO[cab ? 1 : 0][tempo]}× tempo</button>`}`}</div>`);
-      $('#nmidden').hidden = volg || !aan && !spel || !!cab; const k = $('#nbeeld'); k.hidden = eind || !laag.lijnen().length || !(kan ??= kan3d()); renew(k, cab ? html`${icon('map', 20)}Kaart` : html`${icon('eye', 20)}3D-beeld`); cab?.veeg(spel ? spel.wat === 1 : aan); kantjes(); zetVlag();
-    }
-    /** Boven het 3D-beeld: hoe het met de linker- en de rechterkant staat, zoals jij ze ziet. Je rijdt rechts, dus de kant waar je veegt is rechts. */
-    function kantjes() {
-      const k = cabDoos?.querySelector('.ckant'); if (!k) return; const op = v.nu.u && (aan || spel), ander = op && v.nu.kant && v.andere();
-      renew(k, spel && (spel.wat !== 1 || !op) ? html`<p>${spel.zoekt ? 'De rit uitzetten…' : spel.wat === 2 ? 'Omkeren voor de andere kant' : spel.wat ? 'Je veegt nu' : 'Onderweg naar de volgende straat'}</p>` : !op ? hard && aan ? html`<p class="hard">Te snel, dit telt niet</p>` : html`<p>${aan || spel ? 'Rijd naar een blauwe weg' : 'Druk op start en ga vegen'}</p>` : !v.nu.kant ? html`<p class="nu">${icon('veeg', 19)}Je veegt de hele breedte</p>` : html`<p class="${ander ? 'goed' : ''}"><b>Links</b>${ander ? html`${icon('check', 17)}Schoon` : 'Moet nog'}</p><p class="nu"><b>Rechts</b>${icon('veeg', 17)}Veeg je nu</p>`);
-    }
-    async function wisselBeeld(wil = !cabDoos) {
-      cab?.weg(); cabDoos?.remove(); cab = cabDoos = null; if (wil) {
-        const begin = plek ?? laag.lijnen().find(o => o.q.some(q => !v.klaar.has(q.i)))?.lijn[0] ?? [r.lat, r.lng]; cabDoos = document.createElement('div'); cabDoos.className = 'cabine'; cabDoos.innerHTML = '<div class="ckant" role="status"></div><button type="button" class="czicht" data-v="zicht" aria-label="Kijk van boven of van dichtbij">' + icon('eye', 22) + '</button><p class="claadt" role="status">De straat wordt gebouwd…</p><p class="cuitleg"><i></i>Nog vegen<i class="schoon"></i>Schoon</p><small>Kadaster, PDOK (CC BY 4.0)</small>'; $('#map').after(cabDoos);
-        const dit = cabDoos; try { const { cabine } = await import('./cabine.js'); if (dood || cabDoos !== dit) return; cab = cabine(cabDoos, { dichtbij: lees('bor-veegzicht') === true, lijnen: laag.lijnen(), begin, rustig: matchMedia('(prefers-reduced-motion:reduce)').matches }); } catch (e) { console.warn(e); } if (!cab) { cabDoos.remove(); cabDoos = null; kan = false; toast('Dit toestel kan het 3D-beeld niet laten zien'); } else { cab.kanten(v); cab.plek(begin, null); cab.route(pad); }
-      } else if (plek) map.panTo(plek, { animate: false }); schrijf('bor-veegbeeld', !!cab); toon();
+        <div class="nacts">${alles ? html`<button class="btn" data-v="eind">${icon('check', 19)}Afronden</button>` : spel ? '' : html`<button class="btn ${aan && 'quiet'}" data-v="wissel">${aan ? 'Pauze' : p || n ? 'Verder vegen' : 'Start met vegen'}</button>${(aan || plek) && html`<button class="btn quiet" data-v="wijs" aria-pressed="${wijst}">${wijst ? 'Wijzer uit' : html`${icon('nav', 19)}Wijs de weg`}</button>`}${(n > 0 || p > 0) && html`<button class="btn quiet" data-v="eind">Afronden</button>`}`}${x.PRE && !alles && html`<button class="btn quiet" data-v="speel">${spel ? 'Stop het voorbeeld' : 'Voorbeeld afspelen'}</button>${spel && html`<button class="btn quiet" data-v="tempo" aria-label="Snelheid van het voorbeeld">${TEMPO[tempo]}× tempo</button>`}`}</div>`);
+      $('#nmidden').hidden = volg || !aan && !spel; goot?.verf(); zetVlag();
     }
     /** Waar je het best kunt beginnen: het dichtstbijzijnde begin van een straat die nog moet. Geeft { p: [lat, lng], q }. */
     function startpunt(van) {
@@ -316,7 +304,7 @@ export function veegroutes(x) {
       const q = kaart.stukken[doel], ver = map.distance(plek, doelPlek); if (ver < 20 || v.bij(plek)?.q.includes(q)) return lijnWeg(); if (zoekt || Date.now() - laatsteRoute < 9000) return; laatsteRoute = Date.now(); zoekt = true; const d0 = doel;
       zoekRoute(net ??= wegennet(), { lat: plek[0], lng: plek[1] }, { lat: doelPlek[0], lng: doelPlek[1] }, ['f', 'v', 'z'].includes(q.s) ? 'fiets' : 'auto').then(strak).then(t => { if (!dood && doel === d0 && wijst) trek([...t.punten.map(([a, b]) => [b, a]), doelPlek]); }).catch(() => { if (!dood && doel === d0 && wijst) trek([plek, doelPlek]); }).finally(() => { zoekt = false; });
     }
-    const lijnWeg = () => { lijn?.remove(); lijn = null; zetPad(null); }, trek = p => { lijnWeg(); zetPad(p); lijn = L.layerGroup().addTo(map); for (const className of ['m-kant', 'm-weg']) fijneLijn(p, { className, interactive: false }).addTo(lijn); };
+    const lijnWeg = () => { lijn?.remove(); lijn = pad = null; }, trek = p => { lijnWeg(); pad = p; lijn = L.layerGroup().addTo(map); for (const className of ['m-kant', 'm-weg']) fijneLijn(p, { className, interactive: false }).addTo(lijn); };
     function gps(g) {
       if (dood || spel) return; const c = g.coords, p = [c.latitude, c.longitude], t = performance.now(), eerst = !plek; fout = ''; plek = p; zwak = c.accuracy > 15; rij.fix({ s: null, plek: [p[1], p[0]], v: c.speed, koers: c.speed > .5 ? c.heading : null, t }); if (!beeld) beeld = requestAnimationFrame(lus);
       const stap = vorig ? meter([vorig.p[1], vorig.p[0]], [p[1], p[0]]) : 0, tussen = vorig ? (t - vorig.t) / 1000 : 0;
@@ -324,14 +312,14 @@ export function veegroutes(x) {
       if (eerst && !aan && kaart) overzien(); kiesDoel(); toon();
     }
     /** Eén plek erbij in het spoor: kleurt de kant waar je rijdt. */
-    function rijdt(p, t) { const u = v.punt(p[0], p[1], t); hard = v.nu.hard; if (u.lijnen.size) { laag.kanten(v, [...u.lijnen]); cab?.kanten(v); } kantjes(); for (const i of u.nieuw) laag.zet(kaart.stukken[i]); if (u.nieuw.length) navigator.vibrate?.(60); if (u.bewaard) veranderd(); }
+    function rijdt(p, t) { const u = v.punt(p[0], p[1], t); hard = v.nu.hard; if (u.lijnen.size) { laag.kanten(v, [...u.lijnen]); goot?.verf(); } for (const i of u.nieuw) laag.zet(kaart.stukken[i]); if (u.nieuw.length) navigator.vibrate?.(60); if (u.bewaard) veranderd(); }
     function lus(t) {
-      beeld = 0; if (dood || spel) return; beeld = requestAnimationFrame(lus); const q = rij.stap(t); if (!q) return; const p = [q.plek[1], q.plek[0]]; hier(p, q.koers); if (cab) return cab.plek(p, q.koers); volgen(p, q.koers, t, aan && !hard);
+      beeld = 0; if (dood || spel) return; beeld = requestAnimationFrame(lus); const q = rij.stap(t); if (!q) return; const p = [q.plek[1], q.plek[0]]; hier(p, q.koers); volgen(p, q.koers, t, aan && !hard);
     }
     /** Onderweg kijk je van achter de veegwagen mee over de schuine kaart. Sleep je zelf, dan ligt hij weer plat. */
     mee = achterna(map, el, { plaats: () => { const e = el.getBoundingClientRect(), o = onder.getBoundingClientRect(), W = e.width, H = e.height, laag = x.tel() ? o.top - e.top : H; return [x.tel() ? W / 2 : (o.right - e.left + W) / 2, x.tel() ? Math.max(150, laag - 96) : H * .74, W, H]; }, los: () => { volg = false; toon(); } }); meetlat.observe(el);
     function volgen(p, koers, t, veegt) {
-      if (!eind && volg && (aan || spel) && (koers !== null || mee.aan)) return mee.beeld(p, koers, t, veegt); mee.uit();
+      if (!eind && volg && (aan || spel) && (koers !== null || mee.aan)) return mee.beeld(goot?.plek(p, koers, t, veegt) ?? p, koers, t, veegt); mee.uit();
       if (!aan && !spel || !volg || map._animatingZoom || map.touchZoom?._zooming || map._panAnim?._inProgress) return; const s = map.latLngToContainerPoint(p), [a, b, c, d] = vrij();
       if (s.x < a + (c - a) * .25 || s.x > c - (c - a) * .25 || s.y < b + (d - b) * .25 || s.y > d - (d - b) * .25) map.panBy([s.x - (a + c) / 2, s.y - (b + d) / 2], { duration: .7 });
     }
@@ -341,38 +329,36 @@ export function veegroutes(x) {
     const wakker = async () => { if (aan && document.visibilityState === 'visible') waker = await navigator.wakeLock?.request('screen').catch(() => null); else if (document.visibilityState !== 'visible') stuur(); };
     document.addEventListener('visibilitychange', wakker); map.on('dragstart', () => { if (aan || spel) { volg = false; toon(); } });
     if (navigator.geolocation) wacht = navigator.geolocation.watchPosition(gps, e => { if (plek && e.code !== 1) return; fout = e.code === 1 ? 'MijnBOR mag je locatie niet gebruiken. Zet locatie aan in je browser, of tik zelf aan wat schoon is.' : 'Je locatie is niet gevonden. Je kunt ook zelf aantikken wat schoon is.'; toon(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }); else fout = 'Dit apparaat kan je locatie niet bepalen. Tik zelf aan wat schoon is.';
-    map.on('unload', () => { dood = true; cab?.weg(); cab = null; stuur(); cancelAnimationFrame(spel?.beeld); cancelAnimationFrame(beeld); meetlat.disconnect(); if (wacht !== null) navigator.geolocation.clearWatch(wacht); waker?.release?.(); document.removeEventListener('visibilitychange', wakker); });
+    map.on('unload', () => { dood = true; goot?.weg(); goot = null; stuur(); cancelAnimationFrame(spel?.beeld); cancelAnimationFrame(beeld); meetlat.disconnect(); if (wacht !== null) navigator.geolocation.clearWatch(wacht); waker?.release?.(); document.removeEventListener('visibilitychange', wakker); });
     kaartVan(r).then(k => {
       if (dood || nr !== beurt) return; kaart = k; k.stukken.forEach((q, i) => { q.i = i; }); const heb = leesKlaar(r.beurt?.klaar, r.n), hierOp = lees(sleutel); if (hierOp?.versie === r.versie && Date.now() - hierOp.t < 7 * 864e5 && hierOp.begin > (r.laatst ?? 0)) { for (const i of leesKlaar(hierOp.klaar, r.n)) if (!r.beurt || hierOp.begin === r.beurt.begin) heb.add(i); begin = begin ?? hierOp.begin; }
       // Eerst de lijnen, dan pas het spoor: dat telt per kant van een straat.
       laag.klaarMet = async lijnen => {
         if (v || dood) return; let s = hierOp && hierOp.begin === begin ? leesSpoor(hierOp.spoor) : []; if (r.beurt) { const d = await x.api('GET', `/veegroutes/${r.id}/spoor`).catch(() => null); if (dood) return; const l = d?.spoor ? leesSpoor(d.spoor) : []; if ((l.at(-1)?.[2] ?? 0) > (s.at(-1)?.[2] ?? 0)) s = l; }
-        const w = volger(lijnen, r.machine, heb); w.speel(s); v = w; laag.kanten(v); laag.alles(); toon(); if (!aan) overzien(); if (lees('bor-veegbeeld') && (kan ??= kan3d())) wisselBeeld(true);
+        const w = volger(lijnen, r.machine, heb); w.speel(s); v = w; laag.kanten(v); laag.alles(); toon(); if (!aan) overzien(); goot ??= goten(map, lijnen, v, r.machine);
       };
       for (const q of k.stukken) laag.bij(q); toon(); overzien();
     }).catch(e => { fout = navigator.onLine ? e.message : 'Hiervoor heb je internet nodig'; toon(); });
     Object.assign(doe, {
       sluit: () => sluitNaar('#veegroutes-' + r.id), volg: () => { volg = true; if (plek) map.panTo(plek); toon(); },
       wissel: () => { aan = !aan; vorig = null; v.los(); volg = true; if (aan) { begin ??= Date.now(); vuil = true; stuur(); wakker(); if (plek) map.setView(plek, Math.max(18, map.getZoom()), { animate: false }); } else { waker?.release?.(); waker = null; stuur(); } toon(); },
-      beeld: () => wisselBeeld(),
-      zicht: () => { if (cab) schrijf('bor-veegzicht', cab.zicht() || null); },
       wijs: () => { wijst = !wijst; if (!wijst) { doel = -1; lijnWeg(); } else { laatsteRoute = 0; kiesDoel(); } toon(); },
       eind: () => { eind = true; toon(); }, nogniet: () => { notitie = $('#vklaar').value; eind = false; toon(); },
       afronden: async () => { notitie = $('#vklaar').value; bezig = true; clearTimeout(stuurKlok); vuil = false; try { const n = await x.api('POST', `/veegroutes/${r.id}/klaar`, { klaar: pakKlaar(v.klaar, r.n), versie: r.versie, begin, meters: Math.round(r.meters * deel() / 100), deel: deel(), spoor: pakSpoor(hele()), notitie }); eind = 'weg'; schrijf(sleutel, null); await x.load().catch(() => {}); toast(n.later ? 'Je hebt geen internet. We versturen het zodra dat weer kan' : 'Goed gedaan, de route is afgerond'); terugNaar('#veegroutes'); } catch (e) { bezig = false; toast(e.message); toon(); } },
       tempo: () => { tempo = (tempo + 1) % 3; toon(); },
       speel: async () => {
-        if (spel) { cancelAnimationFrame(spel.beeld); spel = null; zetPad(null); v.los(); hier(plek); return toon(); } if (aan) doe.wissel();
+        if (spel) { cancelAnimationFrame(spel.beeld); spel = null; lijnWeg(); v.los(); hier(plek); return toon(); } if (aan) doe.wissel();
         // Eén doorlopende rit over de echte wegen, vanaf waar de wagen staat. De kleuren komen uit dezelfde berekening als bij een echte chauffeur.
         const s0 = spel = { beeld: 0, wat: 0, zoekt: true }; begin ??= Date.now(); volg = true; cancelAnimationFrame(beeld); beeld = 0; toon(); net ??= wegennet(); const s = v.spoor, van = s.at(-1) ?? begint?.p ?? startpunt(plek ?? [r.lat, r.lng])?.p, { gebiedVan, plat, veegrit } = await import('./shared/veegrit.js'); let grond = null;
         try { const { bgtVakken, rijvlak } = await import('./rijvlak.js'), L_ = laag.lijnen(), { xy } = plat(L_[0].lijn[0]), d = gebiedVan(L_), l = await Promise.race([bgtVakken(xy).haal(d), new Promise((_, n) => setTimeout(n, 12000))]); if (l.length) grond = rijvlak([...xy(d[0], d[1]), ...xy(d[2], d[3])], l, kaart.stukken.map(q => q.ringen.map(r => r.map(p => xy(...p))))); } catch { /* zonder deze kaart volgt hij alleen de lijnen */ } if (spel !== s0 || dood) return; s0.zoekt = false;
         const { punten: P } = veegrit(laag.lijnen(), [...net.wegen.values()], r.machine, v, van.slice(0, 2), s.at(-2)?.slice(0, 2), grond), t0 = Math.max(sec(), (s.at(-1)?.[2] ?? 0) + 2); if (!P.length) { spel = null; return toon(); } v.los(); let i = 0, t = 0, vorige = 0;
-        plek = P[0].slice(0, 2); if (!cab) map.setView(plek, Math.max(18, map.getZoom()), { animate: false }); else cab.plek(plek, null, 0);
+        plek = P[0].slice(0, 2); map.setView(plek, Math.max(18, map.getZoom()), { animate: false });
         const stap = nu => {
-          if (dood || spel !== s0) return; s0.beeld = requestAnimationFrame(stap); const dt = Math.min(.1, (nu - (vorige || nu)) / 1000); vorige = nu; t += dt * TEMPO[cab ? 1 : 0][tempo];
+          if (dood || spel !== s0) return; s0.beeld = requestAnimationFrame(stap); const dt = Math.min(.1, (nu - (vorige || nu)) / 1000); vorige = nu; t += dt * TEMPO[tempo];
           while (i < P.length - 1 && P[i + 1][2] <= t) { i++; rijdt(P[i], t0 + P[i][2]); if (spel !== s0) return; }
-          if (i >= P.length - 1) { for (const q of over()) { v.klaar.add(q.i); laag.zet(q); } spel = null; zetPad(null); v.los(); hier(plek); veranderd(); return toon(); } // een hoekje bij een kruising dat net buiten het spoor viel
-          const a = P[i], b = P[i + 1], f = Math.max(0, Math.min(1, (t - a[2]) / (b[2] - a[2] || 1))), c = P[Math.max(0, i - 1)], d = P[Math.min(P.length - 1, i + 2)]; plek = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; const koers = richting([c[1], c[0]], [d[1], d[0]]); if (b[3] !== s0.wat || b[3] !== 1 && !pad) { s0.wat = b[3]; if (b[3] === 1) zetPad(null); else { let j = i + 1; while (j < P.length - 1 && P[j][3] !== 1) j++; zetPad(P.slice(i, j + 1)); } for (const q of v.bijna()) { v.klaar.add(q); laag.zet(kaart.stukken[q]); } toon(); }
-          hier(plek, koers); if (cab) cab.plek(plek, koers, b[3] === 1 ? 5 : 0); else volgen(plek, koers, nu, b[3] === 1);
+          if (i >= P.length - 1) { for (const q of over()) { v.klaar.add(q.i); laag.zet(q); } spel = null; lijnWeg(); v.los(); hier(plek); veranderd(); return toon(); } // een hoekje bij een kruising dat net buiten het spoor viel
+          const a = P[i], b = P[i + 1], f = Math.max(0, Math.min(1, (t - a[2]) / (b[2] - a[2] || 1))), c = P[Math.max(0, i - 1)], d = P[Math.min(P.length - 1, i + 2)]; plek = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; const koers = richting([c[1], c[0]], [d[1], d[0]]); if (b[3] !== s0.wat || b[3] !== 1 && !pad) { s0.wat = b[3]; if (b[3] === 1) lijnWeg(); else { let j = i + 1; while (j < P.length - 1 && P[j][3] !== 1) j++; trek(P.slice(i, j + 1).map(q => [q[0], q[1]])); } for (const q of v.bijna()) { v.klaar.add(q); laag.zet(kaart.stukken[q]); } toon(); }
+          hier(plek, koers); volgen(plek, koers, nu, b[3] === 1);
         }; s0.beeld = requestAnimationFrame(stap); toon();
       },
     });

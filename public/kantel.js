@@ -12,9 +12,9 @@ const GREEP = ['dragging', 'touchZoom', 'scrollWheelZoom', 'doubleClickZoom'];
  * map: de Leaflet-kaart in #map. el: het scherm eromheen. plaats(): [x, y, breedte, hoogte] waar de wagen op het scherm staat. los(): wordt geroepen als iemand de kaart zelf versleept.
  * beeld(p, koers, t, veegt): één beeld van de rit. uit(): weer plat met het noorden boven.
  */
-export function achterna(map, el, { plaats, los, zoom = 19, groter = 1.4 }) {
+export function achterna(map, el, { plaats, los, zoom = 20 }) {
   const vlak = map.getContainer(), wagen = document.createElement('div'); wagen.className = 'kwagen'; wagen.hidden = true; wagen.innerHTML = '<i></i>'; vlak.after(wagen); const gewoon = map.mouseEventToContainerPoint;
-  let aan = false, hoek = 0, a = 0, P = 1000, r = 0, maatOud = '', vorig = 0, bij = null, gemeld = 0, getekend = 0, namen = 0, gezet = 999, doeken = [];
+  let aan = false, groot = 1, hoek = 0, a = 0, P = 1000, r = 0, maatOud = '', vorig = 0, bij = null, gemeld = 0, getekend = 0, namen = 0, gezet = 999, gezetG = 1, doeken = [];
   function maat() {
     const [cx, cy, W, H] = plaats(), k = [cx, cy, W, H].map(Math.round).join(); if (k === maatOud) return; maatOud = k; P = diep(H); r = straal(cx, cy, W, H); Object.assign(vlak.style, { inset: 'auto', left: cx - r + 'px', top: cy - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' }); wagen.style.left = cx + 'px'; wagen.style.top = cy + 'px'; const c = map.getCenter(); map.invalidateSize({ pan: false, animate: false }); map.setView(c, map.getZoom(), { animate: false }); bij = null;
   }
@@ -27,9 +27,9 @@ export function achterna(map, el, { plaats, los, zoom = 19, groter = 1.4 }) {
   return {
     uit, maat: () => aan && maat(), get aan() { return aan; },
     beeld(p, koers, t, veegt) {
-      if (!aan) { aan = true; hoek = koers === null ? 0 : -koers; a = 0; vorig = t; gezet = 999; getekend = 999; map.draai = 0; map.schaal = groter; map.mouseEventToContainerPoint = tik; map.stop(); GREEP.forEach(g => map[g]?.disable()); map.eachLayer(l => { if (l instanceof L.Canvas && l.options.padding > .06) { doeken.push([l, l.options.padding]); l.options.padding = .06; } }); map.setView(p, zoom, { animate: false }); maat(); vlak.classList.add('draait'); wagen.hidden = false; map.fire('kantel'); } // kleinere tekenvlakken: een telefoon kan geen hele grote aan
+      if (!aan) { aan = true; hoek = koers === null ? 0 : -koers; a = 0; vorig = t; gezet = 999; getekend = 999; map.draai = 0; map.schaal = groot; map.mouseEventToContainerPoint = tik; map.stop(); GREEP.forEach(g => map[g]?.disable()); map.eachLayer(l => { if (l instanceof L.Canvas && l.options.padding > .06) { doeken.push([l, l.options.padding]); l.options.padding = .06; } }); map.setView(p, zoom, { animate: false }); maat(); vlak.classList.add('draait'); wagen.hidden = false; map.fire('kantel'); } // kleinere tekenvlakken: een telefoon kan geen hele grote aan
       const dt = Math.min(.1, Math.max(0, (t - vorig) / 1000)); vorig = t; let d = koers === null ? 0 : ((-koers - hoek + 540) % 360 + 360) % 360 - 180; hoek += d * (1 - Math.exp(-dt / .4)); a += (SCHUIN - a) * (1 - Math.exp(-dt / .35)); if (SCHUIN - a < .05) a = SCHUIN;
-      vlak.style.transform = stand(a, P, hoek, groter); map.draai = hoek * rad; if (Math.abs(hoek - gezet) > .4) { gezet = hoek; el.style.setProperty('--draai', hoek.toFixed(1) + 'deg'); el.style.setProperty('--klein', (1 / groter).toFixed(3)); }
+      groot += ((veegt ? 1.2 : 1) - groot) * (1 - Math.exp(-dt / .9)); map.schaal = groot; vlak.style.transform = stand(a, P, hoek, groot); map.draai = hoek * rad; if (Math.abs(hoek - gezet) > .4 || Math.abs(groot - gezetG) > .01) { gezet = hoek; gezetG = groot; el.style.setProperty('--draai', hoek.toFixed(1) + 'deg'); el.style.setProperty('--klein', (1 / groot).toFixed(3)); }
       const scheef = koers === null ? 0 : ((koers + hoek + 540) % 360 + 360) % 360 - 180; wagen.firstChild.style.transform = `rotate(${Math.max(-50, Math.min(50, scheef)).toFixed(1)}deg)`; wagen.classList.toggle('veegt', !!veegt);
       if (!map._animatingZoom) { const q = map.project(p, map.getZoom()).subtract(map.getPixelOrigin()); L.DomUtil.setPosition(map._mapPane, L.point(r, r).subtract(q)); if (t - gemeld > 120) { gemeld = t; map.fire('move'); } if (!bij) bij = q; else if (q.distanceTo(bij) > 60) { bij = q; map.fire('moveend'); } }
       const s = Math.abs(hoek - getekend); if (s > 14 && t - namen > 350 || s > 4 && t - namen > 800) { getekend = hoek; namen = t; map.fire('draai'); }

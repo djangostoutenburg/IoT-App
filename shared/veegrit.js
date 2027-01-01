@@ -1,5 +1,5 @@
 // Eén doorlopende veegrit, zoals een chauffeur hem rijdt: de straat uit over de rechterkant, omkeren, terug over de andere kant, en over de weg door naar de volgende straat.
-// Het voorbeeld in de demo rijdt hem na, op de kaart en in het 3D-beeld. Het voorbeeldspoor (scripts/demo-spoor.mjs) is dezelfde rit, tot halverwege.
+// Het voorbeeld in de demo rijdt hem na. Het voorbeeldspoor (scripts/demo-spoor.mjs) is dezelfde rit, tot halverwege.
 import { teHard } from './spoor.js';
 import { WEGEN } from './veeg.js';
 

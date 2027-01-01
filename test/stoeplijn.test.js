@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stoeplijnen } from '../public/stoeplijn.js';
+import { rechtsVan, stoeplijnen } from '../public/stoeplijn.js';
 import { WEG } from '../public/rijvlak.js';
 const blok = (x0, y0, x1, y1) => ({ k: WEG, stof: '', hoog: 0, ringen: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], doos: [x0, y0, x1, y1] }), stukken = u => { const l = []; let i = 0; for (const e of u.eind) { const r = []; for (; i < e; i++) r.push([u.p[i * 2], u.p[i * 2 + 1], u.o[i], u.kant[i], u.s[i]]); l.push(r); } return l; };
 
@@ -15,6 +15,13 @@ test('de lijn gaat de hoek om zonder onderbreking, knik of sprong', () => {
 test('bij een middenberm hoort elke rand bij de richting waarin je hem rechts van je hebt', () => {
   const v = [blok(-20, 10, 120, 15), blok(-20, 18, 120, 23), blok(-20, 10, 2, 23), blok(98, 10, 120, 23)], l = stukken(stoeplijnen([0, 0, 100, 40], v, [], [{ p: [[-20, 12.5], [120, 12.5]], b: 5, twee: true }])).flat().filter(q => q[0] > 20 && q[0] < 80 && q[1] < 15);
   assert.ok(l.length > 100); for (const [, y, , kant] of l) assert.equal(kant, y < 12.5 ? 1 : -1, 'y ' + y);
+});
+test('naast een fietspad uit de route krijgt de rijbaan geen lijn', () => {
+  const pad = blok(-20, 20, 120, 23), l = stukken(stoeplijnen([0, 0, 100, 40], [blok(-20, 10, 120, 16)], [pad.ringen], [{ p: [[-20, 21.5], [120, 21.5]], b: 3, twee: true }], .6)); assert.equal(l.length, 2); for (const [, y] of l.flat()) assert.ok(y > 20.3 && y < 22.7, 'y ' + y);
+});
+test('alleen de goot rechts van de wagen wordt schoon', () => {
+  const u = stoeplijnen([0, 0, 100, 40], [blok(-20, 17, 120, 21)], [], [{ p: [[-20, 19], [120, 19]], b: 4, twee: true }], .6), l = stukken(u).map(r => r.map(([x, y, , kant], i) => ({ x, y, kant, langs: false, dx: Math.sign(r.at(-1)[0] - r[0][0]), dy: 0 }))).flat();
+  for (let x = 0; x < 100; x += 7) rechtsVan(l, [x, 19.3], [x + 7, 19.3]); for (const q of l) if (q.x > 5 && q.x < 95) assert.equal(q.langs, q.y < 19, 'x ' + q.x + ' y ' + q.y);
 });
 test('een zijstraat die niet in de route zit, krijgt geen lijn', () => {
   const l = stukken(stoeplijnen([0, 0, 100, 100], [blok(-5, 47, 105, 53), blok(47, 50, 53, 105)], [], [{ p: [[-5, 50], [105, 50]], b: 6, twee: true }])); assert.ok(l.length === 3); for (const r of l) for (const [, y] of r) assert.ok(y < 56.5, 'y ' + y);

@@ -1,4 +1,4 @@
-// De lijnen langs de stoeprand voor het 3D-beeld. Ze komen uit de echte vorm van de weg (BGT): overal even ver van de rand, dus één doorlopende lijn die netjes de hoek om gaat.
+// De lijnen langs de stoeprand voor onderweg. Ze komen uit de echte vorm van de weg (BGT): overal even ver van de rand, dus één doorlopende lijn die netjes de hoek om gaat.
 import { afstand, rooster, WEG } from './rijvlak.js';
 
 const CEL = .4, N = 1;
@@ -24,7 +24,9 @@ export function vloeiend(p, dicht, stap = N, n = 3) {
  * Geeft de stukken lijn achter elkaar: p [x, y, …], o welke straat, s hoe ver in die straat, kant 1 rechts of -1 links, eind: waar elk stuk ophoudt, dicht: of het een rondje is. De stoep ligt steeds rechts.
  */
 export function stoeplijnen([x0, y0, x1, y1], vlakken, eigen, lijnen, ver = 1.15) {
-  x0 = Math.floor(x0 / CEL) * CEL; y0 = Math.floor(y0 / CEL) * CEL; const { b, h, wat, vul } = rooster([x0, y0, x1, y1], vlakken, CEL), mag = new Uint8Array(b * h); for (let i = 0; i < wat.length; i++) mag[i] = wat[i] === WEG ? 1 : 0; for (const r of eigen) vul(r, i => { mag[i] = 1; });
+  x0 = Math.floor(x0 / CEL) * CEL; y0 = Math.floor(y0 / CEL) * CEL; const { b, h, wat, vul } = rooster([x0, y0, x1, y1], vlakken, CEL), mag = new Uint8Array(b * h); for (let i = 0; i < wat.length; i++) mag[i] = wat[i] === WEG ? 1 : 0; const mijn = eigen.length ? new Uint8Array(b * h) : null; for (const r of eigen) vul(r, i => { mag[i] = 1; mijn[i] = 1; });
+  /** Ligt dit op een weg van de route? De rijbaan naast een fietspad hoort er niet bij. */
+  const erbij = (x, y) => { if (!mijn) return true; const i = Math.floor((x - x0) / CEL), j = Math.floor((y - y0) / CEL); return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([p, q]) => mijn[(j + q) * b + i + p]); };
   const d = afstand(b, h, i => !mag[i]); for (let i = 0; i < d.length; i++) d[i] = mag[i] ? (Math.sqrt(d[i]) - .5) * CEL : 0;
   const G = 20, vak = new Map(), wijd = Math.max(0, ...lijnen.map(o => o.b / 2)) + 7; lijnen.forEach((o, k) => { if (!o.twee) return; let s = 0; for (let i = 1; i < o.p.length; i++) { const a = o.p[i - 1], c = o.p[i], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < .01) continue; const t = { k, a, dx: (c[0] - a[0]) / l, dy: (c[1] - a[1]) / l, l, s, eerst: i === 1, laatst: i === o.p.length - 1, r: o.b / 2 + 2.4 }; for (let x = Math.floor((Math.min(a[0], c[0]) - wijd) / G); x <= (Math.max(a[0], c[0]) + wijd) / G; x++) for (let y = Math.floor((Math.min(a[1], c[1]) - wijd) / G); y <= (Math.max(a[1], c[1]) + wijd) / G; y++) { const n = x + '/' + y; vak.has(n) ? vak.get(n).push(t) : vak.set(n, [t]); } s += l; } });
   const bij = (x, y, dx, dy) => { // de stoep ligt rechts van deze lijn: je veegt hem als je met de lijn mee rijdt, ook bij een middenberm
@@ -32,10 +34,19 @@ export function stoeplijnen([x0, y0, x1, y1], vlakken, eigen, lijnen, ver = 1.15
   const p = [], o = [], s = [], kant = [], eind = [], rond = [];
   for (const q of hoogtelijn(d, b, h, ver)) {
     if (q.p.length * CEL < (q.dicht ? 22 : 9)) continue; // om een klein eilandje hoeft geen rondje
-    const l = vloeiend(q.p.map(([x, y]) => [x0 + (x + .5) * CEL, y0 + (y + .5) * CEL]), q.dicht), n = l.length, w = l.map((c, i) => { const a = l[i ? i - 1 : q.dicht ? n - 1 : 0], e = l[i < n - 1 ? i + 1 : q.dicht ? 0 : i], m = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1; return bij(...c, (e[0] - a[0]) / m, (e[1] - a[1]) / m); });
+    const l = vloeiend(q.p.map(([x, y]) => [x0 + (x + .5) * CEL, y0 + (y + .5) * CEL]), q.dicht), n = l.length, w = l.map((c, i) => { const a = l[i ? i - 1 : q.dicht ? n - 1 : 0], e = l[i < n - 1 ? i + 1 : q.dicht ? 0 : i], m = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1; return erbij(...c) ? bij(...c, (e[0] - a[0]) / m, (e[1] - a[1]) / m) : null; });
     // Een gaatje van een paar meter hoort er gewoon bij. Daarna elk stuk dat aan de route ligt.
     for (let i = 0; i < n; i++) if (!w[i]) { let j = i; while (j < n && !w[j]) j++; if (i && j < n && j - i <= 4) for (let k = i; k < j; k++) w[k] = w[i - 1]; i = j; }
     let begin = 0; if (q.dicht) { begin = w.findIndex(a => !a); } const heel = begin < 0, orde = l.map((_, i) => (i + Math.max(0, begin)) % n); let run = []; const klaar = () => { if (run.length >= 5) { for (const i of run) { p.push(...l[i]); o.push(w[i].o); s.push(w[i].s); kant.push(w[i].kant); } eind.push(o.length); rond.push(heel ? 1 : 0); } run = []; }; for (const i of orde) w[i] ? run.push(i) : klaar(); klaar();
   }
   return { p: new Float32Array(p), o: new Int32Array(o), s: new Float32Array(s), kant: new Int8Array(kant), eind: new Int32Array(eind), rond: new Uint8Array(rond) };
+}
+/** Zet langs op elk punt van de goten dat de wagen van a naar b ([x, y]) aan zijn rechterkant had. Links telt nooit, ook niet op een kruising of bij een bocht. De gps mag er een paar meter naast zitten. */
+export function rechtsVan(punten, a, b) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05) return; const fx = (b[0] - a[0]) / l, fy = (b[1] - a[1]) / l; for (const q of punten) { if (q.langs) continue; const ex = q.x - a[0], ey = q.y - a[1], m = ex * fx + ey * fy, opzij = ex * fy - ey * fx; if (m > -3 && m < l + 3 && opzij > -2.5 && opzij < 9 && (!q.kant || q.dx * fx + q.dy * fy > .2)) q.langs = true; }
+}
+/** Van [lat, lng] naar meters rond begin, in het vlak van de kaart: zo past alles precies op de kaartvakken. pixel(z): hoe je van meters naar beeldpunten op zoom z gaat, [schaal, x0, y0]. */
+export function meters([la, ln]) {
+  const X = l => (l + 180) / 360, Y = l => (1 - Math.asinh(Math.tan(l * Math.PI / 180)) / Math.PI) / 2, X0 = X(ln), Y0 = Y(la), K = 40075016.686 * Math.cos(la * Math.PI / 180);
+  return { m2: (a, b) => [(X(b) - X0) * K, (Y0 - Y(a)) * K], terug: (x, y) => [Math.atan(Math.sinh(Math.PI * (1 - 2 * (Y0 - y / K)))) * 180 / Math.PI, (x / K + X0) * 360 - 180], pixel: z => { const W = 256 * 2 ** z; return [W / K, X0 * W, Y0 * W]; } };
 }

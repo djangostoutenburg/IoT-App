@@ -1,5 +1,5 @@
 // Waar een veegwagen kan rijden, volgens de BGT (Kadaster, open data): rijbaan, fietspad, parkeervak en plein. Niet over gras, stoep, water of door een huis.
-// Het 3D-beeld houdt de wagen hiermee op de weg, ook als de gps er een paar meter naast zit. Het voorbeeld rijdt er zijn rit mee uit.
+// Onderweg tekenen we hiermee de echte straat. Het voorbeeld rijdt er zijn rit mee uit.
 import { decode, walk } from './mvt.js';
 
 const Z = 17, TEL = 2 ** Z, CEL = .5, R = Math.PI / 180;
@@ -25,7 +25,7 @@ export function bgtVakken(m2, haal = u => fetch(u).then(r => r.ok ? r.arrayBuffe
     /** doos: [lat, lng, lat, lng] van linksonder naar rechtsboven. Geeft de vlakken die er al zijn, en of er nog iets komt. */
     nu(doos) { const l = []; let wacht = false; for (const [x, y] of rond(doos)) { laad(x, y); const v = vakken.get(x + '/' + y); if (v?.l) l.push(...v.l); else wacht = true; } while (vakken.size > 40) vakken.delete(vakken.keys().next().value); return { l, wacht }; },
     /** Alles van één kaartvak, ook bomen, lantaarns en hekken. */
-    rond, async vak(x, y) { await laad(x, y); return vakken.get(x + '/' + y); },
+    rond, async vak(x, y) { const s = x + '/' + y; await laad(x, y); const v = vakken.get(s); if (v) { vakken.delete(s); vakken.set(s, v); } for (const [k, w] of vakken) { if (vakken.size <= 60) break; if (w.l) vakken.delete(k); } return v; },
     async haal(doos) { const r = rond(doos); await Promise.all(r.map(([x, y]) => laad(x, y))); return r.flatMap(([x, y]) => vakken.get(x + '/' + y)?.l ?? []); },
   };
 }

@@ -103,17 +103,9 @@ test('één straat is één lijn: precies die van het wegenbestand, met alle stu
   assert.equal(straten(l, []).rest.length, l.length, 'zonder internet trekken we alles zelf'); const gedekt = new Set(lijnen.flatMap(o => o.q)); assert.ok(l.every(q => gedekt.has(q) || rest.includes(q)), 'elk stuk is te zien');
   const veel = [], wegen = []; for (let i = 0; i < 400; i++) { for (let j = 0; j < 20; j++) veel.push(maak('w', `${i}x${j}`, j * 40, i * 30, 40, 6)); wegen.push(weg('S' + i, i, i + 1e4, [[0, i * 30 + 3], [800, i * 30 + 3]])); } const t = performance.now(), u = straten(veel, wegen); assert.equal(u.rest.length, 0); assert.ok(performance.now() - t < 4000, 'vlot: ' + (performance.now() - t));
 });
-test('3D-beeld: alleen de gebouwen in de buurt, en meters zoals de kaart', async () => {
-  const { meters, vakken } = await import('../public/gebouwen3d.js'), r = Math.PI / 180, vak = (a, b, c, d) => ({ region: [a * r, b * r, c * r, d * r, 0, 9] }), gevraagd = [];
-  const bladen = { top: { root: { boundingVolume: vak(3, 50, 8, 54), children: [{ boundingVolume: vak(5, 52, 5.01, 52.01), content: { uri: 'dichtbij.json' } }, { boundingVolume: vak(6, 53, 6.1, 53.1), content: { uri: 'ver.json' } }] } }, dichtbij: { root: { boundingVolume: vak(5, 52, 5.01, 52.01), children: [{ boundingVolume: vak(5, 52, 5.005, 52.01), content: { uri: 't/1.glb' } }, { boundingVolume: vak(5.008, 52, 5.01, 52.01), content: { uri: 't/2.glb' } }] } } };
-  const l = await vakken(52.005, 5.001, 200, async u => { gevraagd.push(u); return bladen[/dichtbij/.test(u) ? 'dichtbij' : 'top']; }); assert.equal(l.length, 1); assert.match(l[0][0], /gebouwen\/t\/1\.glb$/); assert.equal(gevraagd.length, 2);
-  const [x, y] = meters(52.001, 5.001, [52, 5]); assert.ok(Math.abs(x - 68.5) < .3 && Math.abs(y - 111.3) < .4, `${x} ${y}`);
-});
-test('3D-beeld: de echte vorm van de weg, het midden en de stoeprand', async () => {
-  const { wegvorm } = await import('../public/wegvorm.js'), { meters } = await import('../public/gebouwen3d.js'), m2 = p => meters(p[0], p[1], [P(0, 0)[1], P(0, 0)[0]]), a = maak('w', 1, 0, 0, 60, 6), b = maak('w', 2, 60, 0, 60, 6), f = maak('f', 3, 0, 8, 60, 2), L = [baan([a, b], 0, 120, 1.5), baan(f, 0, 60, 9)], w = wegvorm(L, m2), h = w.hart(L[0]), k = v => w.vlakken.find(x => x.q === v), [x0, y0] = m2([P(30, 3)[1], P(30, 3)[0]]);
+test('de echte vorm van de weg en het midden', async () => {
+  const { wegvorm } = await import('../public/wegvorm.js'), { meters } = await import('../public/stoeplijn.js'), m2 = p => meters([P(0, 0)[1], P(0, 0)[0]]).m2(...p), a = maak('w', 1, 0, 0, 60, 6), b = maak('w', 2, 60, 0, 60, 6), f = maak('f', 3, 0, 8, 60, 2), L = [baan([a, b], 0, 120, 1.5), baan(f, 0, 60, 9)], w = wegvorm(L, m2), h = w.hart(L[0]), [x0, y0] = m2([P(30, 3)[1], P(30, 3)[0]]);
   assert.ok(h.every(q => Math.abs(q.y - y0) < .35), 'de lijn lag er naast, het midden niet: ' + h.map(q => q.y.toFixed(1))); assert.ok(h.every(q => Math.abs(q.h - 3) < .35)); assert.equal(w.binnen(x0, y0, 'w'), true); assert.equal(w.binnen(x0, y0, 'f'), false); assert.equal(w.binnen(x0, y0 + 4), false);
-  const d = w.drie(k(a)); let m = 0; for (let i = 0; i < d.length; i += 6) m += Math.abs((d[i + 2] - d[i]) * (d[i + 5] - d[i + 1]) - (d[i + 4] - d[i]) * (d[i + 3] - d[i + 1])) / 2; assert.ok(Math.abs(m - 360) < 8, String(m));
-  const r = w.rand(k(a)), lang = r.reduce((s, [x, y, u, v]) => s + Math.hypot(u - x, v - y), 0); assert.ok(Math.abs(lang - 126) < 3, 'geen stoeprand dwars over de straat waar twee stukken aansluiten: ' + lang); assert.ok(r.every(([x, y, u, v, nx, ny]) => !w.binnen((x + u) / 2 + nx * .5, (y + v) / 2 + ny * .5, 'w')));
 });
 test('op het overzicht staat de grens van de gekozen wijk', () => {
   const wijk = vlakkenUit({ type: 'Polygon', coordinates: [[[5, 52], [5.02, 52], [5.02, 52.02], [5.01, 52.005], [5, 52.02], [5, 52]]] }), v = leesVorm(omtrek([], [{ vorm: wijk }, { vorm: wijk }]));
