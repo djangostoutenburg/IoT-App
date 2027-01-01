@@ -45,6 +45,8 @@ export function volger(lijnen, m, klaar = new Set()) {
       if (!anker || t - laatst.t > GAT || t < laatst.t) { anker = laatst = p; oud = null; erbij(); return uit; } laatst = p; if (Math.hypot(x - anker.x, y - anker.y) < HAP) return uit;
       for (const u of hap(anker, p)) { uit.lijnen.add(u.o); for (const q of u.o.q) if (!klaar.has(q.i) && af(q.i) >= GENOEG) { klaar.add(q.i); uit.nieuw.push(q.i); } } anker = p; erbij(); return uit;
     },
+    /** Nummers van stukken die zo goed als klaar zijn: er bleef alleen een hoekje over, bijvoorbeeld op een kruising. */
+    bijna(deel = .6) { return [...perStuk.keys()].filter(i => !klaar.has(i) && af(i) >= deel); },
     /** Een bewaard spoor nog eens naspelen. */
     speel(punten) { for (const p of punten) this.punt(...p); anker = null; oud = null; nu.u = null; nu.kant = null; nu.hard = false; },
     /** Even gestopt: het volgende punt hoort niet bij het vorige. */
@@ -52,7 +54,7 @@ export function volger(lijnen, m, klaar = new Set()) {
     /** De straat op deze plek, welke kant je ook op rijdt. */
     bij(p) { return zoek(...xy(...p))?.u.o ?? null; },
     /** Wat er schoon is op een lijn: per kant de stukken [van, tot] in meters langs de lijn. 'half': nog niet vaak genoeg langs geweest. */
-    kanten(o) { const u = bij.get(o), uit = { twee: u.twee, lang: u.lang, R: [], L: [], beide: [] }; if (o.q.every(q => klaar.has(q.i))) return { ...uit, vol: true }; const rij = (f, l) => { for (let i = 0; i < u.n; i++) if (f(i)) { let j = i; while (j < u.n && f(j)) j++; l.push([i * u.ds, j * u.ds]); i = j; } }; if (u.twee) { rij(i => u.R[i] >= u.per, uit.R); rij(i => u.L[i] >= u.per, uit.L); } else rij(i => goed(u, i), uit.beide); return uit; },
+    kanten(o) { const u = bij.get(o), uit = { twee: u.twee, per: u.per, lang: u.lang, R: [], L: [], beide: [] }; if (o.q.every(q => klaar.has(q.i))) return { ...uit, vol: true }; const rij = (f, l) => { for (let i = 0; i < u.n; i++) if (f(i)) { let j = i; while (j < u.n && f(j)) j++; l.push([i * u.ds, j * u.ds]); i = j; } }; if (u.twee) { rij(i => u.R[i] >= u.per, uit.R); rij(i => u.L[i] >= u.per, uit.L); } else rij(i => goed(u, i), uit.beide); return uit; },
     /** Is op dit punt van de straat de andere kant ook al gedaan? */
     andere() { const u = nu.u; return !u || !u.twee || (nu.kant === 'R' ? u.L : u.R)[nu.i] >= u.per; },
     /** Hoeveel procent er is gedaan; één kant van een straat telt voor de helft. */
