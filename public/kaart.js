@@ -117,10 +117,10 @@ export const Ground = L.GridLayer.extend({
   initialize(get, o) { this.get = get; L.setOptions(this, o); },
   _getTiledPixelBounds(center) { const b = L.GridLayer.prototype._getTiledPixelBounds.call(this, center), v = this.options.vooruit; return L.bounds(b.min.subtract([v, v]), b.max.add([v, v])); },
   createTile(c, done) {
-    const el = document.createElement('canvas'), dpr = this.options.scherp ?? Math.min(3, Math.max(1, window.devicePixelRatio || 1)), s = this.options.tileSize, z = c.z;
+    const el = document.createElement('canvas'), dpr = this.options.scherp ?? Math.min(this._map?.draai === undefined ? 3 : this._map.grof ?? 2, Math.max(1, window.devicePixelRatio || 1)), s = this.options.tileSize, z = c.z;
     el.width = el.height = s * dpr;
     area(this.get, z, level(z - (this.options.grover ?? 0)), c.x * s, c.y * s, (c.x + 1) * s, (c.y + 1) * s)
-      .then(t => { const teken = () => { paint(el.getContext('2d'), t, z, c.x * s, c.y * s, dpr); done(null, el); }; this._map?.rijdt ? opBeurt(teken) : teken(); }).catch(e => done(e, el));
+      .then(t => { const teken = () => { const ctx = el.width && el.getContext('2d'); if (ctx) paint(ctx, t, z, c.x * s, c.y * s, dpr); done(null, el); }; this._map?.rijdt ? opBeurt(teken) : teken(); }).catch(e => done(e, el));
     return el;
   },
 });
@@ -131,7 +131,7 @@ export const Names = L.Renderer.extend({
   initialize(get, names) { this.get = get; this.names = names; L.Renderer.prototype.initialize.call(this, {}); },
   onAdd(map) { if (!map.getPane('names')) { const p = map.createPane('names'); p.style.zIndex = 350; p.style.pointerEvents = 'none'; } return L.Renderer.prototype.onAdd.call(this, map); },
   _initContainer() { this._container = document.createElement('canvas'); this._container.setAttribute('aria-hidden', 'true'); },
-  _destroyContainer() { this.run = 0; this._container.remove(); delete this._container; },
+  _destroyContainer() { this.run = 0; this._container.remove(); this._container.width = 0; delete this._container; },
   _update() {
     if (this._map._animatingZoom && this._bounds) return;
     this.options.padding = this._map.draai === undefined ? .25 : .07; // een gedraaide kaart is al groter dan het scherm
@@ -142,10 +142,10 @@ export const Names = L.Renderer.extend({
     const pick = (l, layers, fb) => area(this.get, z, l, o.x, o.y, x1, y1, fb).then(ts => ts.flatMap(q => q.t.labels.filter(a => layers.includes(a.layer)).map(a => ({ ...a, q }))));
     Promise.all([pick(lv, ['annotaties'], true), z >= 14 ? pick(nl, ['straatnamen', 'straten'], false) : [], z >= 8 ? pick(water, ['waterlabellijn'], false) : []]).then(all => {
       if (run !== this.run || !this._container) return;
-      const groot = map.schaal ?? 1, el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1) * groot, Math.sqrt(14e6 / (size.x * size.y))); // iPhones weigeren een groter doek
+      const groot = map.schaal ?? 1, el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1) * groot, Math.sqrt((map.draai === undefined ? 14e6 : 5e6) / (size.x * size.y))); // iPhones weigeren een groter doek
       el.width = size.x * dpr; el.height = size.y * dpr; el.style.width = size.x + 'px'; el.style.height = size.y + 'px';
       L.DomUtil.setPosition(el, b.min);
-      const ctx = el.getContext('2d'); ctx.setTransform(dpr / groot, 0, 0, dpr / groot, 0, 0);
+      const ctx = el.getContext('2d'); if (!ctx) return; ctx.setTransform(dpr / groot, 0, 0, dpr / groot, 0, 0);
       names(ctx, all.flat(), z, o, size.multiplyBy(groot), map.draai ?? 0, groot);
     }).catch(() => {});
   },

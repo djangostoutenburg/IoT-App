@@ -8,6 +8,9 @@ import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 // Leaflet wil soms nog één keer tekenen op een kaart die net is weggehaald; dan is er geen doek meer.
 const hertekenen = L.Canvas.prototype._redraw; L.Canvas.include({ _redraw() { if (this._ctx) hertekenen.call(this); else this._redrawRequest = null; } });
+// Een iPhone heeft maar een vaste hoeveelheid geheugen voor tekenvlakken en ruimt oude pas laat op; is het vol, dan tekent hij niets meer. Dus geven we elk vlak meteen terug als het uit beeld gaat.
+const weggooien = L.Canvas.prototype._destroyContainer; L.Canvas.include({ _destroyContainer() { const c = this._container; weggooien.call(this); c.width = c.height = 0; } });
+L.GridLayer.addInitHook(function () { this.on('tileunload', ({ tile: t }) => { if (t instanceof HTMLCanvasElement) t.width = t.height = 0; }); });
 
 const PRE = window.borPreview?.kaart && window.borPreview; let source; // de demo gebruikt gewoon de echte kaart
 const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';

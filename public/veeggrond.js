@@ -12,14 +12,14 @@ export function schilder(ctx, vlakken, bomen, [S, X, Y], x0, y0) {
 }
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
-  let M = null, bron = null, vorm = null, lijnen = [], dubbel = null, nr = 0; const VER = 130, harten = new Map();
+  let M = null, bron = null, vorm = null, lijnen = [], dubbel = null, nr = 0, doek = null; const VER = 130, harten = new Map();
   const vakken = async (x0, y0, x1, y1) => { const a = M.terug(x0, y0), b = M.terug(x1, y1); return (await Promise.all(bron.rond([...a, ...b]).map(w => bron.vak(...w)))).filter(v => v?.l?.length); }, raakt = (d, x0, y0, x1, y1) => d[0] < x1 && d[2] > x0 && d[1] < y1 && d[3] > y0;
   const midden = (o, i) => { if (!harten.has(i)) { const h = vorm.hart(o); harten.set(i, h.length > 2 ? vloeiend(h.map(q => [q.x, q.y]), false, 1, 5) : []); } return harten.get(i); };
   onmessage = async ({ data: d }) => {
     if (d.begin) { M = meters(d.begin); bron = bgtVakken(M.m2); lijnen = d.lijnen; vorm = wegvorm(lijnen, p => M.m2(...p)); dubbel = new Set(lijnen.filter(o => o.twee).flatMap(o => o.q)); return; }
     if (d.tegel) {
       const { id, x, y, z, s, dpr } = d.tegel, P = M.pixel(z), [S, X, Y] = P, r = 3, doos = [(x * s - X) / S - r, (Y - (y + 1) * s) / S - r, ((x + 1) * s - X) / S + r, (Y - y * s) / S + r]; let beeld = null;
-      try { const V = await vakken(...doos); let l = V.flatMap(v => v.l).filter(v => raakt(v.doos, ...doos)); if (!l.length) l = vorm.vlakken.filter(v => raakt(v.doos, ...doos)).map(v => ({ ...v, k: v.s === 'f' ? FIETS : WEG })); if (l.length) { const c = new OffscreenCanvas(s * dpr, s * dpr), ctx = c.getContext('2d'); ctx.scale(dpr, dpr); schilder(ctx, l, V.flatMap(v => v.dingen).filter(b => b.wat === 'boom' && b.soort === 1).map(b => b.delen[0][0]).filter(([a, b]) => a > doos[0] && a < doos[2] && b > doos[1] && b < doos[3]), P, x * s, y * s); beeld = c.transferToImageBitmap(); } } catch { /* een oud toestel: dan blijft de gewone kaart staan */ }
+      try { const V = await vakken(...doos); let l = V.flatMap(v => v.l).filter(v => raakt(v.doos, ...doos)); if (!l.length) l = vorm.vlakken.filter(v => raakt(v.doos, ...doos)).map(v => ({ ...v, k: v.s === 'f' ? FIETS : WEG })); if (l.length) { if (!doek || doek.width !== s * dpr) doek = new OffscreenCanvas(s * dpr, s * dpr); const c = doek, ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); schilder(ctx, l, V.flatMap(v => v.dingen).filter(b => b.wat === 'boom' && b.soort === 1).map(b => b.delen[0][0]).filter(([a, b]) => a > doos[0] && a < doos[2] && b > doos[1] && b < doos[3]), P, x * s, y * s); beeld = c.transferToImageBitmap(); } } catch { /* een oud toestel: dan blijft de gewone kaart staan */ }
       return postMessage({ tegel: id, beeld }, beeld ? [beeld] : []);
     }
     const [x, y] = d.bij, n = ++nr, doos = [x - VER, y - VER, x + VER, y + VER], V = await vakken(...doos); if (n !== nr) return;

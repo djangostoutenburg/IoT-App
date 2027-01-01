@@ -72,6 +72,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 - Facturen: alleen de server schrijft ze, nooit verwijderen maar crediteren, nooit twee voor dezelfde periode. De klant maakt over met het factuurnummer als betaalkenmerk, het hoofdaccount vinkt af; geen betaaldienst. Het wachtwoord van de mail staat in `geheim/` en is voor niemand leesbaar.
 - Sluiten of klaar? Gebruik `sluitNaar`, `terugNaar` of `vervang` uit `ui.js`, niet `location.hash =`: anders opent de terugknop het gesloten scherm weer.
 - Een `//` midden op een lange regel zet de rest uit: controleer met `node --check`.
+- Een iPhone heeft maar 256 tot 384 MB voor alle canvassen samen en tekent daarboven niets (fout). Nieuwe kaartlaag? Klein houden en `width = 0` bij het weghalen; `map.js` doet dat voor Leaflet.
 
 ## Testen
 ```
