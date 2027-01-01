@@ -49,7 +49,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Meekijken bij een klant | `tickets.js`, `app.js` (`HULP`) | `hulp.js` |
 | QR, NFC, 3D-plaatje, huisstijl | `beheer.js`, `nfc.js`, `plaat3d.js`, `bambu.js` | `bord.js` |
 | Assets uit een bestand | `inlezen.js` | `bestand.js` (lezen), `pdflezen.js`, `inlees.js` (kolommen, soorten, plek) |
-| BGT, maaien per vak | `bgt.js`, `maaien.js` | `bgt.js`, `maaien.js`, `vorm.js` |
+| BGT (ook per wijk, buurt of getekend gebied), maaien per vak | `bgt.js`, `maaien.js` | `bgt.js`, `maaien.js`, `vorm.js` |
 | Demo en rondleiding | `demo.js`, `demogeven.js`, `uitleg.js`, `demorit.js` | |
 | Pushberichten (welke, naar wie, stille uren) | `pushberichten.js` | `pushkeus.js` (soorten en keuzes), `functions/index.js`, `functions/push.js`. Nieuw bericht? Geef het een `soort` uit `pushkeus.js` |
 
@@ -78,4 +78,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `gebied` en `veeg` (echte PDOK), `veegrit` en `veeg3d` (beeld vanuit de cabine), `veegterug` (terugknop) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `bgtwijk`, `gebied` en `veeg` (echte PDOK), `veegrit` en `veeg3d` (beeld vanuit de cabine), `veegterug` (terugknop) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

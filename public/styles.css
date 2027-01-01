@@ -627,3 +627,4 @@ body[data-scherm=scherm] #demobalk{top:auto;bottom:18px;left:18px;right:auto;opa
 .nstil{position:absolute;z-index:1;right:10px;top:calc(292px + var(--boven,0px));width:52px;height:52px;border:0;border-radius:50%;background:#fff;color:var(--btn);display:grid;place-items:center;box-shadow:0 3px 14px #0b2d1833;cursor:pointer}.nstil[hidden]{display:none}.nstil.stemuit{color:#b71c14}
 @media(prefers-reduced-motion:reduce){.leaflet-right.leaflet-top{transition:none}}
 .ring.hot.bijvorm{transform:translate(-50%,-50%) scale(.72)}
+#bwaar>span{display:block;margin-bottom:6px;font-weight:500}#bwaar[hidden]{display:none}#bwaar .seg button{flex:1 0 auto;justify-content:center}.bgt #buit ul{max-height:260px;overflow-y:auto}
