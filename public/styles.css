@@ -618,3 +618,8 @@ body[data-scherm=scherm] #demobalk{top:auto;bottom:18px;left:18px;right:auto;opa
 .nbeeld{position:absolute;z-index:2;border-radius:26px;box-shadow:0 4px 18px #0b2d1840}
 .boot img{display:block;transform:translateY(var(--op,0px))}
 .cabine::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,#0000 55%,#06140c4d 100%)}
+.vvlag{position:absolute;left:-9px;top:-52px;width:44px;height:56px;filter:drop-shadow(0 3px 4px #0b2d1855);transform-origin:9px 52px;animation:vplant .45s cubic-bezier(.2,1.4,.4,1)}
+.vvlag svg{display:block}
+.vvlag b{position:absolute;left:46px;top:5px;padding:3px 10px;border-radius:9px;background:#0b3d1e;color:#fff;font:600 13px/20px var(--head);white-space:nowrap}
+@keyframes vplant{from{transform:translateY(-26px) scale(.7);opacity:0}}
+@media(prefers-reduced-motion:reduce){.vvlag{animation:none}}
