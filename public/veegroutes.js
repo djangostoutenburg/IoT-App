@@ -335,7 +335,7 @@ export function veegroutes(x) {
       // Eerst de lijnen, dan pas het spoor: dat telt per kant van een straat.
       laag.klaarMet = async lijnen => {
         if (v || dood) return; let s = hierOp && hierOp.begin === begin ? leesSpoor(hierOp.spoor) : []; if (r.beurt) { const d = await x.api('GET', `/veegroutes/${r.id}/spoor`).catch(() => null); if (dood) return; const l = d?.spoor ? leesSpoor(d.spoor) : []; if ((l.at(-1)?.[2] ?? 0) > (s.at(-1)?.[2] ?? 0)) s = l; }
-        const w = volger(lijnen, r.machine, heb); w.speel(s); v = w; laag.kanten(v); laag.alles(); toon(); if (!aan) overzien(); goot ??= goten(map, lijnen, v, r.machine);
+        const w = volger(lijnen, r.machine, heb); w.speel(s); v = w; laag.kanten(v); laag.alles(); toon(); if (!aan) overzien(); try { goot ??= goten(map, lijnen, v, r.machine); } catch { /* een oud toestel: dan zie je de lijnen op de gewone kaart */ }
       };
       for (const q of k.stukken) laag.bij(q); toon(); overzien();
     }).catch(e => { fout = navigator.onLine ? e.message : 'Hiervoor heb je internet nodig'; toon(); });

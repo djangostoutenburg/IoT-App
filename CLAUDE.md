@@ -22,6 +22,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Onderwerp | Scherm | Regels en routes |
 |---|---|---|
 | Menu, routes, inloggen, kaartpagina's | `app.js` | `server/api.js`, `cloud.js` |
+| Zelf verversen bij een nieuwe versie (niet tijdens rijden of invullen) | `vers.js` | `scripts/sw.js` |
 | Telefoon / computer | `mobiel.js`, `mobiel.css` / `pc.js`, `pc.css` | |
 | Kaart en route tekenen | `map.js`, `kaart.js`, `thuis.js`; `kantel.js`: schuine kaart van achter de wagen (vegen en navigatie, `veegwagen.webp` is het plaatje van de wagen) | |
 | Rollen, gebruikers, bedrijven | `gebruikers.js` | `rechten.js`, `team.js` |

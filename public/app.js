@@ -1,3 +1,4 @@
+import { versBlijven } from './vers.js';
 import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, fmt, heeftCode, rulesFor } from './shared/types.js';
 import { delenStand } from './shared/maaien.js';
 import { BEHEER, beheerNaam, maten, vinkNamen } from './shared/kenmerk.js';
@@ -702,6 +703,6 @@ function net() { if (S && verlopen(S.me.tot) && navigator.onLine) { $('#net').hi
 addEventListener('bor-rij', e => { const klaar = rij && !e.detail && navigator.onLine; rij = e.detail; net(); if (klaar) toast('Alles is verstuurd'); });
 addEventListener('offline', net); addEventListener('online', () => S?.bewaard ? location.reload() : net());
 if (CLOUD && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Bewaren voor zonder internet:', e.message));
-start();
+versBlijven(); start();
 setInterval(() => S && view?.update?.(), 60e3); // "x min geleden" bijhouden
 setInterval(() => { if (S) view?.every?.(); }, 5 * 60e3);
