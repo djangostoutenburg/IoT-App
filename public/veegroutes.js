@@ -356,7 +356,7 @@ export function veegroutes(x) {
         const stap = nu => {
           if (dood || spel !== s0) return; s0.beeld = requestAnimationFrame(stap); const dt = Math.min(.1, (nu - (vorige || nu)) / 1000); vorige = nu; t += dt * TEMPO[tempo];
           while (i < P.length - 1 && P[i + 1][2] <= t) { i++; rijdt(P[i], t0 + P[i][2]); if (spel !== s0) return; }
-          if (i >= P.length - 1) { for (const q of over()) { v.klaar.add(q.i); laag.zet(q); } spel = null; lijnWeg(); v.los(); hier(plek); veranderd(); return toon(); } // een hoekje bij een kruising dat net buiten het spoor viel
+          if (i >= P.length - 1) { for (const q of v.bijna(0)) { v.klaar.add(q); laag.zet(kaart.stukken[q]); } spel = null; lijnWeg(); v.los(); hier(plek); veranderd(); return toon(); } // een hoekje bij een kruising dat net buiten het spoor viel
           const a = P[i], b = P[i + 1], f = Math.max(0, Math.min(1, (t - a[2]) / (b[2] - a[2] || 1))), c = P[Math.max(0, i - 1)], d = P[Math.min(P.length - 1, i + 2)]; plek = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; const koers = richting([c[1], c[0]], [d[1], d[0]]); if (b[3] !== s0.wat || b[3] !== 1 && !pad) { s0.wat = b[3]; if (b[3] === 1) lijnWeg(); else { let j = i + 1; while (j < P.length - 1 && P[j][3] !== 1) j++; trek(P.slice(i, j + 1).map(q => [q[0], q[1]])); } for (const q of v.bijna()) { v.klaar.add(q); laag.zet(kaart.stukken[q]); } toon(); }
           hier(plek, koers); volgen(plek, koers, nu, b[3] === 1);
         }; s0.beeld = requestAnimationFrame(stap); toon();

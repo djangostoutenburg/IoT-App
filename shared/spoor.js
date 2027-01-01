@@ -4,6 +4,7 @@
 import { GENOEG, WEGEN, keren } from './veeg.js';
 
 const M = 111195, rad = Math.PI / 180, STAP = 3, HAP = 7, GAT = 15; // meter tussen de meetpunten op een straat, meter per hapje spoor, seconden zonder gps
+const BIJNA = .6;
 export const MAX_SPOOR = 600000, BEWAAR_SPOOR = 90 * 864e5;
 /** Sneller dan dit (in meter per seconde) is rijden en geen vegen. */
 export const teHard = m => Math.max(m.kmu * 1.5, m.kmu + 4) / 3.6;
@@ -21,7 +22,7 @@ export const isSpoor = s => typeof s === 'string' && s.length <= MAX_SPOOR && /^
  * punt(lat, lng, t) voegt een plek toe (t in seconden) en geeft { nieuw: [nummers net schoon], lijnen: Set van lijnen die veranderden }.
  */
 export function volger(lijnen, m, klaar = new Set()) {
-  const begin = lijnen[0]?.lijn[0] ?? [52, 5], kx = Math.cos(begin[0] * rad) * M, xy = (a, b) => [(b - begin[1]) * kx, (a - begin[0]) * M], C = 20, cel = v => Math.floor(v / C), sl = (x, y) => x * 1e6 + y, vak = new Map(), perStuk = new Map(), grens = teHard(m);
+  const begin = lijnen[0]?.lijn[0] ?? [52, 5], kx = Math.cos(begin[0] * rad) * M, xy = (a, b) => [(b - begin[1]) * kx, (a - begin[0]) * M], C = 20, cel = v => Math.floor(v / C), sl = (x, y) => x * 1e6 + y, vak = new Map(), perStuk = new Map(), zelf = new Set(), grens = teHard(m);
   const U = lijnen.map(o => {
     const q = o.q.reduce((a, b) => b.l > a.l ? b : a), nodig = keren(q, m), twee = !!WEGEN[q.s].rij || nodig > 1, P = o.lijn.map(p => xy(...p)), lang = P.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0), 0), n = Math.max(1, Math.round(lang / STAP)), ds = lang / n, u = { o, twee, per: twee && nodig > 4 ? Math.ceil(nodig / 2) : 1, ruim: Math.min(11, Math.max(...o.q.map(v => v.b)) / 2 + 4.5), n, ds, lang, rijdt: q.s, R: new Uint8Array(n), L: new Uint8Array(n), tR: new Float64Array(n).fill(-1e9), tL: new Float64Array(n).fill(-1e9) };
     let k = 1, a = 0, stuk = P.length > 1 ? Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) : 0; for (let i = 0; i < n; i++) { const s = (i + .5) * ds; while (k < P.length - 1 && a + stuk < s) { a += stuk; k++; stuk = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); } const d = stuk || 1, f = Math.min(1, (s - a) / d), dx = (P[k][0] - P[k - 1][0]) / d, dy = (P[k][1] - P[k - 1][1]) / d, pt = { u, i, x: P[k - 1][0] + (P[k][0] - P[k - 1][0]) * f, y: P[k - 1][1] + (P[k][1] - P[k - 1][1]) * f, dx, dy }, c = sl(cel(pt.x), cel(pt.y)); vak.has(c) ? vak.get(c).push(pt) : vak.set(c, [pt]); }
@@ -30,7 +31,7 @@ export function volger(lijnen, m, klaar = new Set()) {
   const goed = (u, i) => u.twee ? u.R[i] >= u.per && u.L[i] >= u.per : u.R[i] + u.L[i] >= 1;
   /** Het dichtstbijzijnde punt op een straat die dezelfde kant op loopt als jij rijdt (dx, dy). Blijf je op dezelfde straat, dan telt dat mee: de gps zit er vaak een paar meter naast. */
   const zoek = (x, y, dx, dy, oud) => { let best = null, d = Infinity; for (let a = cel(x) - 1; a <= cel(x) + 1; a++) for (let b = cel(y) - 1; b <= cel(y) + 1; b++) for (const p of vak.get(sl(a, b)) ?? []) { const v = Math.hypot(p.x - x, p.y - y); if (v > p.u.ruim || dx !== undefined && Math.abs(p.dx * dx + p.dy * dy) < .7) continue; const w = v - (oud && p.u.o.straat === oud.o.straat ? 2.5 : 0); if (w < d) { d = w; best = p; } } return best; };
-  let anker = null, laatst = null, oud = null; const spoor = [], nu = { kant: null, u: null, hard: false, i: -1 };
+  let naspelen = false, anker = null, laatst = null, oud = null; const spoor = [], nu = { kant: null, u: null, hard: false, i: -1 };
   /** Eén keer langs dit punt. De borstel zit rechts: alleen de goot rechts van de wagen wordt schoon, hoe vaak je er ook langs rijdt. De linkerkant doe je op de terugweg. Meteen nog eens telt niet. */
   const langs = (u, i, mee, t) => { const [A, tA] = mee ? [u.R, u.tR] : [u.L, u.tL]; if (t - tA[i] < 25) return false; tA[i] = t; if (A[i] >= 9) return false; A[i]++; return true; };
   function hap(a, b) {
@@ -43,18 +44,18 @@ export function volger(lijnen, m, klaar = new Set()) {
     punt(lat, lng, t, bewaar = true) {
       const [x, y] = xy(lat, lng), p = { x, y, t }, uit = { nieuw: [], lijnen: new Set(), bewaard: false }, erbij = () => { if (bewaar) { spoor.push([lat, lng, t]); uit.bewaard = true; } };
       if (!anker || t - laatst.t > GAT || t < laatst.t) { anker = laatst = p; oud = null; erbij(); return uit; } laatst = p; if (Math.hypot(x - anker.x, y - anker.y) < HAP) return uit;
-      for (const u of hap(anker, p)) { uit.lijnen.add(u.o); for (const q of u.o.q) if (!klaar.has(q.i) && af(q.i) >= GENOEG) { klaar.add(q.i); uit.nieuw.push(q.i); } } anker = p; erbij(); return uit;
+      for (const u of hap(anker, p)) { uit.lijnen.add(u.o); for (const q of u.o.q) if ((naspelen ? !zelf.has(q.i) : !klaar.has(q.i)) && af(q.i) >= (naspelen ? BIJNA : GENOEG)) { zelf.add(q.i); if (!klaar.has(q.i) && af(q.i) >= GENOEG) { klaar.add(q.i); uit.nieuw.push(q.i); } } } anker = p; erbij(); return uit;
     },
     /** Nummers van stukken die zo goed als klaar zijn: er bleef alleen een hoekje over, bijvoorbeeld op een kruising. */
-    bijna(deel = .6) { return [...perStuk.keys()].filter(i => !klaar.has(i) && af(i) >= deel); },
+    bijna(deel = BIJNA) { const l = [...perStuk.keys()].filter(i => !klaar.has(i) && af(i) >= deel); for (const i of l) zelf.add(i); return l; },
     /** Een bewaard spoor nog eens naspelen. */
-    speel(punten) { for (const p of punten) this.punt(...p); anker = null; oud = null; nu.u = null; nu.kant = null; nu.hard = false; },
+    speel(punten) { naspelen = true; for (const p of punten) this.punt(...p); naspelen = false; anker = null; oud = null; nu.u = null; nu.kant = null; nu.hard = false; },
     /** Even gestopt: het volgende punt hoort niet bij het vorige. */
     los() { anker = null; oud = null; nu.u = null; nu.kant = null; nu.hard = false; },
     /** De straat op deze plek, welke kant je ook op rijdt. */
     bij(p) { return zoek(...xy(...p))?.u.o ?? null; },
-    /** Wat er schoon is op een lijn: per kant de stukken [van, tot] in meters langs de lijn. 'half': nog niet vaak genoeg langs geweest. */
-    kanten(o) { const u = bij.get(o), uit = { twee: u.twee, per: u.per, lang: u.lang, R: [], L: [], beide: [] }; uit.vol = o.q.every(q => klaar.has(q.i)); const rij = (f, l) => { for (let i = 0; i < u.n; i++) if (f(i)) { let j = i; while (j < u.n && f(j)) j++; l.push([i * u.ds, j * u.ds]); i = j; } }; if (u.twee) { rij(i => u.R[i] >= u.per, uit.R); rij(i => u.L[i] >= u.per, uit.L); } else rij(i => goed(u, i), uit.beide); return uit; },
+    /** Wat er schoon is op een lijn: per kant de stukken [van, tot] in meters langs de lijn. vol: klaar. hand: klaar omdat iemand hem afvinkte, niet omdat er geveegd is. */
+    kanten(o) { const u = bij.get(o), uit = { twee: u.twee, per: u.per, lang: u.lang, R: [], L: [], beide: [] }; uit.vol = o.q.every(q => klaar.has(q.i)); uit.hand = uit.vol && o.q.some(q => !zelf.has(q.i)); const rij = (f, l) => { for (let i = 0; i < u.n; i++) if (f(i)) { let j = i; while (j < u.n && f(j)) j++; l.push([i * u.ds, j * u.ds]); i = j; } }; if (u.twee) { rij(i => u.R[i] >= u.per, uit.R); rij(i => u.L[i] >= u.per, uit.L); } else rij(i => goed(u, i), uit.beide); return uit; },
     /** Is op dit punt van de straat de andere kant ook al gedaan? */
     andere() { const u = nu.u; return !u || !u.twee || (nu.kant === 'R' ? u.L : u.R)[nu.i] >= u.per; },
     /** Hoeveel procent er is gedaan; één kant van een straat telt voor de helft. */

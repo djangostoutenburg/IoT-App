@@ -41,9 +41,21 @@ export function stoeplijnen([x0, y0, x1, y1], vlakken, eigen, lijnen, ver = 1.15
   }
   return { p: new Float32Array(p), o: new Int32Array(o), s: new Float32Array(s), kant: new Int8Array(kant), eind: new Int32Array(eind), rond: new Uint8Array(rond) };
 }
-/** Zet langs op elk punt van de goten dat de wagen van a naar b ([x, y]) aan zijn rechterkant had. Links telt nooit, ook niet op een kruising of bij een bocht. De gps mag er een paar meter naast zitten. */
-export function rechtsVan(punten, a, b) {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05) return; const fx = (b[0] - a[0]) / l, fy = (b[1] - a[1]) / l; for (const q of punten) { if (q.langs) continue; const ex = q.x - a[0], ey = q.y - a[1], m = ex * fx + ey * fy, opzij = ex * fy - ey * fx; if (m > -3 && m < l + 3 && opzij > -2.5 && opzij < 9 && (!q.kant || q.dx * fx + q.dy * fy > .2)) q.langs = true; }
+export const OPZIJ = 1.1; // hoever het midden van de wagen naast de goot rijdt, in meters
+/**
+ * De borstel zit rechts. Rijdt de wagen van a naar b ([x, y]), dan wordt alleen de goot schoon waar hij langs komt: de dichtstbijzijnde rechts, die dezelfde kant op loopt, en nooit verder dan b.
+ * punten: { x, y, dx, dy, kant, g (nummer van de goot), schoon }. tot: hoe ver rechts de goot mag liggen. vorig: wat de vorige aanroep teruggaf, zodat er in een bocht geen gaatjes vallen. Geeft { i, n }: n is hoeveel er schoon werd.
+ */
+export function borstel(punten, a, b, tot, waarde = 1, vorig = null) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05) return { i: vorig?.i ?? -1, n: 0 }; const fx = (b[0] - a[0]) / l, fy = (b[1] - a[1]) / l, bij = [], m = Math.ceil(l / .5); let oud = vorig?.i ?? -1, n = 0;
+  punten.forEach((q, i) => { const ex = q.x - a[0], ey = q.y - a[1], s = ex * fx + ey * fy, w = ex * fy - ey * fx; if (s > -1 && s <= l && (q.kant ? w > -2 && w < tot && q.dx * fx + q.dy * fy > .4 : Math.abs(w) < tot)) bij.push([i, s, Math.abs(w - (q.kant ? OPZIJ : 0))]); });
+  const zet = i => { if (punten[i].schoon < waarde) { if (!punten[i].schoon) n++; punten[i].schoon = waarde; } };
+  for (let k = 1; k <= m; k++) { const s = l * k / m; let best = -1, d = Infinity; for (const [i, t, w] of bij) { if (t > s || s - t > 1) continue; const e = w + (s - t) * .1 - (oud >= 0 && punten[oud].g === punten[i].g ? .6 : 0); if (e < d) { d = e; best = i; } } if (best < 0) continue; if (oud >= 0 && punten[oud].g === punten[best].g && Math.abs(oud - best) < 7) for (let i = Math.min(oud, best); i <= Math.max(oud, best); i++) zet(i); else zet(best); oud = best; }
+  return { i: oud, n };
+}
+/** Hoeveel de wagen op het scherm opzij moet, zodat zijn borstel in de goot ligt: [x, y] in meters. */
+export function inGoot(punten, x, y, fx, fy) {
+  let d = 4.5, wil = [0, 0]; for (const q of punten) { const ex = q.x - x, ey = q.y - y; if (Math.abs(ex) > 5 || Math.abs(ey) > 5 || q.kant && q.dx * fx + q.dy * fy < .6) continue; const langs = ex * fx + ey * fy, opzij = ex * fy - ey * fx, w = q.kant ? OPZIJ : 0, e = Math.abs(opzij - w) + Math.abs(langs) * .7; if (e < d) { d = e; wil = [(opzij - w) * fy, -(opzij - w) * fx]; } } return wil;
 }
 /** Van [lat, lng] naar meters rond begin, in het vlak van de kaart: zo past alles precies op de kaartvakken. pixel(z): hoe je van meters naar beeldpunten op zoom z gaat, [schaal, x0, y0]. */
 export function meters([la, ln]) {
