@@ -131,9 +131,9 @@ export function markers(map, onClick) {
   /** Het gekozen deel krijgt een duidelijke rand. */
   let keus = null, keusVorm = null; const kiesDeel = v => { if (v === keusVorm) return; keusVorm = v; keus?.remove(); keus = v && doek ? vormLaag(v, s => s === 'P' ? { radius: 9, color: '#0c3d20', weight: 3, fillColor: '#ffc21a', fillOpacity: 1 } : { color: '#eb9c00', weight: s === 'V' ? 4 : 9, fillColor: '#ffc21a', fillOpacity: .55 }, { renderer: doek, interactive: false }) : null; keus?.addTo(map); };
   /* Standaard is elk vlak een knop, net als de rest. Pas als je de knop indrukt zie je de vorm. Een bolletje laat de vormen zien die erin zitten, als het er niet te veel zijn. */
-  const getoond = new Map();
+  const getoond = new Map(); let vast = null; // blijft te zien, ook als de asset niet gekozen is: je tekent er een gebied overheen
   function toonVlakken() {
-    const wil = new Set(alles ? [] : [...uitTros, gekozen].filter(id => id !== null)); for (const [id, o] of getoond) if (!wil.has(id)) { o.vorm?.remove(); getoond.delete(id); }
+    const wil = new Set(alles ? [] : [...uitTros, gekozen, vast].filter(id => id !== null)); for (const [id, o] of getoond) if (!wil.has(id)) { o.vorm?.remove(); getoond.delete(id); }
     for (const d of wil.size ? lijst : []) if (wil.has(d.id) && d.config?.vorm) { if (!getoond.has(d.id)) getoond.set(d.id, { id: 'a' + d.id }); vorm(getoond.get(d.id), d); }
   }
   /* Wil je alle vlakken altijd zien, en zit er een in een bolletje, dan blijft het toch gekleurd op de kaart staan. */
@@ -215,7 +215,7 @@ export function markers(map, onClick) {
     kleurOnder(anders); waarde = showValue; toonVlakken(); teken(true);
   };
   zetLijst.kies = id => { if (id === gekozen) return; gekozen = id; if (id !== null && !uitTros.includes(id)) uitTros = []; toonVlakken(); teken(true); };
-  zetLijst.deel = kiesDeel;
+  zetLijst.deel = kiesDeel; zetLijst.vast = id => { if (id === vast) return; vast = id; toonVlakken(); };
   return zetLijst;
 }
 

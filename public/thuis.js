@@ -59,9 +59,10 @@ export function thuis(x) {
     uit = false; el.classList.remove('uitgeklapt', 'gekozen');
     put(el, html`<div id="map"></div>${!n && html`<button class="tklap eerst" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel"><span>${leegkop()}</span>${icon('down', 18)}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${leeg()}</section>`}<div id="tkaart"></div>`);
-    const magWis = n > 0 && (x.can('beheerder') || x.can('pas')) && !x.PRE; let wis = null;
-    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); wis?.open(false); lagen.open(); }), wis: magWis && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(false); wis.open(); }), zoek: () => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(false); wis?.open(false); zoekt(); }, bgt: x.can('plaats') && !x.S.org.zonder?.includes('bgt') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); wis?.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, (id, k) => kies(id, false, k)); if (tel) randkleur(map); const pinnen = x.problemen(map);
-    const basis = bgt(map, el, x, f.laatZien), lagen = filtervak(el, x, f, () => update()), eigen = x.eigenGebied(), perk = gebiedLaag(map, { buitenDof: eigen }); wis = magWis ? wisser(map, el, x, () => f.zien(x.S.devices)) : null; let perkWas = ''; // wie zelf een gebied heeft, ziet altijd waar het ophoudt
+    const magWis = n > 0 && (x.can('beheerder') || x.can('pas')) && !x.PRE; let wis = null, was = null; // was: de asset die open stond toen je een gebied ging tekenen
+    const opzij = () => { was = gekozen = null; draw.vast(null); toon(); };
+    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { opzij(); if (basis.aan()) basis.open(false); wis?.open(false); lagen.open(); }), wis: magWis && (() => { if (wis.aan()) return wis.open(false); was = gekozen; gekozen = null; draw.vast(was); toon(); if (basis.aan()) basis.open(false); lagen.open(false); wis.open(); }), zoek: () => { opzij(); if (basis.aan()) basis.open(false); lagen.open(false); wis?.open(false); zoekt(); }, bgt: x.can('plaats') && !x.S.org.zonder?.includes('bgt') && !x.P.none && (() => { opzij(); lagen.open(false); wis?.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, (id, k) => kies(id, false, k)); if (tel) randkleur(map); const pinnen = x.problemen(map);
+    const basis = bgt(map, el, x, f.laatZien), lagen = filtervak(el, x, f, () => update()), eigen = x.eigenGebied(), perk = gebiedLaag(map, { buitenDof: eigen }); wis = magWis ? wisser(map, el, x, () => f.zien(x.S.devices), () => { draw.vast(null); if (was !== null && x.byId(was)) gekozen = was; was = null; toon(); }) : null; let perkWas = ''; // wie zelf een gebied heeft, ziet altijd waar het ophoudt
     const perken = () => { const l = eigen || f.lees().perk ? x.S.gebieden ?? [] : [], k = l.map(g => g.id + g.kleur + g.delen.map(d => d.vorm.length + d.vorm.slice(0, 30))).join(); if (k !== perkWas) { perkWas = k; perk(l); } };
     // Bij het openen de hele stad in beeld, of de zoom die bij het project is ingesteld.
     const begin = x.P.zoom ?? (tel ? 12 : 13);
@@ -80,6 +81,7 @@ export function thuis(x) {
       map.flyToBounds(b, { paddingTopLeft: [vrij[0], vrij[1]], paddingBottomRight: [s.x - vrij[2], s.y - vrij[3]], maxZoom: 18, duration: .7 });
     }
     function kies(id, vlieg = true, k) {
+      if (wis?.aan()) return; // dan kies je met het gebied
       if (k && id === gekozen && !basis.aan()) return kiesDeel(k); deel = null; // de eerste tik kiest de hele asset, de volgende een deel ervan
       if (basis.aan()) basis.open(false); lagen.open(false); const doel = x.byId(id); if (doel) f.laatZien(doel); gekozen = id; update();
       const d = x.byId(id); if (!d) return;

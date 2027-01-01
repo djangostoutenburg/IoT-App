@@ -8,8 +8,8 @@ import { vormLaag } from './map.js';
 
 const L = window.L, nl = n => n.toLocaleString('nl-NL'), ROOD = '#c8102e', GEEL = '#eb9c00', NAAST = 6; // zoveel wijzigingen gaan er tegelijk naar de opslag
 
-/** zien(): de assets die nu op de kaart staan. Wat je met de lagen hebt verborgen, blijft dus altijd bewaard. */
-export function wisser(map, el, x, zien) {
+/** dicht(): als het gereedschap sluit. zien(): de assets die nu op de kaart staan. Wat je met de lagen hebt verborgen, blijft dus altijd bewaard. */
+export function wisser(map, el, x, zien, dicht = () => {}) {
   const paneel = document.createElement('section'); paneel.className = 'bgt lagen wissen'; paneel.setAttribute('aria-label', 'Kiezen met een gebied'); paneel.hidden = true; el.append(paneel);
   put(paneel, html`<header><h2>Kiezen met een gebied</h2><button type="button" class="iconbtn" data-w="dicht" aria-label="Sluiten">${icon('x', 20)}</button></header><p role="status"></p><div class="lijst"></div><div class="wsoort" hidden></div><div class="acts"></div>`);
   const vlak = map.createPane('wis'); vlak.style.cssText = 'z-index:640;display:none'; map.createPane('wishoek').style.zIndex = 650; const doek = L.canvas({ pane: 'wis', tolerance: x.tel() ? 10 : 4, padding: .2 });
@@ -73,7 +73,7 @@ export function wisser(map, el, x, zien) {
   }
   function open(ja = !aan) {
     if (ja === aan || bezig) return; aan = ja; paneel.hidden = !ja; vlak.style.display = ja ? '' : 'none'; el.classList.toggle('lagenaan', ja); const b = $('[data-knop=wis]', el); b?.classList.toggle('aan', ja);
-    if (ja) return tekenen(true); keuze.clear(); uit.clear(); if (tekent) tekenen(false); kleur();
+    if (ja) return tekenen(true); keuze.clear(); uit.clear(); if (tekent) tekenen(false); kleur(); dicht();
   }
   paneel.onchange = e => {
     const t = e.target.dataset.soort, { name, value, checked } = e.target; if (!t) { if (name === 'dagen') nieuw.dagen = checked; else { const k = name.replace(/^b_/, ''); if (value === '-') delete nieuw[k]; else nieuw[k] = value || null; } toon(); return; }
@@ -82,5 +82,5 @@ export function wisser(map, el, x, zien) {
   paneel.onclick = e => { const w = e.target.closest('[data-w]')?.dataset.w; if (w) doe[w](); }; map.on('unload', () => { weg = true; });
   /** Is er ondertussen iets veranderd, bijvoorbeeld door een collega, dan valt dat uit de keuze. */
   function update() { if (!aan || bezig) return; const nu = new Map(zien().map(d => [d.id, d])); let weggevallen = false; for (const [k, o] of keuze) { const d = nu.get(o.d.id); if (d && (d.config.vorm ?? '') === (o.d.config.vorm ?? '')) o.d = d; else { keuze.delete(k); weggevallen = true; } } if (weggevallen) { zeker = false; kleur(); } }
-  return { open, update };
+  return { open, update, aan: () => aan };
 }
