@@ -641,3 +641,7 @@ body[data-scherm=scherm] #demobalk{top:auto;bottom:18px;left:18px;right:auto;opa
 /* 3D-beeld van het vegen: kijk wisselen en laden */
 .czicht{position:absolute;z-index:2;right:14px;bottom:calc(34px + env(safe-area-inset-bottom,0px));width:48px;height:48px;display:grid;place-items:center;border:0;border-radius:50%;background:#fff;color:#0b2d18;box-shadow:0 2px 10px #06140c40;cursor:pointer}.czicht:active{transform:scale(.94)}
 .claadt{position:absolute;z-index:1;inset:0;display:grid;place-items:center;margin:0;background:#c3d3de;color:#0b2d18;font-size:16px}
+/* 3D-beeld als navigatie */
+.cabine,.claadt{background:#7f92d6}.claadt{color:#fff}.cabine::after{display:none}
+.cstraat{position:absolute;z-index:1;left:0;top:0;margin:0;padding:5px 14px;border-radius:16px;background:#1f6fc4;color:#fff;font-size:15px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px #0b1a4a59;will-change:transform}
+.cabine .cuitleg{position:absolute;z-index:1;right:8px;bottom:24px;display:flex;align-items:center;gap:6px;margin:0;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px #0b1a4ab3}.cuitleg i{width:18px;height:7px;border-radius:4px;background:#3fe3f5}.cuitleg i.schoon{margin-left:8px;background:#8be04a}.cabine .czicht{bottom:156px;right:20px}
