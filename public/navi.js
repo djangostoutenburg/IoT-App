@@ -3,6 +3,7 @@ import { TYPES, fmt } from './shared/types.js';
 import { gedaan as klaarwoord } from './shared/beurt.js';
 import { km, volgorde } from './shared/route.js';
 import { html, put, renew, raw, $, icon, nl, herkomst, stand, toast, aanBeurt } from './ui.js';
+import { SCHUIN, diep, stand as schuin, straal } from './kantel.js';
 import { fijneLijn, makeMap } from './map.js';
 import { maaischerm } from './maaien.js';
 import { maaibaar } from './shared/maaien.js';
@@ -142,13 +143,13 @@ export function navigatie(x) {
     const vlak = $('#map'), GREEP = ['dragging', 'touchZoom', 'scrollWheelZoom', 'doubleClickZoom'];
     function maat() {
       const W = el.clientWidth, H = el.clientHeight, o = $('#nonder').getBoundingClientRect(), e = el.getBoundingClientRect(), laag = x.tel() ? bodem() - e.top : H;
-      const cx = x.tel() ? W / 2 : (o.right - e.left + W) / 2, cy = 150 + Math.max(60, laag - 150) * .7, r = Math.ceil(Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)));
+      const cx = x.tel() ? W / 2 : (o.right - e.left + W) / 2, cy = 150 + Math.max(60, laag - 150) * .7, r = straal(cx, cy, W, H); n.diep = diep(H);
       if (n.maat === `${cx},${cy},${r}`) return; n.maat = `${cx},${cy},${r}`;
       Object.assign(vlak.style, { inset: 'auto', left: cx - r + 'px', top: cy - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' }); map.invalidateSize({ pan: false, animate: false });
       map.setView(hier(), map.getZoom(), { animate: false }); n.bij = null;
     }
     function draaiAan() {
-      if (n.draait) return; n.draait = true; n.hoek ??= 0; map.draai = 0; n.getekend = 0; n.scheef = null; n.Z = null; n.eigenZ = null; n.basis = n.wat === 'lopen' ? 18 : 17; n.namenG = 1;
+      if (n.draait) return; n.draait = true; n.kantel = 0; n.hoek ??= 0; map.draai = 0; n.getekend = 0; n.scheef = null; n.Z = null; n.eigenZ = null; n.basis = n.wat === 'lopen' ? 18 : 17; n.namenG = 1;
       map.stop(); map.setView(hier(), n.basis, { animate: false }); GREEP.forEach(g => map[g]?.disable()); maat(); vlak.classList.add('draait');
     }
     function draaiUit() {
@@ -186,7 +187,7 @@ export function navigatie(x) {
       const basis = n.Z < n.basis - .05 ? Math.floor(n.Z) : n.Z >= n.basis + .97 ? Math.floor(n.Z + .03) : n.basis;
       if (basis !== n.basis && !map._animatingZoom) { n.basis = basis; n.zelf = true; map.setView(p, basis, { animate: false }); n.zelf = false; n.bij = null; }
       const groot = map.schaal = Math.max(1, 2 ** (n.Z - n.basis)), m = map.getSize();
-      vlak.style.transform = `rotate(${n.hoek.toFixed(2)}deg) scale(${groot.toFixed(4)})`; map.draai = n.hoek * Math.PI / 180;
+      n.kantel += (SCHUIN - n.kantel) * (1 - Math.exp(-dt / .35)); vlak.style.transform = schuin(n.kantel, n.diep, n.hoek, groot); map.draai = n.hoek * Math.PI / 180;
       if (!(Math.abs(n.hoek - n.gezet) < .4 && Math.abs(groot - n.gezetG) < .01)) { n.gezet = n.hoek; n.gezetG = groot; el.style.setProperty('--draai', n.hoek.toFixed(1) + 'deg'); el.style.setProperty('--klein', (1 / groot).toFixed(3)); } // houdt pinnen rechtop en even groot
       schuif(p, m.x / 2, m.y / 2, t);
       const scheef = Math.abs(n.hoek - n.getekend); if (scheef > 14 && !(t - n.namenT < 350) || (scheef > 4 || Math.abs(groot - n.namenG) > .04) && !(t - n.namenT < 800)) { n.getekend = n.hoek; n.namenG = groot; n.namenT = t; map.fire('draai'); }

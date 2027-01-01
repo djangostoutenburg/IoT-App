@@ -1,0 +1,38 @@
+// De kaart van achter de wagen: jouw richting boven, en een beetje gekanteld, zodat je vooruit kijkt over de weg. Voor vegen en voor de navigatie.
+const rad = Math.PI / 180;
+export const SCHUIN = 32, diep = H => Math.max(900, H * 1.45); // graden, en hoe ver het oog van de kaart staat: hoger is vlakker
+/** Van een punt op het scherm (x naar rechts, y omhoog, vanaf de wagen) naar de platte kaart eronder. */
+export function plat(x, y, a, P) { const s = Math.sin(a * rad), v = y * P / Math.max(P * .15, P * Math.cos(a * rad) - y * s); return [x * (P + v * s) / P, v]; }
+/** Hoe ver de kaart rond de wagen moet doorlopen, hoe hij ook draait. Bovenin ligt een waas over de verte en op de computer staat links het paneel: daar hoeft geen kaart onder, en dat scheelt de helft aan tekenwerk. */
+export function straal(cx, cy, W, H, a = SCHUIN, P = diep(H)) { return Math.ceil(Math.max(...[[W - cx, cy * .88], [cx, cy * .45], [Math.max(cx, W - cx), cy - H]].map(([x, y]) => Math.hypot(...plat(x, y, a, P))))); }
+export const stand = (a, P, hoek, groot) => `perspective(${P.toFixed(0)}px) rotateX(${a.toFixed(2)}deg) rotate(${hoek.toFixed(2)}deg) scale(${groot.toFixed(4)})`;
+const GREEP = ['dragging', 'touchZoom', 'scrollWheelZoom', 'doubleClickZoom'];
+
+/**
+ * map: de Leaflet-kaart in #map. el: het scherm eromheen. plaats(): [x, y, breedte, hoogte] waar de wagen op het scherm staat. los(): wordt geroepen als iemand de kaart zelf versleept.
+ * beeld(p, koers, t, veegt): één beeld van de rit. uit(): weer plat met het noorden boven.
+ */
+export function achterna(map, el, { plaats, los, zoom = 19, groter = 1.4 }) {
+  const vlak = map.getContainer(), wagen = document.createElement('div'); wagen.className = 'kwagen'; wagen.hidden = true; wagen.innerHTML = '<i></i>'; vlak.after(wagen); const gewoon = map.mouseEventToContainerPoint;
+  let aan = false, hoek = 0, a = 0, P = 1000, r = 0, maatOud = '', vorig = 0, bij = null, gemeld = 0, getekend = 0, namen = 0, gezet = 999, doeken = [];
+  function maat() {
+    const [cx, cy, W, H] = plaats(), k = [cx, cy, W, H].map(Math.round).join(); if (k === maatOud) return; maatOud = k; P = diep(H); r = straal(cx, cy, W, H); Object.assign(vlak.style, { inset: 'auto', left: cx - r + 'px', top: cy - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' }); wagen.style.left = cx + 'px'; wagen.style.top = cy + 'px'; const c = map.getCenter(); map.invalidateSize({ pan: false, animate: false }); map.setView(c, map.getZoom(), { animate: false }); bij = null;
+  }
+  /** Een tik op de schuine kaart hoort bij het punt dat je onder je vinger ziet. */
+  const tik = e => { const [cx, cy] = plaats(), b = el.getBoundingClientRect(), [x, y] = plat(e.clientX - b.left - cx, cy - (e.clientY - b.top), a, P), h = -hoek * rad, g = map.schaal || 1, [u, v] = [x / g, -y / g]; return L.point(r + u * Math.cos(h) - v * Math.sin(h), r + u * Math.sin(h) + v * Math.cos(h)); };
+  function uit() {
+    if (!aan) return; aan = false; maatOud = ''; map.mouseEventToContainerPoint = gewoon; delete map.draai; delete map.schaal; vlak.classList.remove('draait'); vlak.removeAttribute('style'); wagen.hidden = true; for (const [d, p] of doeken) d.options.padding = p; doeken = []; el.style.setProperty('--draai', '0deg'); el.style.setProperty('--klein', 1); const c = map.getCenter(); map.stop(); map.invalidateSize({ pan: false, animate: false }); map.setView(c, Math.min(18, map.getZoom()), { animate: false }); GREEP.forEach(g => map[g]?.enable()); map.fire('draai'); map.fire('kantel');
+  }
+  let greep = null; vlak.addEventListener('pointerdown', e => { greep = aan ? [e.clientX, e.clientY] : null; }); vlak.addEventListener('pointermove', e => { if (greep && aan && Math.hypot(e.clientX - greep[0], e.clientY - greep[1]) > 10) { greep = null; uit(); los(); } });
+  return {
+    uit, maat: () => aan && maat(), get aan() { return aan; },
+    beeld(p, koers, t, veegt) {
+      if (!aan) { aan = true; hoek = koers === null ? 0 : -koers; a = 0; vorig = t; gezet = 999; getekend = 999; map.draai = 0; map.schaal = groter; map.mouseEventToContainerPoint = tik; map.stop(); GREEP.forEach(g => map[g]?.disable()); map.eachLayer(l => { if (l instanceof L.Canvas && l.options.padding > .06) { doeken.push([l, l.options.padding]); l.options.padding = .06; } }); map.setView(p, zoom, { animate: false }); maat(); vlak.classList.add('draait'); wagen.hidden = false; map.fire('kantel'); } // kleinere tekenvlakken: een telefoon kan geen hele grote aan
+      const dt = Math.min(.1, Math.max(0, (t - vorig) / 1000)); vorig = t; let d = koers === null ? 0 : ((-koers - hoek + 540) % 360 + 360) % 360 - 180; hoek += d * (1 - Math.exp(-dt / .4)); a += (SCHUIN - a) * (1 - Math.exp(-dt / .35)); if (SCHUIN - a < .05) a = SCHUIN;
+      vlak.style.transform = stand(a, P, hoek, groter); map.draai = hoek * rad; if (Math.abs(hoek - gezet) > .4) { gezet = hoek; el.style.setProperty('--draai', hoek.toFixed(1) + 'deg'); el.style.setProperty('--klein', (1 / groter).toFixed(3)); }
+      const scheef = koers === null ? 0 : ((koers + hoek + 540) % 360 + 360) % 360 - 180; wagen.firstChild.style.transform = `rotate(${Math.max(-50, Math.min(50, scheef)).toFixed(1)}deg)`; wagen.classList.toggle('veegt', !!veegt);
+      if (!map._animatingZoom) { const q = map.project(p, map.getZoom()).subtract(map.getPixelOrigin()); L.DomUtil.setPosition(map._mapPane, L.point(r, r).subtract(q)); if (t - gemeld > 120) { gemeld = t; map.fire('move'); } if (!bij) bij = q; else if (q.distanceTo(bij) > 60) { bij = q; map.fire('moveend'); } }
+      const s = Math.abs(hoek - getekend); if (s > 14 && t - namen > 350 || s > 4 && t - namen > 800) { getekend = hoek; namen = t; map.fire('draai'); }
+    },
+  };
+}
