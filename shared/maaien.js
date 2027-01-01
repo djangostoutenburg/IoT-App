@@ -15,7 +15,7 @@ export const maaivakken = (d, now = Date.now()) => taakVan(d) !== 'maaien' ? [] 
 /** Alle delen van een asset die uit meer stukken bestaat, met wat er per deel bekend is: [{ k, i, nr, soort, vorm, label, naam, notitie, ts, by, stand }]. */
 export function delenStand(d, now = Date.now()) {
   const l = delenVan(d.config?.vorm); if (l.length < 2) return []; const maai = taakVan(d) === 'maaien', laatst = new Map((d.beurt?.vakken ?? []).map(v => [v.k, v])), eigen = d.config.delen ?? {}, heel = d.config.laatst || null;
-  return l.map(v => { const q = laatst.get(v.k), ts = (q ? q.ts : d.beurt ? heel : null) || null, label = `${maai && v.soort === 'V' ? 'Vak' : TYPES[d.type].label} ${v.nr}`; return { ...v, label, naam: eigen[v.k]?.naam, notitie: eigen[v.k]?.notitie, ts, by: q?.by, stand: !d.beurt ? null : fris(d, ts, now) ? 'fris' : opTijd(ts, dagenVan(d), now) }; });
+  return l.map(v => { const q = laatst.get(v.k), ts = (q ? q.ts : d.beurt ? heel : null) || null, label = `${maai && v.soort === 'V' ? 'Vak' : TYPES[d.type].label} ${v.nr}`; return { ...v, label, naam: eigen[v.k]?.naam, notitie: eigen[v.k]?.notitie, eigen: eigen[v.k] ?? {}, ts, by: q?.by, stand: !d.beurt ? null : fris(d, ts, now) ? 'fris' : opTijd(ts, dagenVan(d), now) }; });
 }
 
 export function veld(vorm) {

@@ -5,6 +5,7 @@ import { binnenRing, inGebied, samen, vlakkenUit, vormVan } from './shared/vorm.
 import { gebiedenVan, inGebieden } from './shared/gebied.js';
 import { vakkenBij } from './shared/veeg.js';
 import { html, put, renew, $, icon, toast } from './ui.js';
+import { BEHEER } from './shared/kenmerk.js';
 import { LAAG, inBeeld as haalGrenzen, ringen, stuks, vlakVan, zoekNaam } from './gebieden.js';
 import { kleurlaag, verfVorm, vormLaag } from './map.js';
 import { schaal, wx, wy } from './shared/trossen.js';
@@ -49,6 +50,7 @@ export function bgt(map, el, x, laatZien = () => {}) {
   const laag = map.createPane('bgt'); laag.style.zIndex = 450; laag.style.display = 'none'; const tekenaar = L.canvas({ pane: 'bgt', tolerance: x.tel() ? 11 : 4, padding: .2 }), stippen = new Map(); let beurt = 0, lijst = [], fout = false, laadt = false, weg = false;
   put(paneel, html`<header><div><h2>Kies uit de BGT</h2><p>De open kaart van alle gemeentes</p></div><button type="button" class="iconbtn" id="bdicht" aria-label="Sluiten">${icon('x', 20)}</button></header>
     <label id="bwat"><span>Wat wil je aanklikken?</span><select id="bsoort">${Object.entries(GROEPEN).map(([g, naam]) => { const l = Object.keys(BGT).filter(k => TYPES[k].groep === g); return l.length > 0 && html`<optgroup label="${naam}">${l.map(k => html`<option value="${k}">${TYPES[k].plural}</option>`)}</optgroup>`; })}</select></label>
+    <label id="bbeheer" hidden><span>Soort beheer</span><select></select></label>
     <div id="bwaar"><span>Waar wil je kijken?</span><div class="seg small" role="group" aria-label="Waar wil je kijken?">${Object.entries(WAAR).map(([k, naam]) => html`<button type="button" data-waar="${k}">${naam}</button>`)}</div></div>
     <div class="gzoek" id="bzoek" hidden><label>${icon('search', 19)}<input id="bnaam" type="search" aria-label="Zoek een wijk of buurt op naam" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label><div id="buit"></div></div>
     <p id="bstand" role="status"></p><div class="acts" id="bknop"></div>`);
@@ -58,7 +60,7 @@ export function bgt(map, el, x, laatZien = () => {}) {
     rand.setLatLngs(tekent ?? st.gebied?.vlakken ?? []); hoeken.clearLayers();
     tekent?.forEach((p, i) => L.marker(p, { draggable: true, keyboard: false, zIndexOffset: 2000, icon: L.divIcon({ className: 'pinwrap', html: `<span class="hoek ${i ? '' : 'eerste'}"></span>`, iconSize: [0, 0] }) }).on('drag', e => { const q = e.target.getLatLng(); tekent[i] = [q.lat, q.lng]; rand.setLatLngs(tekent); }).addTo(hoeken));
   }
-  function tekenen(aan) { tekent = aan ? [] : null; if (aan) { st.waar = 'teken'; zetGebied(null); } map.doubleClickZoom[aan ? 'disable' : 'enable'](); el.classList.toggle('tekent', aan); for (const k of ['#bwat', '#bwaar']) $(k, paneel).hidden = aan; toonGebied(); toonGrenzen(); knoppen(); }
+  function tekenen(aan) { tekent = aan ? [] : null; if (aan) { st.waar = 'teken'; zetGebied(null); } map.doubleClickZoom[aan ? 'disable' : 'enable'](); el.classList.toggle('tekent', aan); for (const k of ['#bwat', '#bbeheer', '#bwaar']) $(k, paneel).hidden = aan; toonGebied(); toonGrenzen(); knoppen(); }
   // Een tik zet een hoek, ook als er op die plek een asset ligt. Slepen verschuift gewoon de kaart.
   map.getContainer().addEventListener('click', e => {
     if (!tekent && !kiest() || e.target.closest('.leaflet-control')) return; e.stopPropagation(); e.preventDefault(); if (kiest()) { const s = !map.dragging.moved() && onder(map.mouseEventToLatLng(e)); if (s) neem([s], s.naam); return; } const h = e.target.closest('.leaflet-marker-icon')?.querySelector('.hoek');
@@ -129,7 +131,7 @@ export function bgt(map, el, x, laatZien = () => {}) {
   /** Staat er niets in de BGT, dan kan het getekende gebied zelf de asset worden. */
   function zelf() {
     const type = st.soort, ring = st.gebied.ring.map(([a, b]) => [b, a]), g = { type: 'Polygon', coordinates: [[...ring, ring[0]]] }, vorm = vormVan(g), [lng, lat] = punt(g), name = `${TYPES[type].label} ${nummer(type)}`, project = x.P.id; if (!vorm) return toast('Dit gebied is te klein');
-    return bewaar(async () => { await x.api('POST', '/devices', { type, project, name, lat, lng, config: { vorm, sinds: Date.now() } }); st.waar = 'kaart'; if (weg) st.gebied = null; else zetGebied(null); laatZien({ type }); return `${name} toegevoegd`; });
+    return bewaar(async () => { await x.api('POST', '/devices', { type, project, name, lat, lng, config: metBeheer(type, { vorm, sinds: Date.now() }) }); st.waar = 'kaart'; if (weg) st.gebied = null; else zetGebied(null); laatZien({ type }); return `${name} toegevoegd`; });
   }
 
   const stijl = o => { const aan = st.kies.has(o.id), z = map.getZoom(), r = z > 18 ? 11 : z > 17 ? 9 : z > 16 ? 6.5 : z > 15 ? 3 : z > 14 ? 1.5 : .5; return { radius: aan ? r + 3 : r, weight: z < VANAF ? 1.5 : aan ? 4 : 2, color: aan ? '#0c3d20' : '#fff', fillColor: aan ? '#ffc21a' : '#6d3fd1', fillOpacity: 1 }; };
@@ -150,8 +152,11 @@ export function bgt(map, el, x, laatZien = () => {}) {
       : n ? `${nl(n)} gekozen${over ? `, nog ${nl(over)} ${naam(over)} over in ${g.naam}` : ''}. ${x.tel() ? 'Tik' : 'Klik'} er een aan om hem weg te laten.` : nog.length ? `${nl(nog.length)} ${naam(nog.length)} in ${g.naam}${al.length > nog.length ? `. ${nl(al.length - nog.length)} ${al.length - nog.length === 1 ? 'zit' : 'zitten'} al in de app` : ''}. Kies alles, of ${x.tel() ? 'tik' : 'klik'} ze los aan.` : al.length ? `Alle ${nl(al.length)} ${naam(al.length)} in ${g.naam} zitten al in de app.${een?.losse.length > 1 ? ' Ze staan er los in.' : ''}` : `Geen ${t.plural.toLowerCase()} gevonden in ${g.naam}. Niet elke gemeente zet deze soort in de BGT.`;
     renew($('#bknop', paneel), html`${n > 0 && html`<button type="button" class="btn" data-b="toe" ${uit}>${icon('plus', 18)}${zeker ? `Zeker? Voeg ${nl(n)} toe` : `Voeg ${nl(n)} ${n > 1 ? 'los ' : ''}toe`}</button>${(n > 1 ? n <= DELEN : bestaand().length > 0) && html`<button type="button" class="btn" data-b="samen" ${uit}>${icon('koppel', 18)}${n > 1 ? 'Samen als 1' : 'Bij bestaande'}</button>`}`}${st.telFout && html`<button type="button" class="btn quiet" data-b="tel">Opnieuw</button>`}${over > 0 && n < MAX && html`<button type="button" class="btn ${n > 0 && 'quiet'}" data-b="ingebied" ${uit}>${n ? 'Kies de rest ook' : over > MAX ? `Kies de eerste ${nl(MAX)}` : over === 1 ? 'Kies deze' : `Kies alle ${nl(over)}`}</button>`}${een?.l.length > 1 && (een.l.length <= DELEN ? html`<button type="button" class="btn" data-b="een" ${uit}>${icon('koppel', 18)}${over ? 'Alles als 1 asset' : `Maak er 1 asset van`}</button>` : html`<p>Als 1 asset kan tot ${nl(DELEN)}. Kies daarvoor een buurt.</p>`)}${n > 0 && html`<button type="button" class="btn quiet" data-b="niets" ${uit}>Wis keuze</button>`}${!n && g.ring && klopt() && VLAK.includes(st.soort) && html`<button type="button" class="btn quiet" data-b="zelf" ${uit}>Maak zelf 1 ${t.label.toLowerCase()} van dit gebied</button>`}`);
   }
+  /** Het soort beheer dat de gekozen assets meteen krijgen. */
+  const metBeheer = (soort, config) => st.beheer && soort === st.soort && BEHEER[soort]?.[st.beheer] ? { ...config, beheer: st.beheer, ...(BEHEER[soort][st.beheer][2] && { dagen: BEHEER[soort][st.beheer][2] }) } : config;
+  function beheerKeuze() { const l = BEHEER[st.soort], e = $('#bbeheer', paneel); e.hidden = !l || !!tekent || kiest(); if (l) renew($('select', e), html`<option value="">Soort beheer: later</option>${Object.entries(l).map(([k, [n]]) => html`<option value="${k}" ${k === st.beheer && 'selected'}>${n}</option>`)}`); }
   function knoppen() {
-    if (weg) return; paneel.querySelectorAll('[data-waar]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.waar === st.waar); b.disabled = st.bezig; }); $('#bzoek', paneel).hidden = !kiest(); $('#bnaam', paneel).placeholder = `Typ de naam van een ${st.waar === 'buurt' ? 'buurt' : 'wijk'}`;
+    if (weg) return; beheerKeuze(); paneel.querySelectorAll('[data-waar]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.waar === st.waar); b.disabled = st.bezig; }); $('#bzoek', paneel).hidden = !kiest(); $('#bnaam', paneel).placeholder = `Typ de naam van een ${st.waar === 'buurt' ? 'buurt' : 'wijk'}`;
     if (tekent) {
       const k = tekent.length; $('#bstand', paneel).textContent = k < 3 ? `${x.tel() ? 'Tik' : 'Klik'} op de kaart om de hoeken van je gebied te zetten. ${k ? `Nog ${3 - k}.` : 'Minstens 3.'}` : `${k} hoeken. Zet er meer bij, of versleep een hoek.`;
       return renew($('#bknop', paneel), html`<button type="button" class="btn" data-b="klaar" ${k < 3 && 'disabled'}>${icon('check', 18)}Kijk in dit gebied</button>${k > 0 && html`<button type="button" class="btn quiet" data-b="terug">Hoek terug</button>`}<button type="button" class="btn quiet" data-b="stop">Stop</button>`);
@@ -211,7 +216,7 @@ export function bgt(map, el, x, laatZien = () => {}) {
   function voegToe() {
     if (st.bezig || !st.kies.size) return; if (st.kies.size > VEEL && !(st.zeker > Date.now())) { st.zeker = Date.now() + 5000; knoppen(); return setTimeout(knoppen, 5100); } // zoveel tegelijk vraagt een tweede klik
     const project = x.P.id, l = [...st.kies.values()], nr = {}, soorten = new Set(l.map(o => o.soort)), t = TYPES[l[0].soort], delen = [[]]; let n = 0, b = 0, fout = '';
-    for (const o of l) { nr[o.soort] ??= nummer(o.soort); const a = { type: o.soort, name: `${TYPES[o.soort].label} ${nr[o.soort]++}`, lat: o.lat, lng: o.lng, config: { bgt: o.id, sinds: Date.now(), ...(o.vorm && { vorm: o.vorm }) } }, k = JSON.stringify(a).length * 1.2; if (delen.at(-1).length && (delen.at(-1).length >= LIJST || b + k > 45000)) { delen.push([]); b = 0; } delen.at(-1).push(a); b += k; }
+    for (const o of l) { nr[o.soort] ??= nummer(o.soort); const a = { type: o.soort, name: `${TYPES[o.soort].label} ${nr[o.soort]++}`, lat: o.lat, lng: o.lng, config: metBeheer(o.soort, { bgt: o.id, sinds: Date.now(), ...(o.vorm && { vorm: o.vorm }) }) }, k = JSON.stringify(a).length * 1.2; if (delen.at(-1).length && (delen.at(-1).length >= LIJST || b + k > 45000)) { delen.push([]); b = 0; } delen.at(-1).push(a); b += k; }
     return bewaar(async () => {
       await Promise.all(Array.from({ length: 4 }, async () => { while (delen.length && !fout) { const deel = delen.shift(); try { const r = await x.api('POST', '/devices/lijst', { project, lijst: deel }); st.klaar = n += r.ids.length; if (r.mis) fout = r.mis; else deel.forEach(a => st.kies.delete(a.config.bgt)); knoppen(); } catch (e) { fout = e.message; } } }));
       if (n) soorten.forEach(type => laatZien({ type })); if (fout) return `${nl(n)} van ${nl(l.length)} toegevoegd. ${fout}`;
@@ -238,7 +243,7 @@ export function bgt(map, el, x, laatZien = () => {}) {
       const vorm = samen(oud ? [{ lat: oud.lat, lng: oud.lng, vorm: oud.config.vorm }, ...l] : l), config = { bgt: ids.join(' '), vorm }; if (!vorm) return toast('Deze vormen zijn te groot om samen te voegen');
       const m = ['lat', 'lng'].map(k => l.reduce((s, o) => s + o[k], 0) / l.length), midden = l.reduce((a, b) => Math.hypot(a.lat - m[0], (a.lng - m[1]) * .62) <= Math.hypot(b.lat - m[0], (b.lng - m[1]) * .62) ? a : b);
       dlg.close(); bewaar(async () => {
-        if (oud) await x.api('PATCH', '/devices/' + oud.id, { config }); else await x.api('POST', '/devices', { type, project, name, lat: midden.lat, lng: midden.lng, config: { ...config, sinds: Date.now() } });
+        if (oud) await x.api('PATCH', '/devices/' + oud.id, { config }); else await x.api('POST', '/devices', { type, project, name, lat: midden.lat, lng: midden.lng, config: metBeheer(type, { ...config, sinds: Date.now() }) });
         for (let i = 0; i < losse.length; i += LIJST) { await x.api('POST', '/devices/terug', { ids: losse.slice(i, i + LIJST).map(d => d.id) }).catch(e => { throw new Error(`${name} staat erin, maar ${nl(losse.length - i)} losse assets zijn niet weggehaald. ${e.message}`); }); st.klaar = Math.min(losse.length, i + LIJST); knoppen(); }
         l.forEach(o => st.kies.delete(o.id)); laatZien({ type: oud ? oud.type : type }); return oud ? `Toegevoegd aan ${oud.name}` : `${name} is nu 1 asset met ${nl(l.length)} delen`;
       });
@@ -249,7 +254,8 @@ export function bgt(map, el, x, laatZien = () => {}) {
     el.classList.toggle('bgtaan', aan); if (!aan) { beurt++; rij = []; kleur.remove(); st.kies.clear(); if (tekent) tekenen(false); st.waar = 'kaart'; st.gebied = st.inhoud = st.zoekt = null; zoekLeeg(); toonGebied(); toonGrenzen(); ruw = []; teken([]); return; } toonGebied(); if (st.waar === 'teken' && !st.gebied) st.waar = 'kaart';
     $('#bsoort', paneel).value = st.soort; kleur.addTo(map); laad(); laadGrenzen(); telGebied();
   }
-  $('#bsoort', paneel).onchange = e => { st.soort = e.target.value; ruw = []; st.zoekt = null; teken([]); herkleur(); laad(); telGebied(); };
+  $('#bsoort', paneel).onchange = e => { st.soort = e.target.value; st.beheer = ''; ruw = []; st.zoekt = null; teken([]); herkleur(); laad(); telGebied(); };
+  $('#bbeheer select', paneel).onchange = e => { st.beheer = e.target.value; };
   $('#bwaar', paneel).onclick = e => {
     const w = e.target.closest('[data-waar]')?.dataset.waar; if (!w || st.bezig) return; zoekLeeg(); if (w === 'teken') return tekenen(true); st.waar = w; zetGebied(null); if (!HOOGTE[w]) { toonGrenzen(); return knoppen(); }
     const z = map.getZoom(), goed = Math.min(HOOGTE[w][1], Math.max(HOOGTE[w][0], z)); if (goed !== z) map.setZoom(goed, { animate: false }); else laadGrenzen();

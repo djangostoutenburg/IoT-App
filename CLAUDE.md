@@ -27,6 +27,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Rollen, gebruikers, bedrijven | `gebruikers.js` | `rechten.js`, `team.js` |
 | Gebieden (wie beheert welk deel) | `gebieden.js` | `gebied.js` (ook de vakjes voor `firestore.rules`) |
 | Veegroutes (wegen kiezen, geven, vegen op gps) | `veegroutes.js` | `veeg.js` (soorten weg, rekenen, routes), `straten.js` (stukken op de lijnen van de navigatie, één straat is één lijn), `hartlijn.js` (zelf een lijn als het wegenbestand de weg niet kent), `spoor.js` (gps: welke kant van de straat is schoon, te snel telt niet; chauffeur en kantoor rekenen met hetzelfde spoor uit `veegsporen`, 90 dagen bewaard); 3D-beeld vanuit de cabine in `cabine.js` (WebGL: luchtfoto, straatwerk en gras, BGT-bomen), `wegvorm.js` (echte vorm en midden van de weg, stoeprand) en `gebouwen3d.js` (gebouwen van PDOK, in een werker); voorbeeld in `demo-veeg.js` en `demo-spoor.js` (maken `scripts/demo-veeg.mjs` en `scripts/demo-spoor.mjs`) |
+| Soort beheer (gazon, extensief, bloemrijk), vinkjes, niveau, uitvoerder, bestek, kleur op de kaart | `kenmerken.js` | `kenmerk.js` (ook per deel in `config.delen`) |
 | Verwijderen met een getekend gebied | `wissen.js` | `wissen.js` |
 | Rondes: weekbord / samenstellen / navigeren | `rittenbord.js` / `ronde.js` / `navi.js` | `extra.js`, `route.js`, `weg.js` |
 | Planning en klussen | `planning.js` | `plan.js`, `beurt.js` |

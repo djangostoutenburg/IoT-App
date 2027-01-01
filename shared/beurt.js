@@ -1,6 +1,7 @@
 // Assets zonder sensor: wanneer is de volgende beurt? De app telt vanaf de laatste keer dat iemand aantikte dat het werk gedaan is.
 import { TAKEN, TYPES } from './types.js';
 import { isBgtLijst } from './bgt.js';
+import { kenmerken } from './kenmerk.js';
 import { delenVan, isVorm, vakkenVan } from './vorm.js';
 
 const DAG = 864e5;
@@ -20,11 +21,12 @@ export function gegevens(type, c, need, now = Date.now()) {
   tekst('nummer', 'Het nummer', 60); tekst('merk', TYPES[type].merk ?? 'Merk of type', 80); tekst('notitie', 'De notitie', 500);
   if (c.jaar != null) { need(Number.isInteger(c.jaar) && c.jaar >= 1500 && c.jaar <= new Date(now).getFullYear() + 1, 'Dit jaartal klopt niet'); uit.jaar = c.jaar; }
   if (c.staat) { need(Object.hasOwn(STAAT, c.staat), 'Kies hoe de asset eraan toe is'); uit.staat = c.staat; }
+  Object.assign(uit, kenmerken(type, c, need));
   if (c.bgt != null) { need(isBgtLijst(c.bgt), 'Dit nummer uit de BGT klopt niet'); uit.bgt = c.bgt; }
   if (c.vorm != null) { need(isVorm(c.vorm), 'De vorm van deze asset klopt niet'); uit.vorm = c.vorm; }
   if (c.delen != null && uit.vorm) { // een eigen naam of notitie bij een deel, zoals één vak van een grasveld
     need(typeof c.delen === 'object' && !Array.isArray(c.delen), 'De gegevens van de delen kloppen niet'); const er = new Set(delenVan(uit.vorm).map(d => d.k)), l = [];
-    for (const [k, o] of Object.entries(c.delen)) { if (!er.has(k)) continue; const naam = String(o?.naam ?? '').trim(), notitie = String(o?.notitie ?? '').trim(); need(naam.length <= 80, 'De naam is te lang, houd het onder 80 tekens'); need(notitie.length <= 300, 'De notitie is te lang, houd het onder 300 tekens'); if (naam || notitie) l.push([k, { ...(naam && { naam }), ...(notitie && { notitie }) }]); }
+    for (const [k, o] of Object.entries(c.delen)) { if (!er.has(k)) continue; const naam = String(o?.naam ?? '').trim(), notitie = String(o?.notitie ?? '').trim(); need(naam.length <= 80, 'De naam is te lang, houd het onder 80 tekens'); need(notitie.length <= 300, 'De notitie is te lang, houd het onder 300 tekens'); const { beheer, niveau, kenmerk } = kenmerken(type, o ?? {}, need), heeft = { ...(naam && { naam }), ...(notitie && { notitie }), ...(beheer && { beheer }), ...(niveau && { niveau }), ...(kenmerk && { kenmerk }) }; if (Object.keys(heeft).length) l.push([k, heeft]); }
     need(l.length <= 1000, 'Je kunt bij 1000 delen iets invullen'); if (l.length) uit.delen = Object.fromEntries(l);
   }
   if (!TYPES[type].taak) return uit;

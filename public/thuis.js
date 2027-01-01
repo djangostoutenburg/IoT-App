@@ -12,6 +12,8 @@ import { wisser } from './wissen.js';
 import { gebiedLaag, kaderVan } from './gebieden.js';
 import { bgt, vormenErbij } from './bgt.js';
 import { bgtIds } from './shared/bgt.js';
+import { maatTekst } from './shared/kenmerk.js';
+import { beheerRegel, beheerVelden, leesBeheer, niveauVeld } from './kenmerken.js';
 
 const L = window.L;
 /** x geeft toegang tot de toestand en functies van app.js. */
@@ -34,18 +36,20 @@ export function thuis(x) {
   }
   /** De delen van een asset die uit meer stukken bestaat. Elke regel opent dat deel. */
   function deelLijst(d) {
-    const delen = delenStand(d), maai = maaivakken(d), alle = delen.length ? delen : maai, l = maai.length ? alle : alle.filter(v => v.naam || v.notitie); if (!alle.length) return '';
-    return html`${delen.length > 0 && html`<p class="tdeel">${x.tel() ? 'Tik' : 'Klik'} op de kaart op een ${maai.length ? 'vak' : 'deel'} om het apart te bekijken${x.can('pas') && ' of aan te passen'}.</p>`}${l.length > 0 && html`<div class="maailijst"><b>${!maai.length ? 'Met een naam of notitie' : l.length > 1 ? `${l.filter(v => v.stand === 'fris').length} van ${l.length} vakken net gemaaid` : 'Laatst gemaaid'}</b><ul>${l.slice(0, 40).map(v => { const in_ = html`<i class="${v.stand ?? ''}"></i>${l.length > 1 || v.label ? html`<span>${v.naam ?? v.label ?? `Vak ${v.nr}`}</span>` : ''}<span>${v.ts ? opDag(v.ts) : maai.length ? 'nog niet gemaaid' : ''}</span>${v.by && html`<small>${v.by}</small>`}`; return html`<li>${delen.length ? html`<button type="button" data-act="vak" data-k="${v.k}">${in_}</button>` : in_}</li>`; })}${l.length > 40 && html`<li>en ${l.length - 40} andere, zie de kaart</li>`}</ul></div>`}`;
+    const delen = delenStand(d), maai = maaivakken(d), alle = delen.length ? delen : maai, l = maai.length ? alle : alle.filter(v => Object.keys(v.eigen ?? {}).length); if (!alle.length) return '';
+    return html`${delen.length > 0 && html`<p class="tdeel">${x.tel() ? 'Tik' : 'Klik'} op de kaart op een ${maai.length ? 'vak' : 'deel'} om het apart te bekijken${x.can('pas') && ' of aan te passen'}.</p>`}${l.length > 0 && html`<div class="maailijst"><b>${!maai.length ? 'Met eigen gegevens' : l.length > 1 ? `${l.filter(v => v.stand === 'fris').length} van ${l.length} vakken net gemaaid` : 'Laatst gemaaid'}</b><ul>${l.slice(0, 40).map(v => { const in_ = html`<i class="${v.stand ?? ''}"></i>${l.length > 1 || v.label ? html`<span>${v.naam ?? v.label ?? `Vak ${v.nr}`}</span>` : ''}<span>${v.ts ? opDag(v.ts) : maai.length ? 'nog niet gemaaid' : ''}</span>${v.by && html`<small>${v.by}</small>`}`; return html`<li>${delen.length ? html`<button type="button" data-act="vak" data-k="${v.k}">${in_}</button>` : in_}</li>`; })}${l.length > 40 && html`<li>en ${l.length - 40} andere, zie de kaart</li>`}</ul></div>`}`;
   }
+  /** Wat voor een deel geldt: wat daar zelf is ingevuld, en anders wat bij de hele asset staat. */
+  const samenDeel = (d, q) => ({ beheer: q.eigen.beheer ?? d.config.beheer, niveau: q.eigen.niveau ?? d.config.niveau, kenmerk: [...new Set([...(d.config.kenmerk ?? []), ...(q.eigen.kenmerk ?? [])])], uitvoerder: d.config.uitvoerder });
   /** Het kaartje van één deel. */
   const deelkaart = (d, q) => html`<section class="tkaart tvak"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><button type="button" class="link tterug" data-act="vak">${icon('back', 18)}${d.name}</button><header><div><h2>${q.naam ?? q.label}</h2><p>${q.naam ? `${q.label}, ` : ''}${d.beurt && d.beurt.taak !== 'geen' ? q.ts ? `${gedaan(d).toLowerCase()} ${opDag(q.ts)}${q.by ? ` door ${q.by}` : ''}` : 'nog niet gedaan' : `onderdeel van ${d.name}`}</p></div><div class="tstand ${q.stand === 'fris' ? 'ok' : q.stand ?? ''}">${icon(d.type, 26)}</div></header>
-    ${q.notitie && html`<p class="tnotitie">${q.notitie}</p>`}
+    ${beheerRegel(d.type, samenDeel(d, q))}${maatTekst(q.vorm) && html`<p class="tdeel">${maatTekst(q.vorm)}</p>`}${q.notitie && html`<p class="tnotitie">${q.notitie}</p>`}
     <div class="tknop">${d.beurt && gedaan(d) && x.can('werk') && html`<button class="btn" data-act="vakklaar">${gedaan(d)}</button>`}${x.can('pas') && html`<button class="btn quiet" data-act="vakpas">${icon('pen', 18)}Aanpassen</button>`}</div></section>`;
   function kaartje(d) {
     const klaar = gedaan(d), eta = d.status !== 'crit' && x.etaText(d);
     return html`<section class="tkaart"><button class="iconbtn dicht" data-act="tdicht" aria-label="Sluiten">${icon('x', 20)}</button><header><div><h2>${d.name}</h2><p>${herkomst(d)}</p></div><div class="tstand ${d.status}">${d.type === 'bin' ? bak(d.value, d.status, 'klein') : icon(d.type, 26)}${stand(d) && html`<span><strong class="${d.beurt && 'woord'}">${cijfer(d, true)}</strong>${bron(d) && html`<small>${bron(d)}</small>`}</span>`}</div></header>
       ${(n => n > 1 && html`<p class="teta">${n.toLocaleString('nl-NL')} ${TYPES[d.type].plural.toLowerCase()} samen als 1 asset</p>`)(bgtIds(d).length)}${lijn(d)}${eta && html`<p class="teta">${eta[0].toUpperCase() + eta.slice(1)}</p>`}
-      ${deelLijst(d)}
+      ${beheerRegel(d.type, d.config)}${deelLijst(d)}
       <div class="tknop">${klaar && !d.config.public && x.can('werk') && html`<button class="btn" data-act="visit" data-id="${d.id}">${klaar}</button>`}<button class="btn quiet" data-act="open" data-id="${d.id}">Openen</button><button class="btn quiet" data-act="navigeer" data-id="${d.id}">${icon(maait(d) ? d.type : 'nav', 18)}${maait(d) ? 'Maaien' : 'Route'}</button></div></section>`;
   }
 
@@ -124,13 +128,13 @@ export function thuis(x) {
     vakklaar: async () => { const [d, q] = nuDeel(), heel = delenStand(d).every(y => y.k === q.k || y.stand === 'fris'); await x.visit({ dataset: { id: d.id }, vak: q.k, heel, deel: q.naam ?? q.label }); },
     vakpas: () => {
       const [d, q] = nuDeel(), dlg = $('#dialog'); put(dlg, html`<header><h2>${q.label} aanpassen</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header>
-        <form><label>Naam<input name="naam" maxlength="80" value="${q.naam ?? ''}" placeholder="${q.label}" autocomplete="off"></label><label>Notitie<textarea name="notitie" maxlength="300" rows="3">${q.notitie ?? ''}</textarea></label><div class="acts"><button class="btn">Opslaan</button></div></form>
+        <form><label>Naam<input name="naam" maxlength="80" value="${q.naam ?? ''}" placeholder="${q.label}" autocomplete="off"></label>${beheerVelden(d.type, q.eigen, d.name)}${niveauVeld(q.eigen, d.name)}<label>Notitie<textarea name="notitie" maxlength="300" rows="3">${q.notitie ?? ''}</textarea></label><div class="acts"><button class="btn">Opslaan</button></div></form>
         <div class="vakmeer">${x.can('plaats') && html`<button type="button" class="btn quiet" data-act="vaklos" data-sure>Maak er een losse asset van</button><p class="note">Dan krijgt het een eigen planning${d.type !== 'gras' ? ', QR-code' : ''} en geschiedenis.</p>`}<button type="button" class="btn danger" data-act="vakweg" data-sure>Haal weg uit ${d.name}</button></div>`);
-      if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; $('form', dlg).onsubmit = async e => { e.preventDefault(); const v = e.target.elements; try { await x.api('PATCH', '/devices/' + d.id, { config: { delen: { ...d.config.delen, [q.k]: { naam: v.naam.value, notitie: v.notitie.value } } } }); await klaar('Opgeslagen', q.k); } catch (f) { toast(f.message); } };
+      if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; $('form', dlg).onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await x.api('PATCH', '/devices/' + d.id, { config: { delen: { ...d.config.delen, [q.k]: { naam: v.naam, notitie: v.notitie, ...leesBeheer(v) } } } }); await klaar('Opgeslagen', q.k); } catch (f) { toast(f.message); } };
     },
     vaklos: async () => {
       const [d, q] = nuDeel(), l = rest({ d, weg: new Set([q.i]) }), c = d.config, ids = bgtIds(d), name = (q.naam ?? `${d.name}, ${q.label.toLowerCase()}`).slice(0, 120);
-      const config = { ...(q.soort !== 'P' && { vorm: q.vorm }), ...(ids.length === c.vorm.split('!').length && { bgt: ids[q.i] }), ...Object.fromEntries(['taak', 'dagen', 'merk', 'jaar'].filter(k => c[k] != null).map(k => [k, c[k]])), ...(q.ts && { laatst: q.ts }), ...(q.notitie && { notitie: q.notitie }), sinds: c.sinds ?? Date.now() };
+      const config = { ...(q.soort !== 'P' && { vorm: q.vorm }), ...(ids.length === c.vorm.split('!').length && { bgt: ids[q.i] }), ...Object.fromEntries(['taak', 'dagen', 'merk', 'jaar', 'bestek'].filter(k => c[k] != null).map(k => [k, c[k]])), ...samenDeel(d, q), ...(q.ts && { laatst: q.ts }), ...(q.notitie && { notitie: q.notitie }), sinds: c.sinds ?? Date.now() };
       const r = await x.api('POST', '/devices', { type: d.type, project: d.project, name, ...eerste(q.vorm), config }); await x.api('PATCH', '/devices/' + d.id, l); if (r.id) gekozen = r.id; await klaar(`${name} is nu een losse asset`);
     },
     vakweg: async () => { const [d, q] = nuDeel(); await x.api('PATCH', '/devices/' + d.id, rest({ d, weg: new Set([q.i]) })); await klaar(`${q.naam ?? q.label} is weggehaald`); },

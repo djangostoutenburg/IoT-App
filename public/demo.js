@@ -19,7 +19,7 @@ const PLEK = PLEKKEN.reduce((s, p) => [s[0] + p[1] / PLEKKEN.length, s[1] + p[2]
 
 const teller = {}, visits = {}, borden = []; let id = 100;
 const devices = PLEKKEN.map(([type, lat, lng, vorm]) => {
-  const t = TYPES[type], n = teller[type] = (teller[type] ?? 0) + 1, d = { id: id++, project: 1, type, name: `${t.label} ${n} ${uit(STRAAT)}`, lat, lng, config: { nummer: `${type.slice(0, 2).toUpperCase()}-${String(n).padStart(3, '0')}`, jaar: 2012 + Math.floor(kans() * 13), ...(vorm && { vorm }), ...(type === 'tree' && { merk: uit(BOOM) }) } };
+  const t = TYPES[type], n = teller[type] = (teller[type] ?? 0) + 1, d = { id: id++, project: 1, type, name: `${t.label} ${n} ${uit(STRAAT)}`, lat, lng, config: { nummer: `${type.slice(0, 2).toUpperCase()}-${String(n).padStart(3, '0')}`, ...(type === 'gras' && { beheer: ['extensief', 'bloemrijk', 'gazon', 'intensief', 'ruw'][n % 5], niveau: 'B', ...(n % 5 < 2 && { kenmerk: ['afvoer'] }) }), jaar: 2012 + Math.floor(kans() * 13), ...(vorm && { vorm }), ...(type === 'tree' && { merk: uit(BOOM) }) } };
   if (heeftCode(type)) borden.push({ id: nieuwBord(), device: d.id, naam: t.label, soort: type });
   const wie = () => uit(TEAM).name;
   if (type === 'bin') { // elke bak heeft een eigen tempo; daaruit leert de app wanneer hij weer vol is

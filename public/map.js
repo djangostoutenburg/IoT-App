@@ -1,3 +1,4 @@
+import { beheerKleur } from './shared/kenmerk.js';
 import { icon, html, put, share, toast } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
 import { leesVorm } from './shared/vorm.js';
@@ -81,18 +82,21 @@ export function kleurlaag(pane, verf, opties) {
   const l = new Laag({ pane, updateWhenZooming: false, keepBuffer: 1, ...opties }); l.on('add', () => { l.getContainer().style.pointerEvents = 'none'; }); return l;
 }
 /** Tekent een vorm op zo'n doekje. Wat kleiner is dan een stipje, wordt een stipje. */
-export function verfVorm(c, v, { x, y, z }, kleur, dekking = .45) {
+export function verfVorm(c, v, { x, y, z }, kleur, dekking = .45, rand = kleur) {
   const p = schaal(z), lijn = z > 15 ? 3 : 2;
   for (const d of leesVorm(v, 4e5) ?? []) {
     let a = 1e9, b = 1e9, e = -1e9, f = -1e9; c.beginPath();
     for (const r of d.ringen) { let px = 1e9, py = 1e9; r.forEach(([lat, lng], i) => { const u = wx(lng) * p - x * 256, w = wy(lat) * p - y * 256; a = Math.min(a, u); e = Math.max(e, u); b = Math.min(b, w); f = Math.max(f, w); if (!i) c.moveTo(u, w); else if (Math.abs(u - px) + Math.abs(w - py) > .7 || i === r.length - 1) c.lineTo(u, w); else return; px = u; py = w; }); if (d.soort === 'V') c.closePath(); }
     if (a > 260 || b > 260 || e < -4 || f < -4) continue; c.fillStyle = c.strokeStyle = kleur;
     if (d.soort === 'P' || (e - a < 2 && f - b < 2)) { c.fillRect((a + e) / 2 - 1.2, (b + f) / 2 - 1.2, 2.4, 2.4); continue; }
-    if (d.soort === 'V') { c.globalAlpha = dekking; c.fill('evenodd'); c.globalAlpha = 1; c.lineWidth = z > 15 ? 1.4 : .7; } else c.lineWidth = lijn; c.stroke();
+    if (d.soort === 'V') { c.globalAlpha = dekking; c.fill('evenodd'); c.globalAlpha = 1; c.lineWidth = z > 15 ? 1.4 : .7; c.strokeStyle = rand; } else c.lineWidth = lijn; c.stroke();
   }
 }
 const kleurVan = d => d.status === 'fris' ? '#6fae12' : d.status === 'crit' ? '#c81e1e' : d.status === 'warn' ? '#d97a00' : d.type === 'vijver' ? '#1668b8' : ['brug', 'hek'].includes(d.type) ? '#475569' : '#15803d';
-const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: kleurVan(d), fillOpacity: 1 } : { color: kleurVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: d.status === 'fris' ? .6 : .3, opacity: .95 };
+/** De kleur van het soort beheer (gazon, extensief, bloemrijk ...), of die van een los deel. Net gedaan gaat even voor. */
+const beheerVan = d => d.status === 'fris' ? undefined : beheerKleur(d.type, d.config?.beheer), vulVan = d => beheerVan(d) ?? kleurVan(d), laat = d => d.status === 'crit' || d.status === 'warn';
+const deelVan = (d, q) => ({ ...d, status: q.stand ?? d.status, config: { ...d.config, beheer: (q.eigen ?? d.config.delen?.[q.k])?.beheer ?? d.config.beheer } });
+const vormStijl = d => s => s === 'P' ? { radius: 7, color: '#fff', weight: 2, fillColor: vulVan(d), fillOpacity: 1 } : { color: s === 'V' && laat(d) ? kleurVan(d) : vulVan(d), fillColor: vulVan(d), weight: s === 'V' ? 2.5 : 6, fillOpacity: d.status === 'fris' ? .6 : beheerVan(d) ? .5 : .3, opacity: .95 };
 
 const Z = { crit: 400, warn: 300, offline: 200, new: 150, ok: 0 }, TROSKLEUR = ['var(--crit)', '#e08a10', 'var(--off)', 'var(--violet)', 'var(--cobalt)'];
 /** De maat van een vorm in wereldmaat, één keer uitgerekend per vorm. */
@@ -117,11 +121,11 @@ export function markers(map, onClick) {
   map.on('zoomend', () => have.forEach(m => m.node.d && icoon(m)));
   /** De vorm ligt in een eigen laag onder de icoontjes. */
   const vorm = (m, d) => {
-    const v = d.config?.vorm, delen = v ? delenStand(d) : [], vakken = delen.length ? delen : v ? maaivakken(d) : [], k = v && v + kleurVan(d) + vakken.map(q => q.stand + '' + q.ts); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = null; if (!v) return;
+    const v = d.config?.vorm, delen = v ? delenStand(d) : [], vakken = delen.length ? delen : v ? maaivakken(d) : [], k = v && v + kleurVan(d) + vulVan(d) + vakken.map(q => q.stand + '' + q.ts + (q.eigen?.beheer ?? '')); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = null; if (!v) return;
     if (!doek) { map.createPane('vorm').style.zIndex = 390; doek = L.canvas({ pane: 'vorm', tolerance: 5, padding: .3 }); }
     // Elk deel krijgt de kleur van de laatste beurt, en is apart aan te tikken.
     const klein = delen.length > 60 && { radius: 4, weight: 1 };
-    m.vorm = vakken.length ? L.featureGroup(vakken.map(q => vormLaag(q.vorm, vormStijl({ ...d, status: q.stand ?? d.status }), { renderer: doek, ...(q.soort === 'P' && klein) })?.on('click', () => onClick(d.id, delen.length ? q.k : undefined))).filter(Boolean)) : vormLaag(v, vormStijl(d), { renderer: doek })?.on('click', () => onClick(d.id));
+    m.vorm = vakken.length ? L.featureGroup(vakken.map(q => vormLaag(q.vorm, vormStijl(deelVan(d, q)), { renderer: doek, ...(q.soort === 'P' && klein) })?.on('click', () => onClick(d.id, delen.length ? q.k : undefined))).filter(Boolean)) : vormLaag(v, vormStijl(d), { renderer: doek })?.on('click', () => onClick(d.id));
     m.vorm?.addTo(map); keus?.bringToFront();
   };
   /** Het gekozen deel krijgt een duidelijke rand. */
@@ -136,18 +140,18 @@ export function markers(map, onClick) {
   let onder = null, onderWas = ''; const losOp = new Map(); // per zoom: wat al een eigen vorm op de kaart heeft
   const metVorm = () => lijst.filter(d => d.config?.vorm);
   function kleurOnder(anders) {
-    const l = alles ? metVorm() : [], k = l.map(d => `${d.id}${kleurVan(d)}${d.config.vorm.length}${maaivakken(d).map(q => q.stand).join('')}${d.config.vorm.slice(0, 24)}`).join(); if (k === onderWas && !(anders && onder)) return; onderWas = k; losOp.clear(); if (!l.length) { onder?.remove(); onder = null; return; }
+    const l = alles ? metVorm() : [], k = l.map(d => `${d.id}${kleurVan(d)}${vulVan(d)}${d.config.delen ? JSON.stringify(d.config.delen) : ''}${d.config.vorm.length}${maaivakken(d).map(q => q.stand).join('')}${d.config.vorm.slice(0, 24)}`).join(); if (k === onderWas && !(anders && onder)) return; onderWas = k; losOp.clear(); if (!l.length) { onder?.remove(); onder = null; return; }
     if (onder) return onder.redraw(); if (!map.getPane('vormonder')) map.createPane('vormonder').style.zIndex = 385;
     onder = kleurlaag('vormonder', (c, plek) => {
       const z = Math.min(DICHTBIJ, Math.max(VER, plek.z)), p = schaal(plek.z); if (!losOp.has(z)) losOp.set(z, new Set([...boom[z].k, ...boom[z].los].filter(t => t.d).map(t => t.d.id))); const los_ = losOp.get(z);
       for (const d of metVorm()) { if (los_.has(d.id)) continue; const g = maatVan(d) * p + 4, u = wx(d.lng) * p - plek.x * 256, w = wy(d.lat) * p - plek.y * 256; if (u + g < 0 || w + g < 0 || u - g > 256 || w - g > 256) continue;
-        const vakken = maaivakken(d); if (!vakken.length) { verfVorm(c, d.config.vorm, plek, kleurVan(d)); continue; } for (const q of vakken) verfVorm(c, q.vorm, plek, kleurVan({ ...d, status: q.stand ?? d.status })); const rest = d.config.vorm.split('!').filter(q => q[0] !== 'V').join('!'); if (rest) verfVorm(c, rest, plek, kleurVan(d)); }
+        const verf = (v, e) => verfVorm(c, v, plek, vulVan(e), .45, laat(e) ? kleurVan(e) : vulVan(e)), vakken = maaivakken(d).length ? maaivakken(d) : d.config.delen ? delenStand(d) : []; if (!vakken.length) { verf(d.config.vorm, d); continue; } for (const q of vakken) verf(q.vorm, deelVan(d, q)); if (!maaivakken(d).length) continue; const rest = d.config.vorm.split('!').filter(q => q[0] !== 'V').join('!'); if (rest) verf(rest, d); }
     }, { minZoom: 11 }).addTo(map);
   }
   const niveau = () => Math.max(VER, Math.min(DICHTBIJ, Math.round(map.getZoom())));
   const pinHtml = d => {
     const pct = !d.beurt && d.value !== undefined && METRICS[TYPES[d.type].primary].unit === '%', rond = pct && d.status !== 'offline' && waarde;
-    return String(html`<span class="ring ${d.status}" data-pin="${d.id}" style="--v:${share(d) * 100}%"><span>${rond ? html`${icon(d.type, 14)}${Math.round(d.value)}` : icon(d.type, 18)}</span>${waarde && !rond && !d.beurt && d.value !== undefined && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
+    return String(html`<span class="ring ${d.status} ${beheerVan(d) && 'soort'}" data-pin="${d.id}" style="--v:${share(d) * 100}%${beheerVan(d) && `;--k:${beheerVan(d)}`}"><span>${rond ? html`${icon(d.type, 14)}${Math.round(d.value)}` : icon(d.type, 18)}</span>${waarde && !rond && !d.beurt && d.value !== undefined && html`<b>${fmt(TYPES[d.type].primary, d.value)}</b>`}</span>`);
   };
   /** Laat een pin of bolletje vanuit (of naar) een ander punt schuiven: zo valt een tros zichtbaar uit elkaar. */
   const schuif = (m, dx, dy, terug) => {

@@ -1,5 +1,7 @@
 import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, fmt, heeftCode, rulesFor } from './shared/types.js';
 import { delenStand } from './shared/maaien.js';
+import { BEHEER, beheerNaam, maten, vinkNamen } from './shared/kenmerk.js';
+import { beheerVelden, leesBeheer, niveauVeld } from './kenmerken.js';
 import { STAAT, dagenVan, gedaan, primair, taakVan } from './shared/beurt.js';
 import { bijVorm } from './shared/vorm.js';
 import { VOL } from './shared/schatting.js';
@@ -292,7 +294,7 @@ function apparaten(el) {
   const update = () => {
     $('#count').textContent = `${S.devices.length} ${S.devices.length === 1 ? 'asset' : 'assets'}`;
     if (q.soort && !present().includes(q.soort)) q.soort = '';
-    const list = S.devices.filter(d => (!q.soort || d.type === q.soort) && (!q.status || d.status === q.status) && `${d.name} ${d.config.nummer ?? ''} ${d.config.merk ?? ''}`.toLowerCase().includes(q.text.toLowerCase()))
+    const list = S.devices.filter(d => (!q.soort || d.type === q.soort) && (!q.status || d.status === q.status) && `${d.name} ${d.config.nummer ?? ''} ${d.config.merk ?? ''} ${beheerNaam(d.type, d.config) ?? ''} ${d.config.uitvoerder ?? ''} ${d.config.bestek ?? ''}`.toLowerCase().includes(q.text.toLowerCase()))
       .sort((a, b) => (q.om ? -1 : 1) * SORT[q.sort](a, b) || SORT.naam(a, b));
     el.querySelectorAll('[data-sort]').forEach(h => h.setAttribute('aria-sort', h.dataset.sort === q.sort ? q.om ? 'descending' : 'ascending' : 'none'));
     put($('#tb'), list.length ? list.slice(0, rijen.n).map(d => html`<tr><td><button class="link" data-act="open" data-id="${d.id}">${icon(d.type)}<span>${d.name}</span></button></td><td class="wide">${TYPES[d.type].label}</td><td><span class="stand">${mini(d)}${cijfer(d) || '–'}</span></td><td>${badge(d.status, d)}</td><td class="wide">${d.status !== 'crit' && etaText(d) || '–'}</td><td class="wide">${d.geleegd ? ago(d.geleegd) : 'nog niet'}</td></tr>`)
@@ -489,13 +491,17 @@ function assetForm(d, type = d?.type) {
       ${t.taak && html`<div class="two"><label>Wat moet er gebeuren?<select name="taak">${Object.entries(TAKEN).map(([k, [l]]) => html`<option value="${k}" ${k === tk && 'selected'}>${l}</option>`)}</select></label>
         <label id="fdagen">Hoe vaak?<select name="dagen">${[...new Set([...TERMIJN, n])].sort((a, b) => a - b).map(x => html`<option value="${x}" ${x === n && 'selected'}>${elke(x).replace('elk', 'Elk')}</option>`)}</select></label></div>
         ${!d?.beurt?.vorige && html`<label id="flaatst">Wanneer is dat voor het laatst gedaan?<input name="laatst" type="date" max="${new Date().toLocaleDateString('sv')}"><small>Weet je het niet, laat het dan leeg. De app telt dan vanaf vandaag.</small></label>`}`}
-      <details class="meergeg" ${d && ['nummer', 'merk', 'jaar', 'staat', 'notitie'].some(k => c[k]) && 'open'}><summary>Meer gegevens</summary>
+      ${t.groep && beheerVelden(type, c)}
+      <details class="meergeg" ${d && ['nummer', 'merk', 'jaar', 'staat', 'niveau', 'uitvoerder', 'bestek', 'notitie'].some(k => c[k]) && 'open'}><summary>Meer gegevens</summary>
         <div class="two"><label>Nummer<input name="nummer" maxlength="60" value="${c.nummer ?? ''}" placeholder="Zoals in je eigen beheer"></label><label>${t.merk ?? 'Merk of type'}<input name="merk" maxlength="80" value="${c.merk ?? ''}" placeholder="${type === 'tree' ? 'Bijvoorbeeld winterlinde' : ''}"></label></div>
         <div class="two"><label>${groen ? 'Geplant in' : 'Geplaatst in'}<input name="jaar" type="number" min="1500" max="${new Date().getFullYear() + 1}" value="${c.jaar ?? ''}" placeholder="Jaartal"></label><label>Staat<select name="staat"><option value="">Niet ingevuld</option>${Object.entries(STAAT).map(([k, l]) => html`<option value="${k}" ${k === c.staat && 'selected'}>${l}</option>`)}</select></label></div>
+        ${niveauVeld(c)}<div class="two"><label>Uitvoerder<input name="uitvoerder" maxlength="80" value="${c.uitvoerder ?? ''}" placeholder="Eigen dienst of aannemer"></label><label>Bestek of contract<input name="bestek" maxlength="80" value="${c.bestek ?? ''}" placeholder="Nummer of post"></label></div>
         <label>Notitie<textarea name="notitie" rows="3" maxlength="500">${c.notitie ?? ''}</textarea></label></details>
       <div class="acts"><button class="btn">${d ? 'Opslaan' : 'Plaatsen'}</button>${d && can('weg') && html`<button type="button" class="btn danger" data-act="deldevice" data-sure data-id="${d.id}">Verwijder asset</button>`}</div></form>`);
   if (!el.open) el.showModal(); el.scrollTop = 0;
   const f = $('[name=taak]', el), zet = () => { const uit = f.value === 'geen'; $('#fdagen').hidden = uit; if ($('#flaatst')) $('#flaatst').hidden = uit; }; if (f) { f.onchange = zet; zet(); }
+  const vaak = $('[name=dagen]', el); let voorstel = d ? null : vaak?.value; if (vaak) vaak.onchange = () => { voorstel = null; }; // alleen bij een nieuwe asset, en alleen zolang je zelf niets koos
+  if (voorstel) el.querySelectorAll('[name=beheer]').forEach(i => { i.onchange = () => { const n = BEHEER[type][i.value]?.[2] ?? t.dagen; if (voorstel !== null && [...vaak.options].some(o => +o.value === n)) vaak.value = voorstel = String(n); }; });
   W.map = makeMap($('#wmap'), S); if (d) W.map.setView([d.lat, d.lng], 18); else if (plaats?.project === P.id) { Object.assign(W, { lat: plaats.lat, lng: plaats.lng }); W.map.setView([W.lat, W.lng], 18); }
   const vlak = toonVorm(W.map, d); if (vlak) W.map.fitBounds(vlak.getBounds(), { padding: [20, 20], maxZoom: 19, animate: false });
   W.set = pickPoint(W.map, W, p => { Object.assign(W, p); });
@@ -531,7 +537,7 @@ const act = {
   exportlijst: () => {
     if (!S.devices.length) return toast('Er zijn nog geen assets');
     const dag = t => t ? new Date(t).toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam' }) : '';
-    csv('assets', ['naam', 'soort', 'nummer', 'merk of soort', 'jaar', 'staat', 'taak', 'om de dagen', 'laatste keer', 'volgende keer', 'breedtegraad', 'lengtegraad', 'notitie'], S.devices.map(d => [d.name, TYPES[d.type].label, d.config.nummer, d.config.merk, d.config.jaar, STAAT[d.config.staat], d.beurt ? taak(d) : d.type === 'bin' ? 'Legen' : '', d.beurt?.dagen, dag(d.geleegd), dag(d.eta), d.lat, d.lng, d.config.notitie]));
+    csv('assets', ['naam', 'soort', 'nummer', 'merk of soort', 'jaar', 'staat', 'taak', 'om de dagen', 'laatste keer', 'volgende keer', 'breedtegraad', 'lengtegraad', 'notitie', 'soort beheer', 'kwaliteitsniveau', 'let op', 'uitvoerder', 'bestek', 'm2', 'meter'], S.devices.map(d => [d.name, TYPES[d.type].label, d.config.nummer, d.config.merk, d.config.jaar, STAAT[d.config.staat], d.beurt ? taak(d) : d.type === 'bin' ? 'Legen' : '', d.beurt?.dagen, dag(d.geleegd), dag(d.eta), d.lat, d.lng, d.config.notitie, beheerNaam(d.type, d.config), d.config.niveau, vinkNamen(d.type, d.config).join(', '), d.config.uitvoerder, d.config.bestek, maten(d.config.vorm).opp, maten(d.config.vorm).lengte]));
   },
   // Bij een bak vraagt de app hoe vol hij is; e.vol is gevuld als dat al gevraagd is. kijk: alleen de stand ingevuld, niet geleegd.
   visit: async e => {
@@ -606,7 +612,7 @@ const form = {
     if (id) { choose(P.id); go(); } else openProject(got.id);
   },
   asset: async f => {
-    const { id, type } = W, g = k => f[k] ? +f[k] : null, body = { name: f.name, lat: W.lat, lng: W.lng, config: { nummer: f.nummer, merk: f.merk, notitie: f.notitie, staat: f.staat, jaar: g('jaar'),
+    const { id, type } = W, g = k => f[k] ? +f[k] : null, body = { name: f.name, lat: W.lat, lng: W.lng, config: { nummer: f.nummer, merk: f.merk, notitie: f.notitie, staat: f.staat, jaar: g('jaar'), ...leesBeheer(f), uitvoerder: f.uitvoerder, bestek: f.bestek,
       ...('vol_dagen' in f && { vol_dagen: g('vol_dagen') }), ...('taak' in f && { taak: f.taak, dagen: g('dagen'), ...(!id && { sinds: Date.now() }), ...(f.laatst && { laatst: Math.min(Date.now(), +new Date(f.laatst + 'T12:00')) }) }) } };
     if (id) { const o = byId(id), v = o?.config.vorm; if (v && (o.lat !== W.lat || o.lng !== W.lng) && !bijVorm(v, W)) body.config.vorm = body.config.bgt = null; // verplaatst: dan klopt het vlak niet meer
       await api('PATCH', '/devices/' + id, body); $('#dialog').close(); toast('Opgeslagen'); await load(); return go(); }

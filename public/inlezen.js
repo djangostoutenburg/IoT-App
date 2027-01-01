@@ -1,6 +1,7 @@
 // Assets uit een bestand halen: kiezen, nakijken en in één keer op de kaart zetten. Het bestand blijft op dit toestel; alleen adressen gaan naar PDOK, om de plek op te zoeken.
 import { GROEPEN, LIJST, TYPES } from './shared/types.js';
 import { limiet } from './shared/abonnement.js';
+import { beheerNaam } from './shared/kenmerk.js';
 import { VELDEN, VELDNAAM, adresKlopt, assets, bereid, dubbel, groepen, namen, spreid } from './shared/inlees.js';
 import { fit, makeMap } from './map.js';
 import { html, put, $, icon, nl, toast } from './ui.js';
@@ -123,14 +124,14 @@ export function inlezen(x) {
     await Promise.all(Array.from({ length: 4 }, async () => { while (delen.length && !fout) { const ids = delen.shift(); try { await x.api('POST', '/devices/terug', { ids }); n += ids.length; } catch (e) { fout = e.message; } const w = $('#inwat', dlg); if (w) { w.textContent = `${nl(n)} van ${nl(tot)}`; $('.inbalk i', dlg).style.width = `${n / tot * 100}%`; } } }));
     s.bezig = false; await x.load().catch(() => {}); x.view?.update?.(); toast(n === tot ? 'Ongedaan gemaakt' : `${nl(n)} van ${nl(tot)} weggehaald. ${fout}`); if (dlg.open && st === s) kies(); else st = null;
   }
-  const KOP = ['Naam', 'Soort', 'Nummer', 'Merk of type', 'Plantjaar of bouwjaar', 'Conditie', 'Straat', 'Huisnummer', 'Postcode', 'Plaats', 'X-coördinaat', 'Y-coördinaat', 'Laatste keer', 'Frequentie', 'Opmerking'];
+  const KOP = ['Naam', 'Soort', 'Nummer', 'Merk of type', 'Plantjaar of bouwjaar', 'Conditie', 'Straat', 'Huisnummer', 'Postcode', 'Plaats', 'X-coördinaat', 'Y-coördinaat', 'Laatste keer', 'Frequentie', 'Opmerking', 'Soort beheer', 'Kwaliteitsniveau', 'Uitvoerder', 'Bestek'];
   function voorbeeld() {
     const { lat, lng } = x.S.at, r = [['Bank bij de vijver', 'Bank', 'goed'], ['Lindeboom', 'Boom', 'matig'], ['Schommel', 'Speeltoestel', 'goed'], ['Afvalbak ingang', 'Prullenbak', 'goed'], ['Lichtmast', 'Lichtmast', 'slecht'], ['Kolk', 'Straatkolk', 'goed'], ['Fietsnietjes', 'Fietsenrek', 'matig'], ['Bloembak', 'Bloembak', 'goed']].map(([n, s, c], i) => `${n} (voorbeeld);${s};V-${i + 1};${c};${(lat + Math.sin(i * .8) * .0011).toFixed(6)};${(lng + Math.cos(i * .8) * .0018).toFixed(6)}`);
     return new File([['Naam;Soort;Nummer;Conditie;Breedtegraad;Lengtegraad', ...r].join('\n')], 'voorbeeldlijst.csv');
   }
   return { act: {
     inlezen: () => { if (x.P.none) return toast('Maak eerst een project'); kies(); }, invoorbeeld: () => lees([voorbeeld()]), inleeg: () => x.csv('lege-lijst', KOP, []), indeel: e => { st.deel = e.dataset.v; tekenLijst(); }, inweer: zoekAdressen, inzet: zet, interug: terug,
-    inzonder: () => x.csv('zonder-plek', KOP, zonder().map(a => [a.name, TYPES[a.type].label, a.config.nummer, a.config.merk, a.config.jaar, a.config.staat, a.vraag, '', '', '', '', '', '', '', a.config.notitie])),
+    inzonder: () => x.csv('zonder-plek', KOP, zonder().map(a => [a.name, TYPES[a.type].label, a.config.nummer, a.config.merk, a.config.jaar, a.config.staat, a.vraag, '', '', '', '', '', '', '', a.config.notitie, beheerNaam(a.type, a.config), a.config.niveau, a.config.uitvoerder, a.config.bestek])),
     inkaart: async () => { const l = st.punten, pr = st.project; dlg.close(); x.openProject(pr); await new Promise(r => setTimeout(r, 350)); if (x.map) fit(x.map, l.length > 3000 ? l.filter((_, i) => i % 5 === 0) : l, 60, 18); },
   } };
 }
