@@ -218,7 +218,7 @@ const kistje = () => ({
   zet: async (soort, id, o) => {
     if (soort === 'fotos' && await bestanden.zet(L.org, id, o.data)) return;
     try { await wacht(F.setDoc(plekVan(soort, id), { ...vul(o), ...(soort === 'borden' && { org: L.org, ...TIJD() }) })); if (soort === 'borden') meteen('b', id, { ...o, org: L.org }); } // al aangekomen bij een eerdere poging? dan is het goed
-    catch (e) { if (e.code !== 'permission-denied' || !['fotos', 'problemen', 'keuringen', 'veeglog'].includes(soort) || !(await F.getDoc(plekVan(soort, id))).exists()) throw e; }
+    catch (e) { if (e.code !== 'permission-denied' || !['fotos', 'problemen', 'keuringen', 'veeglog', 'veegsporen'].includes(soort) || !(await F.getDoc(plekVan(soort, id))).exists()) throw e; }
   },
   wijzig: async (soort, id, o) => { await wacht(F.updateDoc(plekVan(soort, id), { ...vul(o), ...(soort === 'borden' && TIJD()) })); if (soort === 'borden') meteen('b', id, o); },
   weg: async (soort, id) => { if (soort === 'fotos') await bestanden.weg(L.org, id); if (soort !== 'borden') return wacht(F.deleteDoc(plekVan(soort, id))); const batch = F.writeBatch(db); batch.delete(plekVan(soort, id)); briefje(batch, 'b', id); await wacht(batch.commit()); meteen('b', id); },

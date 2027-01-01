@@ -1,5 +1,6 @@
 // De demo op /demo: de echte app met verzonnen gegevens. Alles staat alleen in het geheugen. Ververs je de pagina, dan begint hij opnieuw.
 import { PLEKKEN } from './demo-plekken.js';
+import { SPOOR } from './demo-spoor.js';
 import { VEEG } from './demo-veeg.js';
 import { demoauto } from './demorit.js';
 import { limiet } from './shared/abonnement.js';
@@ -46,8 +47,8 @@ const VRIJ = sessionStorage.getItem('bor-demo') === 'vrij', me = { id: 0, name: 
 let regel = 1; const KOSTEN = { uur: 6500, soorten: { bin: { min: 6, mat: 40, rep: 4500, koop: 65000, jaren: 12 }, tree: { min: 12, mat: 150, rep: 9000, koop: 45000, jaren: 60 }, bank: { min: 20, mat: 500, rep: 8500, koop: 90000, jaren: 15 }, speeltoestel: { min: 45, mat: 1000, rep: 28000, koop: 450000, jaren: 15 } } }; // voorbeeldbedragen, het scherm zegt dat erbij
 // Veegroutes over echte wegen; wie ze veegt, wanneer en hoe ver is verzonnen.
 const veeg = VEEG.map(([naam, gebied, stukken], i) => {
-  const l = leesStukken(stukken), machine = [{ hoe: 'goot', breed: 2, kmu: 8 }, { hoe: 'goot', breed: 1.2, kmu: 5 }, { hoe: 'vlak', breed: 1.2, kmu: 5 }][i], m = rekenen(l, machine), u = TEAM[i], n = Math.floor(l.length * .42), lat = l.reduce((s, q) => s + q.lat, 0) / l.length, lng = l.reduce((s, q) => s + q.lng, 0) / l.length;
-  return { kaart: { id: 700 + i, stukken, gebied, by: WIE, ts: nu }, route: { id: 700 + i, naam: `${naam} (voorbeeld)`, kleur: ['#14803a', '#1565c0', '#b8175c'][i], notitie: i ? '' : 'Bij de school pas na negen uur', dag: dag([0, 1, 4][i]), elke: [7, 14, 7][i], voor: u.id, voor_naam: u.name, machine, n: l.length, meters: Math.round(m.veeg), min: Math.round(m.min), m2: Math.round(m.m2), soorten: Object.keys(m.per).join(''), omtrek: omtrek(l), lat, lng, project: 1, versie: 1, beurt: i ? null : { klaar: pakKlaar(new Set(Array.from({ length: n }, (_, k) => k)), l.length), n, begin: nu - 40 * 6e4, by: u.name }, laatst: nu - 7 * DAG, laatst_by: u.name, by: WIE, ts: nu - 60 * DAG, status: 'open' },
+  const l = leesStukken(stukken), machine = [{ hoe: 'goot', breed: 2, kmu: 8 }, { hoe: 'goot', breed: 1.2, kmu: 5 }, { hoe: 'vlak', breed: 1.2, kmu: 5 }][i], m = rekenen(l, machine), u = TEAM[i], lat = l.reduce((s, q) => s + q.lat, 0) / l.length, lng = l.reduce((s, q) => s + q.lng, 0) / l.length;
+  return { kaart: { id: 700 + i, stukken, gebied, by: WIE, ts: nu }, route: { id: 700 + i, naam: `${naam} (voorbeeld)`, kleur: ['#14803a', '#1565c0', '#b8175c'][i], notitie: i ? '' : 'Bij de school pas na negen uur', dag: dag([0, 1, 4][i]), elke: [7, 14, 7][i], voor: u.id, voor_naam: u.name, machine, n: l.length, meters: Math.round(m.veeg), min: Math.round(m.min), m2: Math.round(m.m2), soorten: Object.keys(m.per).join(''), omtrek: omtrek(l), lat, lng, project: 1, versie: 1, beurt: i ? null : { klaar: SPOOR.klaar, n: SPOOR.n, deel: SPOOR.deel, begin: nu - 40 * 6e4, op: nu - 2 * 6e4, by: u.name }, laatst: nu - 7 * DAG, laatst_by: u.name, by: WIE, ts: nu - 60 * DAG, status: 'open' },
     log: [7, 14, 21].map((d, k) => ({ id: 710 + i * 10 + k, route: 700 + i, project: 1, naam, dag: dag(-d), begin: nu - d * DAG - (m.min + 20 + k * 9) * 6e4, eind: nu - d * DAG, n: k === 1 ? Math.floor(l.length * .9) : l.length, van: l.length, meters: Math.round(m.veeg), notitie: k === 1 ? 'Een straat was afgesloten' : '', by: u.name, ts: nu - d * DAG })) };
 });
 window.borDemo = {
@@ -56,7 +57,7 @@ window.borDemo = {
   keep: {
     next: 5000, kosten: KOSTEN, eerder, instel: { resultaat: { vast: 2, km: null, min: null, liter: null, maanden: {} } }, team: TEAM, devices, visits, projects: [{ id: 1, kind: 'wijk', name: 'Voorbeeldwijk', lat: PLEK[0], lng: PLEK[1], zoom: 15 }],
     zaken: {
-      veegroutes: veeg.map(v => v.route), veegkaarten: veeg.map(v => v.kaart), veeglog: veeg.flatMap(v => v.log),
+      veegroutes: veeg.map(v => v.route), veegkaarten: veeg.map(v => v.kaart), veegsporen: [{ id: 700, route: 700, uid: String(veeg[0].route.voor), spoor: SPOOR.spoor, begin: veeg[0].route.beurt.begin, op: veeg[0].route.beurt.op, by: veeg[0].route.voor_naam, ts: nu }], veeglog: veeg.flatMap(v => v.log),
       momenten: [1, 2, 3, 4, 5, 6, 7, 8].flatMap(n => { const d = new Date(nu); d.setDate(d.getDate() + n); return [0, 6].includes(d.getDay()) ? [] : [600, 630, 840, 870].map(m => ({ ts: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime(), uid: '', ticket: '' })); }),
       tickets: [{ id: 't1', uid: '0', soort: 'vraag', titel: 'Kunnen we ook lantaarnpalen toevoegen?', tel: '', toestel: '', orgnaam: org.name, naam: me.name, email: me.email, status: 'antwoord', gelezen: false, ts: nu - DAG, laatst: nu - 2 * 36e5, berichten: [{ van: 'klant', naam: me.name, tekst: 'We willen ook onze lantaarnpalen bijhouden. Kan dat?', ts: nu - DAG }, { van: 'bor', naam: 'Hulp', tekst: 'Ja, kies bij Asset plaatsen voor Lichtmast. Je kunt ze ook in één keer overnemen van de kaart.', ts: nu - 2 * 36e5 }] }],
       keuringen: devices.filter(d => ['speeltoestel', 'zandbak', 'sport'].includes(d.type)).flatMap((d, i) => i % 7 === 6 ? [] : [[i % 5 === 3 ? 41 : 4 + i * 3 % 22, 'visueel'], [30 + i * 5 % 55, 'functie'], [120 + i * 17 % 200, 'jaar']].map(([n, soort], j) => {

@@ -3,6 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { Timestamp } from 'firebase-admin/firestore';
 import { WEKEN, nieuwStil, telling } from './shared/gebruik.js';
 import { BEWAAR_FOTO } from './shared/foto.js';
+import { BEWAAR_SPOOR } from './shared/spoor.js';
 
 const DAG = 864e5, tel = async q => (await q.count().get()).data().count, moment = n => Timestamp.fromMillis(n);
 /** Wanneer iedereen de app het laatst opende. Dat weet Firebase van het inloggen; op de telefoon blijft iemand ingelogd, maar de sleutel wordt elk uur dat je hem gebruikt vernieuwd. */
@@ -20,7 +21,7 @@ export async function telAlles(db, nu = Date.now()) {
   const [orgs, users] = await Promise.all([db.collection('orgs').get(), db.collection('users').select('org', 'uit').get()]), gezien = await gezienVan(users.docs.map(u => u.id)), nieuw = {}, namen = {};
   for (const o of orgs.docs) try { // gaat het bij één bedrijf mis, dan tellen de andere gewoon mee
     nieuw[o.id] = await eenBedrijf(o, users.docs.filter(u => u.data().org === o.id && !u.data().uit).map(u => u.id), gezien, nu); namen[o.id] = o.data().name;
-    const weg = await o.ref.collection('fotos').where('ts', '<', moment(nu - BEWAAR_FOTO)).limit(200).get(); if (!weg.empty) { const b = db.batch(); weg.docs.forEach(d => b.delete(d.ref)); await b.commit(); }
+    for (const [soort, lang] of [['fotos', BEWAAR_FOTO], ['veegsporen', BEWAAR_SPOOR]]) { const weg = await o.ref.collection(soort).where('ts', '<', moment(nu - lang)).limit(200).get(); if (!weg.empty) { const b = db.batch(); weg.docs.forEach(d => b.delete(d.ref)); await b.commit(); } }
   } catch (e) { console.warn('Tellen', o.id, e.message); if (oud?.orgs[o.id]) nieuw[o.id] = oud.orgs[o.id]; }
   await ref.set({ ts: nu, orgs: nieuw }); const dicht = new Set(orgs.docs.filter(o => o.data().dicht || o.data().tot && o.data().tot < nu).map(o => o.id));
   return nieuwStil(oud?.orgs, nieuw, nu).filter(id => !dicht.has(id)).map(id => ({ id, naam: namen[id], g: nieuw[id] }));

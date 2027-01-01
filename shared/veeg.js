@@ -1,5 +1,6 @@
 // Veegroutes: welke wegen er in een gebied liggen (BGT, laag wegdeel), hoe lang het vegen duurt, wie het doet en wat er al schoon is.
 // Een route is een licht document (naam, wie, wanneer, voortgang) met de vormen van alle stukken weg in een apart document 'veegkaarten', want dat kan groot zijn.
+import { isSpoor } from './spoor.js';
 import { isBgtId, punt } from './bgt.js';
 import { BUITEN, inVlak, perkVan } from './gebied.js';
 import { dagVan, isDag, plusDag, tussenDagen } from './plan.js';
@@ -22,7 +23,7 @@ export const WEGEN = {
 /** Waarmee je veegt: breedte in meters en snelheid tijdens het vegen in km per uur. Dit zijn schattingen; je past ze zelf aan. */
 export const MACHINES = { klein: ['Kleine veegmachine', 1.5, 6], middel: ['Middelgrote veegmachine', 2, 8], groot: ['Grote veegwagen', 2.4, 10], hand: ['Met de hand', 1, 1.5] };
 export const HERHAAL = [[0, 'Eén keer'], [7, 'Elke week'], [14, 'Elke 2 weken'], [28, 'Elke 4 weken'], [42, 'Elke 6 weken'], [91, 'Elk kwartaal'], [182, 'Elk half jaar'], [365, 'Elk jaar']];
-export const MAX_STUKKEN = 8000, MAX_TEKST = 900000, MAX_VAKKEN = 170, GENOEG = .8, TEHARD = 5.5; // sneller dan 20 km/u is rijden, geen vegen
+export const MAX_STUKKEN = 8000, MAX_TEKST = 900000, MAX_VAKKEN = 170, GENOEG = .8;
 const M = 111195, rad = Math.PI / 180, need = (ok, msg) => { if (!ok) throw new Error(msg); };
 
 /* ---------- wegen ophalen ---------- */
@@ -96,35 +97,11 @@ export function omtrek(l) {
 /** De volgende keer: vanaf de geplande dag steeds een periode verder, tot na vandaag. Zo blijft een maandagronde op maandag. */
 export function volgendeDag(dag, elke, vandaag = dagVan(Date.now())) { if (!elke) return dag; let d = plusDag(dag, elke); while (tussenDagen(vandaag, d) <= 0) d = plusDag(d, elke); return d; }
 /** Waar een route staat: bezig, telaat, vandaag, straks of klaar (één keer, en gedaan). over: hoeveel dagen het nog duurt. */
+/** Hoe ver de beurt is, in procenten. */
+export const verVan = r => r.beurt ? r.beurt.deel ?? Math.floor(r.beurt.n / r.n * 100) : 0;
 export function standVan(r, vandaag = dagVan(Date.now())) { const over = tussenDagen(vandaag, r.dag); if (r.beurt) return { s: 'bezig', over }; if (!r.elke && r.laatst) return { s: 'klaar', over }; return { s: over < 0 ? 'telaat' : over ? 'straks' : 'vandaag', over }; }
 /** Wie deze route mag rijden: wie hem heeft, wie het werk verdeelt, en als hij van niemand is wie zelf rondes mag kiezen. */
 export const magVegen = (me, r) => heeft(me, 'werk') && (String(r.voor) === String(me.id) || heeft(me, 'ronde') || !r.voor && heeft(me, 'vrij'));
-
-/* ---------- bijhouden waar je hebt geveegd ---------- */
-/** Volgt de gps en zegt welke stukken schoon zijn. Alleen het stuk waar je op rijdt telt, zodat de stoep ernaast niet meedoet. Een brede rijbaan moet twee keer: heen en terug, of later nog eens. */
-export function veger(stukken, m, klaar = new Set()) {
-  if (!stukken.length) return { rijd: () => [], deel: () => 0, bij: () => -1, klaar }; const [y0, x0] = [stukken[0].lat, stukken[0].lng], kx = Math.cos(y0 * rad) * M, C = 25, vak = new Map(), xy = (lat, lng) => [(lng - x0) * kx, (lat - y0) * M], sl = (x, y) => (x + 5e5) * 1e6 + y + 5e5, info = stukken.map(() => null);
-  stukken.forEach((q, i) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [la, ln] of q.ringen[0]) { const [x, y] = xy(la, ln); a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); } for (let x = Math.floor((a - 6) / C); x <= (c + 6) / C; x++) for (let y = Math.floor((b - 6) / C); y <= (d + 6) / C; y++) { const s = sl(x, y); (vak.get(s) ?? vak.set(s, []).get(s)).push(i); } });
-  /** Punten langs de rand van een stuk, elke 4 meter. Pas maken als je er rijdt. */
-  const van = i => { if (info[i]) return info[i]; const p = [], r = stukken[i].ringen[0]; r.forEach((a, n) => { const [ax, ay] = xy(...a), [bx, by] = xy(...r[(n + 1) % r.length]), k = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 4)); for (let j = 0; j < k; j++) p.push([ax + (bx - ax) * j / k, ay + (by - ay) * j / k]); }); return info[i] = { p, n: new Uint8Array(p.length), t: new Float64Array(p.length), h: new Float32Array(p.length), nodig: Math.min(2, WEGEN[stukken[i].s].rij ? keren(stukken[i], m) : 1) }; };
-  const rand = (i, x, y) => { let best = 1e9; const r = stukken[i].ringen[0]; for (let n = 0; n < r.length; n++) { const [ax, ay] = xy(...r[n]), [bx, by] = xy(...r[(n + 1) % r.length]), dx = bx - ax, dy = by - ay, g = dx * dx + dy * dy, t = g ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / g)) : 0; best = Math.min(best, Math.hypot(ax + dx * t - x, ay + dy * t - y)); } return best; };
-  /** Het stuk waar deze plek op ligt, of anders het dichtstbijzijnde binnen 6 meter. */
-  const op = (x, y) => { let wie = -1, ver = 6; for (const i of vak.get(sl(Math.floor(x / C), Math.floor(y / C))) ?? []) { const la = y0 + y / M, ln = x0 + x / kx; if (binnenRing(stukken[i].ringen[0], [la, ln])) return i; const d = rand(i, x, y); if (d < ver) { ver = d; wie = i; } } return wie; };
-  const deel = i => { const f = info[i]; if (klaar.has(i)) return 1; if (!f) return 0; let n = 0; for (const v of f.n) n += Math.min(v, f.nodig); return n / (f.n.length * f.nodig); };
-  return {
-    klaar, deel, bij: p => op(...xy(...p)),
-    /** Van a naar b gereden, beide [lat, lng]; t in milliseconden. Geeft de nummers van de stukken die nu net schoon zijn. */
-    rijd(a, b, t) {
-      const [ax, ay] = xy(...a), [bx, by] = xy(...b), lang = Math.hypot(bx - ax, by - ay), koers = Math.atan2(bx - ax, by - ay), n = Math.max(1, Math.ceil(lang / 3)), uit = [];
-      for (let j = 1; j <= n; j++) {
-        const x = ax + (bx - ax) * j / n, y = ay + (by - ay) * j / n, i = op(x, y); if (i < 0 || klaar.has(i)) continue; const f = van(i), R = Math.min(14, Math.max(stukken[i].b, m.breed) + 2);
-        f.p.forEach(([u, v], k) => { if (Math.hypot(u - x, v - y) > R) return; if (!f.n[k]) { f.n[k] = 1; f.t[k] = t; f.h[k] = koers; } else if (f.n[k] < f.nodig) { const om = Math.cos(koers - f.h[k]) < -.5; if (t - f.t[k] > (om ? 5000 : 60000)) f.n[k]++; } });
-        let g = 0; for (const v of f.n) if (v >= f.nodig) g++; if (g >= f.n.length * GENOEG) { klaar.add(i); uit.push(i); }
-      }
-      return uit;
-    },
-  };
-}
 
 /* ---------- opslaan ---------- */
 const getal = (v, van, tot, wat) => { v = Number(v); need(Number.isFinite(v) && v >= van && v <= tot, `${wat}: kies ${van} tot ${tot}`.replaceAll('.', ',')); return v; }, tekst = (v, max, wat) => { v = String(v ?? '').trim(); need(v.length <= max, `${wat} is te lang, houd het onder ${max} tekens`); return v; };
@@ -148,11 +125,17 @@ function pasIn(k, voor, naam, l) {
 }
 const vind = (k, id) => { const r = k.open('veegroutes').find(y => String(y.id) === id); need(r, 'Deze route bestaat niet meer'); return r; };
 const mijnRoute = (k, id) => { const r = vind(k, id); need(magVegen(k.me, r), 'Deze route is van een collega'); return r; }, klaarIn = (v, n) => { need(typeof v === 'string' && v.length <= Math.ceil(n / 6) && /^[\w-]*$/.test(v), 'De voortgang is niet te lezen'); return leesKlaar(v, n); };
+/** Hoeveel procent er is gedaan. Eén kant van een straat telt voor de helft, dus dat is niet altijd het aantal stukken. */
+const deelIn = (v, klaar, r) => klaar.size >= r.n ? 100 : Math.max(0, Math.min(99, Math.round(Number.isFinite(v) ? v : klaar.size / r.n * 100)));
+async function zetSpoor(k, id, r, spoor, begin, vast) { need(isSpoor(spoor), 'Het spoor is niet te lezen'); const o = { route: r.id, uid: String(k.me.id), spoor, begin, op: Date.now(), by: k.me.name, ts: k.NU }; const er = await k.een('veegsporen', id).catch(() => true); if (er && vast) return; // al aangekomen bij een eerdere poging
+  await (er ? k.wijzig('veegsporen', id, o) : k.zet('veegsporen', id, o)); }
 const inzien = (k, id) => { const r = vind(k, id); need(heeft(k.me, 'zteam|ronde') || !r.voor || String(r.voor) === String(k.me.id), 'Deze route is van een collega'); return r; };
 
 export const veegRoutes = [
   ['GET', /^\/veegroutes\/(\d+)\/kaart$/, 'zronde', async (k, id) => { inzien(k, id); const r = await k.een('veegkaarten', id); need(r, 'De kaart van deze route is er niet meer'); return { stukken: r.stukken, gebied: JSON.parse(r.gebied || '[]') }; }],
   ['GET', /^\/veegroutes\/(\d+)\/log$/, 'zronde', async (k, id) => { inzien(k, id); return zonderNamen(k.me, (await k.van('veeglog', Number(id), 'route')).sort((a, b) => b.ts - a.ts).slice(0, 60)); }],
+  // Het spoor: waar is er gereden. Van de beurt van nu (zonder nummer), of van een eerdere beurt uit het logboek.
+  ['GET', /^\/veegroutes\/(\d+\/spoor(?:\/\d+)?)$/, 'zronde', async (k, pad) => { const [id, , log] = pad.split('/'), r = inzien(k, id), s = await k.een('veegsporen', log ?? id); if (!s || String(s.route) !== String(r.id) || !log && s.begin !== r.beurt?.begin) return { spoor: '', begin: 0, ts: 0 }; need(String(s.uid) === String(k.me.id) || heeft(k.me, 'zteam|ronde'), 'Dit spoor is van een collega'); return { spoor: s.spoor, begin: s.begin, ts: s.op }; }],
   ['POST', /^\/veegroutes$/, 'ronde', async (k, _, b) => {
     need(k.projects().some(p => p.id === b.project), 'Project niet gevonden'); need(k.open('veegroutes').length < 300, 'Er zijn al 300 veegroutes. Verwijder er eerst een paar'); const r = routeIn(b), { l, kaart, licht } = kaartIn(b, r); pasIn(k, r.voor, r.voor_naam, l); const id = k.id();
     await k.zet('veegkaarten', id, { ...kaart, by: k.me.name, ts: k.NU }); // eerst de kaart: gaat het daarna mis, dan staat er geen route zonder wegen
@@ -166,12 +149,14 @@ export const veegRoutes = [
   }],
   // Onderweg: hoe ver je bent, zodat de planner live meekijkt en je later verder kunt.
   ['POST', /^\/veegroutes\/(\d+)\/stand$/, 'werk', async (k, id, b) => {
-    const r = mijnRoute(k, id), klaar = klaarIn(b.klaar, r.n); need(b.versie === r.versie, 'Deze route is intussen aangepast. Open hem opnieuw.'); await k.wijzig('veegroutes', id, { beurt: klaar.size || b.start ? { klaar: pakKlaar(klaar, r.n), n: klaar.size, begin: Number.isFinite(b.begin) ? Math.min(Date.now(), Math.round(b.begin)) : Date.now(), by: k.me.name } : null }); return { ok: true };
+    const r = mijnRoute(k, id), klaar = klaarIn(b.klaar, r.n); need(b.versie === r.versie, 'Deze route is intussen aangepast. Open hem opnieuw.'); const begin = Number.isFinite(b.begin) ? Math.min(Date.now(), Math.round(b.begin)) : Date.now();
+    if (b.spoor) await zetSpoor(k, id, r, b.spoor, begin); // eerst het spoor: wie meekijkt haalt het op zodra de route verandert
+    await k.wijzig('veegroutes', id, { beurt: klaar.size || b.start || b.spoor ? { klaar: pakKlaar(klaar, r.n), n: klaar.size, begin, by: k.me.name, deel: deelIn(b.deel, klaar, r), op: Date.now() } : null }); return { ok: true };
   }],
   ['POST', /^\/veegroutes\/(\d+)\/klaar$/, 'werk', async (k, id, b) => {
-    const r = mijnRoute(k, id), klaar = klaarIn(b.klaar, r.n), nu = Math.min(Date.now(), b.op ?? Date.now()), nr = /^\d{1,17}$/.test(b.id ?? '') ? Number(b.id) : k.id(); need(b.versie === r.versie, 'Deze route is intussen aangepast. Open hem opnieuw.'); need(klaar.size, 'Er is nog niets geveegd');
-    await k.zet('veeglog', nr, { route: r.id, project: r.project, naam: r.naam, dag: dagVan(nu), begin: Number.isFinite(b.begin) ? Math.min(nu, Math.round(b.begin)) : nu, eind: nu, n: klaar.size, van: r.n, meters: Math.max(0, Math.min(r.meters, Math.round(Number(b.meters) || 0))), notitie: tekst(b.notitie, 300, 'De notitie'), by: k.me.name, ts: k.NU });
+    const r = mijnRoute(k, id), klaar = klaarIn(b.klaar, r.n), nu = Math.min(Date.now(), b.op ?? Date.now()), nr = /^\d{1,17}$/.test(b.id ?? '') ? Number(b.id) : k.id(); need(b.versie === r.versie, 'Deze route is intussen aangepast. Open hem opnieuw.'); need(klaar.size || b.spoor, 'Er is nog niets geveegd'); if (b.spoor) await zetSpoor(k, nr, r, b.spoor, Number.isFinite(b.begin) ? Math.round(b.begin) : nu, true);
+    await k.zet('veeglog', nr, { route: r.id, project: r.project, naam: r.naam, dag: dagVan(nu), begin: Number.isFinite(b.begin) ? Math.min(nu, Math.round(b.begin)) : nu, eind: nu, n: klaar.size, van: r.n, deel: deelIn(b.deel, klaar, r), spoor: !!b.spoor, meters: Math.max(0, Math.min(r.meters, Math.round(Number(b.meters) || 0))), notitie: tekst(b.notitie, 300, 'De notitie'), by: k.me.name, ts: k.NU });
     await k.wijzig('veegroutes', id, { beurt: null, laatst: nu, laatst_by: k.me.name, dag: volgendeDag(r.dag, r.elke, dagVan(nu)) }); return { ok: true };
   }],
-  ['DELETE', /^\/veegroutes\/(\d+)$/, 'ronde', async (k, id) => { const r = vind(k, id); need(!k.perk || k.perk(r), BUITEN); await k.weg('veegroutes', id); await k.weg('veegkaarten', id); return { ok: true }; }],
+  ['DELETE', /^\/veegroutes\/(\d+)$/, 'ronde', async (k, id) => { const r = vind(k, id); need(!k.perk || k.perk(r), BUITEN); await k.weg('veegroutes', id); await k.weg('veegkaarten', id); if (await k.een('veegsporen', id)) await k.weg('veegsporen', id); return { ok: true }; }],
 ];
