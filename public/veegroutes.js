@@ -288,7 +288,7 @@ export function veegroutes(x) {
     /** Boven het 3D-beeld: hoe het met de linker- en de rechterkant staat, zoals jij ze ziet. Je rijdt rechts, dus de kant waar je veegt is rechts. */
     function kantjes() {
       const k = cabDoos?.querySelector('.ckant'); if (!k) return; const op = v.nu.u && (aan || spel), ander = op && v.nu.kant && v.andere();
-      renew(k, spel && (spel.wat !== 1 || !op) ? html`<p>${spel.zoekt ? 'De rit uitzetten…' : spel.wat === 2 ? 'Omkeren voor de andere kant' : 'Onderweg naar de volgende straat'}</p>` : !op ? hard && aan ? html`<p class="hard">Te snel, dit telt niet</p>` : html`<p>${aan || spel ? 'Rijd naar een blauwe weg' : 'Druk op start en ga vegen'}</p>` : !v.nu.kant ? html`<p class="nu">${icon('veeg', 19)}Je veegt de hele breedte</p>` : html`<p class="${ander ? 'goed' : ''}"><b>Links</b>${ander ? html`${icon('check', 17)}Schoon` : 'Moet nog'}</p><p class="nu"><b>Rechts</b>${icon('veeg', 17)}Veeg je nu</p>`);
+      renew(k, spel && (spel.wat !== 1 || !op) ? html`<p>${spel.zoekt ? 'De rit uitzetten…' : spel.wat === 2 ? 'Omkeren voor de andere kant' : spel.wat ? 'Je veegt nu' : 'Onderweg naar de volgende straat'}</p>` : !op ? hard && aan ? html`<p class="hard">Te snel, dit telt niet</p>` : html`<p>${aan || spel ? 'Rijd naar een blauwe weg' : 'Druk op start en ga vegen'}</p>` : !v.nu.kant ? html`<p class="nu">${icon('veeg', 19)}Je veegt de hele breedte</p>` : html`<p class="${ander ? 'goed' : ''}"><b>Links</b>${ander ? html`${icon('check', 17)}Schoon` : 'Moet nog'}</p><p class="nu"><b>Rechts</b>${icon('veeg', 17)}Veeg je nu</p>`);
     }
     async function wisselBeeld(wil = !cabDoos) {
       cab?.weg(); cabDoos?.remove(); cab = cabDoos = null; if (wil) {

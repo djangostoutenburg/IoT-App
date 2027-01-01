@@ -128,3 +128,4 @@ body.demo #dialog[open]{inset:0 0 auto;margin:calc(var(--boven) + 10px) auto 0;m
 body:has(#demobalk) .cabine .ckant{top:calc(68px + var(--boven,0px))}
 .czicht{bottom:62px}
 .cabine .cuitleg{bottom:50px}.cabine .czicht{bottom:82px;right:14px}
+.v-navigeer:has(.cabine)::before{display:none}

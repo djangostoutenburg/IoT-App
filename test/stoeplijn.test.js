@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { stoeplijnen } from '../public/stoeplijn.js';
+import { WEG } from '../public/rijvlak.js';
+const blok = (x0, y0, x1, y1) => ({ k: WEG, stof: '', hoog: 0, ringen: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], doos: [x0, y0, x1, y1] }), stukken = u => { const l = []; let i = 0; for (const e of u.eind) { const r = []; for (; i < e; i++) r.push([u.p[i * 2], u.p[i * 2 + 1], u.o[i], u.kant[i], u.s[i]]); l.push(r); } return l; };
+
+test('langs een rechte straat loopt links en rechts één ononderbroken lijn, even ver van de stoep', () => {
+  const l = stukken(stoeplijnen([0, 0, 100, 40], [blok(-20, 17, 120, 23)], [], [{ p: [[-20, 20], [120, 20]], b: 6, twee: true }])); assert.equal(l.length, 2);
+  for (const r of l) { assert.ok(r.length > 90); const k = r[0][3]; for (const [, y, , kant] of r) { assert.equal(kant, k); assert.ok(Math.abs(y - (k > 0 ? 18.15 : 21.85)) < .25, 'y ' + y); } assert.equal(Math.sign(r.at(-1)[0] - r[0][0]), k, 'de stoep ligt rechts van de rijrichting'); }
+});
+test('de lijn gaat de hoek om zonder onderbreking, knik of sprong', () => {
+  const l = stukken(stoeplijnen([0, 0, 100, 100], [blok(-5, 47, 53, 53), blok(47, -5, 53, 53)], [], [{ p: [[-5, 50], [50, 50]], b: 6, twee: true }, { p: [[50, 50], [50, -5]], b: 6, twee: true }])); assert.equal(l.length, 2);
+  for (const r of l) { assert.deepEqual([...new Set(r.map(q => q[2]))].sort(), [0, 1]); for (let i = 2; i < r.length; i++) { const [a, b, c] = [r[i - 2], r[i - 1], r[i]], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]], d = Math.hypot(...v); assert.ok(d > .5 && d < 1.3, 'stap ' + d); assert.ok((u[0] * v[0] + u[1] * v[1]) / d / Math.hypot(...u) > .8, 'knik'); } }
+});
+test('een zijstraat die niet in de route zit, krijgt geen lijn', () => {
+  const l = stukken(stoeplijnen([0, 0, 100, 100], [blok(-5, 47, 105, 53), blok(47, 50, 53, 105)], [], [{ p: [[-5, 50], [105, 50]], b: 6, twee: true }])); assert.ok(l.length === 3); for (const r of l) for (const [, y] of r) assert.ok(y < 56.5, 'y ' + y);
+});
