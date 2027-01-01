@@ -5,6 +5,7 @@ import { html, put, renew, raw, $, icon, bak, stand, cijfer, bron, herkomst, opD
 import { makeMap, markers, fit, randkleur } from './map.js';
 import { maaibaar, maaivakken } from './shared/maaien.js';
 import { zoeker } from './zoek.js';
+import { leesVorm } from './shared/vorm.js';
 import { filtervak, kaartfilter } from './filter.js';
 import { wisser } from './wissen.js';
 import { gebiedLaag, kaderVan } from './gebieden.js';
@@ -43,7 +44,7 @@ export function thuis(x) {
     put(el, html`<div id="map"></div>${!n && html`<button class="tklap eerst" id="tklap" data-act="tklap" aria-expanded="false" aria-controls="paneel"><span>${leegkop()}</span>${icon('down', 18)}</button>
       <section class="paneel" id="paneel"><button class="iconbtn tsluit" data-act="tklap" aria-label="Sluiten">${icon('x', 20)}</button>${leeg()}</section>`}<div id="tkaart"></div>`);
     const magWis = n > 0 && x.can('beheerder') && !x.PRE; let wis = null;
-    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); wis?.open(false); lagen.open(); }), wis: magWis && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(false); wis.open(); }), zoek: () => zoekt(), bgt: x.can('plaats') && !x.S.org.zonder?.includes('bgt') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); wis?.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
+    const map = x.map = makeMap($('#map'), x.S, { all: () => f.zien(x.S.devices), pad: () => ruimte(), zoom: 'topright', filter: n > 0 && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); wis?.open(false); lagen.open(); }), wis: magWis && (() => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(false); wis.open(); }), zoek: () => { gekozen = null; toon(); if (basis.aan()) basis.open(false); lagen.open(false); wis?.open(false); zoekt(); }, bgt: x.can('plaats') && !x.S.org.zonder?.includes('bgt') && !x.P.none && (() => { gekozen = null; toon(); lagen.open(false); wis?.open(false); basis.open(); }) }), zoekt = zoeker(map, el), draw = markers(map, id => kies(id, false)); if (tel) randkleur(map); const pinnen = x.problemen(map);
     const basis = bgt(map, el, x, f.laatZien), lagen = filtervak(el, x, f, () => update()), eigen = x.eigenGebied(), perk = gebiedLaag(map, { buitenDof: eigen }); wis = magWis ? wisser(map, el, x, () => f.zien(x.S.devices)) : null; let perkWas = ''; // wie zelf een gebied heeft, ziet altijd waar het ophoudt
     const perken = () => { const l = eigen || f.lees().perk ? x.S.gebieden ?? [] : [], k = l.map(g => g.id + g.kleur + g.delen.map(d => d.vorm.length + d.vorm.slice(0, 30))).join(); if (k !== perkWas) { perkWas = k; perk(l); } };
     // Bij het openen de hele stad in beeld, of de zoom die bij het project is ingesteld.
@@ -55,10 +56,17 @@ export function thuis(x) {
       const z = Math.max(map.getZoom(), zoom), r = ruimte(), s = map.getSize(), dx = (r.paddingTopLeft[0] - r.paddingBottomRight[0]) / 2, dy = (r.paddingTopLeft[1] - r.paddingBottomRight[1]) / 2;
       const c = map.unproject(map.project([d.lat, d.lng], z).subtract([dx, dy]), z); s.x && map.flyTo(c, z, { duration: .6 });
     }
+    /** Een grasveld of haag: zorg dat de hele vorm in beeld is, naast of boven het kaartje. Staat hij er al goed op, dan blijft de kaart staan. */
+    function toonVlak(d) {
+      const p = leesVorm(d.config.vorm)?.flatMap(v => v.ringen[0]), s = map.getSize(); if (!p?.length || !s.x) return toonBij(d, 16); const b = L.latLngBounds(p), v = $('#tkaart')?.firstElementChild?.getBoundingClientRect(), k = $('#map').getBoundingClientRect();
+      const vrij = tel ? [20, 110, s.x - 80, Math.max(190, (v ? v.top - k.top : s.y) - 24)] : [60, 110, Math.min(s.x - 80, v ? v.left - k.left - 30 : s.x), s.y - 50], a = map.latLngToContainerPoint(b.getNorthWest()), c = map.latLngToContainerPoint(b.getSouthEast());
+      if (a.x >= vrij[0] && a.y >= vrij[1] && c.x <= vrij[2] && c.y <= vrij[3] && Math.hypot(c.x - a.x, c.y - a.y) > 130) return;
+      map.flyToBounds(b, { paddingTopLeft: [vrij[0], vrij[1]], paddingBottomRight: [s.x - vrij[2], s.y - vrij[3]], maxZoom: 18, duration: .7 });
+    }
     function kies(id, vlieg = true) {
       if (basis.aan()) basis.open(false); lagen.open(false); const doel = x.byId(id); if (doel) f.laatZien(doel); gekozen = id; update();
       const d = x.byId(id); if (!d) return;
-      if (vlieg || tel) toonBij(d, vlieg ? 16 : 0);
+      if (d.config?.vorm) toonVlak(d); else if (vlieg || tel) toonBij(d, vlieg ? 16 : 0);
       haal(d);
     }
     async function haal(d) {
@@ -74,7 +82,7 @@ export function thuis(x) {
     function update() {
       if (!!x.S.devices.length !== !!n || x.P.id !== project) return x.go();
       const zie = f.zien(x.S.devices); if (gekozen && !zie.some(d => d.id === gekozen)) gekozen = null; // bijvoorbeeld net geleegd terwijl je alleen volle bakken ziet
-      draw(zie, true); pinnen(); perken(); basis.update(); lagen.update(); wis?.update();
+      draw(zie, true, f.lees().vlak); pinnen(); perken(); basis.update(); lagen.update(); wis?.update();
       toon();
     }
     map.on('click', () => uit && klap(false)); el.onkeydown = e => { if (e.key === 'Escape' && uit) klap(false); };

@@ -108,14 +108,14 @@ function bolletje(t) {
 /** Alle assets op de kaart. Tekent alleen wat in beeld is, en neemt samen wat te dicht op elkaar staat. Geeft een functie die de lijst zet; .kies(id) houdt één asset altijd los en groot. */
 export function markers(map, onClick) {
   const have = new Map(), datums = L.layerGroup().addTo(map), rustig = matchMedia('(prefers-reduced-motion: reduce)'), muis = matchMedia('(hover: hover)').matches;
-  let doek, straks, lijst = [], waarde = false, boom = trossen([]), gekozen = null, nu = null, kader = null, waaier = null, los = false;
+  let doek, straks, lijst = [], waarde = false, boom = trossen([]), gekozen = null, alles = false, uitTros = [], nu = null, kader = null, waaier = null, los = false;
   map.on('unload', () => { los = true; cancelAnimationFrame(straks); });
   /** Op elk grasveld dat groot genoeg in beeld is staat wanneer het gemaaid is. */
   function wanneer() {
     datums.clearLayers(); const z = map.getZoom(), b = map.getBounds(); let n = 0; if (z < 15 || map.rijdt) return;
-    for (const m of have.values()) for (const v of m.vakken ?? []) {
+    for (const m of [...have.values(), ...getoond.values()]) for (const v of m.vakken ?? []) {
       const k = v.laag.getBounds(); if (n > 80 || !b.intersects(k)) continue; const p = map.project(k.getNorthWest(), z), q = map.project(k.getSouthEast(), z); if (q.x - p.x < (m.vakken.length > 1 ? 92 : 74) || q.y - p.y < 26) continue; n++;
-      const c = v.laag.getCenter?.() ?? k.getCenter(), pin = m.getElement()?.querySelector('.hot') && map.project(c, z).distanceTo(map.project(m.getLatLng(), z)) < 60, tekst = (m.vakken.length > 1 ? `Vak ${v.nr}: ` : q.x - p.x > 170 ? 'Gemaaid ' : '') + (v.ts ? opDag(v.ts) : 'nog niet'); // onder het gekozen icoon, niet eronder verstopt
+      const c = v.laag.getCenter?.() ?? k.getCenter(), pin = (m.getElement ? m.getElement()?.querySelector('.hot') : have.has(m.id)) && map.project(c, z).distanceTo(map.project((m.getElement ? m : have.get(m.id)).getLatLng(), z)) < 60, tekst = (m.vakken.length > 1 ? `Vak ${v.nr}: ` : q.x - p.x > 170 ? 'Gemaaid ' : '') + (v.ts ? opDag(v.ts) : 'nog niet'); // onder het gekozen icoon, niet eronder verstopt
       L.marker(c, { interactive: false, keyboard: false, zIndexOffset: -500, icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0], html: String(html`<span class="maaidag ${v.stand ?? ''} ${pin ? 'lager' : ''}">${v.stand === 'fris' && icon('check', 14)}${tekst}</span>`) }) }).addTo(datums);
     }
   }
@@ -132,11 +132,17 @@ export function markers(map, onClick) {
     else m.vorm = vormLaag(v, vormStijl(d), { renderer: doek });
     m.vorm?.addTo(map).on('click', () => onClick(d.id));
   };
-  /* Zit een vlak in een bolletje, dan blijft het toch gekleurd op de kaart staan. */
+  /* Standaard is elk vlak een knop, net als de rest. Pas als je de knop indrukt zie je de vorm. Een bolletje laat de vormen zien die erin zitten, als het er niet te veel zijn. */
+  const getoond = new Map();
+  function toonVlakken() {
+    const wil = new Set(alles ? [] : [...uitTros, gekozen].filter(id => id !== null)); for (const [id, o] of getoond) if (!wil.has(id)) { o.vorm?.remove(); getoond.delete(id); }
+    for (const d of wil.size ? lijst : []) if (wil.has(d.id) && d.config?.vorm) { if (!getoond.has(d.id)) getoond.set(d.id, { id: 'a' + d.id }); vorm(getoond.get(d.id), d); }
+  }
+  /* Wil je alle vlakken altijd zien, en zit er een in een bolletje, dan blijft het toch gekleurd op de kaart staan. */
   let onder = null, onderWas = ''; const losOp = new Map(); // per zoom: wat al een eigen vorm op de kaart heeft
   const metVorm = () => lijst.filter(d => d.config?.vorm);
   function kleurOnder(anders) {
-    const l = metVorm(), k = l.map(d => `${d.id}${kleurVan(d)}${d.config.vorm.length}${maaivakken(d).map(q => q.stand).join('')}${d.config.vorm.slice(0, 24)}`).join(); if (k === onderWas && !(anders && onder)) return; onderWas = k; losOp.clear(); if (!l.length) { onder?.remove(); onder = null; return; }
+    const l = alles ? metVorm() : [], k = l.map(d => `${d.id}${kleurVan(d)}${d.config.vorm.length}${maaivakken(d).map(q => q.stand).join('')}${d.config.vorm.slice(0, 24)}`).join(); if (k === onderWas && !(anders && onder)) return; onderWas = k; losOp.clear(); if (!l.length) { onder?.remove(); onder = null; return; }
     if (onder) return onder.redraw(); if (!map.getPane('vormonder')) map.createPane('vormonder').style.zIndex = 385;
     onder = kleurlaag('vormonder', (c, plek) => {
       const z = Math.min(DICHTBIJ, Math.max(VER, plek.z)), p = schaal(plek.z); if (!losOp.has(z)) losOp.set(z, new Set([...boom[z].k, ...boom[z].los].filter(t => t.d).map(t => t.d.id))); const los_ = losOp.get(z);
@@ -165,7 +171,7 @@ export function markers(map, onClick) {
       m.content = c; m.name = naam; m.setIcon(L.divIcon({ className: 'pinwrap', html: c, iconSize: [0, 0] })).setZIndexOffset(t.d ? Z[t.d.status] : 500);
       const e = m.getElement(); if (e) { e.setAttribute('aria-label', naam); if (t.d) e.title = naam; }
     }
-    if (t.d) { m.getElement()?.querySelector('.ring')?.classList.toggle('hot', t.d.id === gekozen); m.setZIndexOffset(t.d.id === gekozen ? 900 : Z[t.d.status]); vorm(m, t.d); icoon(m); }
+    if (t.d) { const ring = m.getElement()?.querySelector('.ring')?.classList; ring?.toggle('hot', t.d.id === gekozen); ring?.toggle('bijvorm', !alles && t.d.id === gekozen && !!t.d.config?.vorm); m.setZIndexOffset(t.d.id === gekozen ? 900 : Z[t.d.status]); if (alles) vorm(m, t.d); else if (m.vk) { m.vorm?.remove(); m.vk = m.vorm = m.vakken = null; } icoon(m); }
     return nieuw ? m : null;
   }
   const weg = (id, m) => { m.vorm?.remove(); m.remove(); if (have.get(id) === m) have.delete(id); };
@@ -176,6 +182,7 @@ export function markers(map, onClick) {
   }
   /** Tik op een bolletje: vlieg erheen tot het uit elkaar valt. Staat alles op dezelfde plek, dan waaiert het uit. */
   function opent(t) {
+    const v = bladeren(t).filter(d => d.config?.vorm); uitTros = v.length > 40 ? [] : v.map(d => d.id); toonVlakken();
     if (t.z >= DICHTBIJ || map.getZoom() >= DICHTBIJ) { waaier = waaier === t ? null : t; return teken(true); }
     const l = bladeren(t), k = L.latLngBounds(l.map(d => [d.lat, d.lng])), z = Math.min(DICHTBIJ, Math.max(t.z + 1, Math.min(Math.round(map.getZoom()) + 3, map.getBoundsZoom(k, false, L.point(110, 150))))); // in stappen, zodat je de bolletjes uit elkaar ziet vallen
     if (rustig.matches) map.setView(k.getCenter(), z, { animate: false }); else map.flyTo(k.getCenter(), z, { duration: Math.min(1.1, .4 + (z - map.getZoom()) * .1) });
@@ -204,12 +211,12 @@ export function markers(map, onClick) {
   // Uitzoomen: de bolletjes krimpen terwijl ze naar elkaar toe gaan, en daarna staat het grotere bolletje er.
   let krimp = false; const krimpt = aan => { krimp = aan; map.getPane('markerPane')?.classList.toggle('krimpt', aan); };
   map.on('zoomanim', e => { if (!rustig.matches && Math.round(e.zoom) < nu) krimpt(true); });
-  map.on('zoom', () => { if (niveau() !== nu) teken(); }); map.on('move', () => teken()); map.on('zoomend moveend', () => { teken(); if (krimp) krimpt(false); }); map.on('click', () => { if (waaier) { waaier = null; teken(true); } });
-  const zetLijst = (list, showValue) => {
-    const anders = list.length !== lijst.length || list.some((d, i) => d !== lijst[i]); if (anders) { lijst = [...list]; boom = trossen(lijst, maatVan); waaier = null; losOp.clear(); }
-    kleurOnder(anders); waarde = showValue; teken(true);
+  map.on('zoom', () => { if (niveau() !== nu) teken(); }); map.on('move', () => teken()); map.on('zoomend moveend', () => { teken(); if (krimp) krimpt(false); }); map.on('click', () => { if (uitTros.length) { uitTros = []; toonVlakken(); wanneer(); } if (waaier) { waaier = null; teken(true); } });
+  const zetLijst = (list, showValue, vlakken = false) => {
+    const anders = vlakken !== alles || list.length !== lijst.length || list.some((d, i) => d !== lijst[i]); if (anders) { alles = vlakken; lijst = [...list]; boom = trossen(lijst, alles ? maatVan : undefined); waaier = null; losOp.clear(); }
+    kleurOnder(anders); waarde = showValue; toonVlakken(); teken(true);
   };
-  zetLijst.kies = id => { if (id === gekozen) return; gekozen = id; teken(true); };
+  zetLijst.kies = id => { if (id === gekozen) return; gekozen = id; if (id !== null && !uitTros.includes(id)) uitTros = []; toonVlakken(); teken(true); };
   return zetLijst;
 }
 

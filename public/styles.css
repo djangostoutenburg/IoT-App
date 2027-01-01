@@ -623,3 +623,7 @@ body[data-scherm=scherm] #demobalk{top:auto;bottom:18px;left:18px;right:auto;opa
 .vvlag b{position:absolute;left:46px;top:5px;padding:3px 10px;border-radius:9px;background:#0b3d1e;color:#fff;font:600 13px/20px var(--head);white-space:nowrap}
 @keyframes vplant{from{transform:translateY(-26px) scale(.7);opacity:0}}
 @media(prefers-reduced-motion:reduce){.vvlag{animation:none}}
+.leaflet-right.leaflet-top{transition:transform .22s,opacity .18s,visibility .22s}.zoekt>#map .leaflet-right.leaflet-top{transform:translateX(90px);opacity:0;visibility:hidden}
+.nstil{position:absolute;z-index:1;right:10px;top:calc(292px + var(--boven,0px));width:52px;height:52px;border:0;border-radius:50%;background:#fff;color:var(--btn);display:grid;place-items:center;box-shadow:0 3px 14px #0b2d1833;cursor:pointer}.nstil[hidden]{display:none}.nstil.stemuit{color:#b71c14}
+@media(prefers-reduced-motion:reduce){.leaflet-right.leaflet-top{transition:none}}
+.ring.hot.bijvorm{transform:translate(-50%,-50%) scale(.72)}

@@ -39,7 +39,7 @@ export function navigatie(x) {
     if (maaibaar(x.byId(id)) && x.can('werk') && !/-route$/.test(location.hash) && rit.every(i => maaibaar(x.byId(i)))) return maai.scherm(el, id);
     let doel = x.byId(id), direct = false;
     const n = nu = { fase: 'plek', wat: vervoer(), plek: null, route: null, langs: 0, los: 0, gezegd: new Set(), volg: true, dood: false, beurt: 0, lijst: false };
-    put(el, html`<div id="map"></div><section class="nboven" id="nboven" aria-live="polite"></section><button class="btn nmidden" id="nmidden" data-act="nmidden" hidden>${icon('target', 20)}Volg mij</button><button class="nkompas" id="nkompas" data-act="ndraai" hidden></button><button class="nsluit" id="nsluit" data-act="nstop" aria-label="Navigatie sluiten" hidden>${icon('x', 28)}</button><div class="nsnel" id="nsnel" hidden><b>0</b>km/u</div><section class="nonder" id="nonder"></section>`);
+    put(el, html`<div id="map"></div><section class="nboven" id="nboven" aria-live="polite"></section><button class="btn nmidden" id="nmidden" data-act="nmidden" hidden>${icon('target', 20)}Volg mij</button><button class="nkompas" id="nkompas" data-act="ndraai" hidden></button><button class="nsluit" id="nsluit" data-act="nstop" aria-label="Navigatie sluiten" hidden>${icon('x', 28)}</button><button class="nstil" id="nstil" data-act="nstem" hidden></button><div class="nsnel" id="nsnel" hidden><b>0</b>km/u</div><section class="nonder" id="nonder"></section>`);
     const map = x.map = makeMap($('#map'), x.S, { zoom: 'topright' });
     map.setView([doel.lat, doel.lng], 15, { animate: false });
     // De knoppen horen niet mee te draaien met de kaart.
@@ -99,7 +99,7 @@ export function navigatie(x) {
     const regel = s => html`<li>${pijl(s)}<span>${s.tekst}</span><small>${s.op ? afstand(Math.max(20, s.op - n.langs)) : ''}</small></li>`;
     function toon() {
       if (n.dood) return;
-      el.dataset.fase = n.fase; map.rijdt = n.fase === 'rijden'; $('#nsnel').hidden = !map.rijdt || n.wat === 'lopen';
+      el.dataset.fase = n.fase; map.rijdt = n.fase === 'rijden'; $('#nsnel').hidden = !map.rijdt || n.wat === 'lopen'; const q = $('#nstil'); q.hidden = !['kijk', 'rijden'].includes(n.fase); q.title = stem ? 'Stem uitzetten' : 'Stem aanzetten'; q.setAttribute('aria-label', q.title); q.classList.toggle('stemuit', !stem); renew(q, icon(stem ? 'volume' : 'stil', 24));
       const r = n.route, s = r && volgende(), kaal = n.fase === 'rijden' && x.tel();
       renew($('#nboven'), n.fase === 'rijden' ? html`<div class="nbord" ${x.tel() ? raw('data-act="ninfo" role="button" tabindex="0" title="Reistijd, stem en stappen"') : ''}>${pijl(s)}<div><strong>${afstand(s.op - n.langs)}</strong><p>${s.tekst}</p></div></div>${(() => { const na = r.stappen[r.stappen.indexOf(s) + 1]; return na && na.op - s.op < 120 && na.soort !== 'doel' && html`<div class="ndan">Daarna ${pijl(na)}${na.tekst}</div>`; })()}` : '');
       const kop = html`<header><div>${rit.length > 1 && html`<small class="nstop">Stop ${rit.indexOf(id) + 1} van ${rit.length}${r && n.rest ? `, hele ronde nog ${duur(tijd() + n.rest)} rijden` : ''}</small>`}<h2>${doel.name}</h2><p>${n.fase === 'plek' ? 'Je locatie wordt gezocht' : n.fase === 'reken' ? 'De route wordt berekend' : r ? html`<b>${duur(tijd())}</b>, ${afstand(rest())}, aankomst ${klok(tijd())}` : ''}</p></div>${kaal ? html`<button class="btn quiet small" data-act="ninfo">Verberg</button>` : ''}<button class="iconbtn" data-act="nstop" aria-label="Navigatie sluiten">${icon('x', 24)}</button></header>`;
