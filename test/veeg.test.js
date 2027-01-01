@@ -109,3 +109,9 @@ test('3D-beeld: alleen de gebouwen in de buurt, en meters zoals de kaart', async
   const l = await vakken(52.005, 5.001, 200, async u => { gevraagd.push(u); return bladen[/dichtbij/.test(u) ? 'dichtbij' : 'top']; }); assert.equal(l.length, 1); assert.match(l[0][0], /gebouwen\/t\/1\.glb$/); assert.equal(gevraagd.length, 2);
   const [x, y] = meters(52.001, 5.001, [52, 5]); assert.ok(Math.abs(x - 68.5) < .3 && Math.abs(y - 111.3) < .4, `${x} ${y}`);
 });
+test('3D-beeld: de echte vorm van de weg, het midden en de stoeprand', async () => {
+  const { wegvorm } = await import('../public/wegvorm.js'), { meters } = await import('../public/gebouwen3d.js'), m2 = p => meters(p[0], p[1], [P(0, 0)[1], P(0, 0)[0]]), a = maak('w', 1, 0, 0, 60, 6), b = maak('w', 2, 60, 0, 60, 6), f = maak('f', 3, 0, 8, 60, 2), L = [baan([a, b], 0, 120, 1.5), baan(f, 0, 60, 9)], w = wegvorm(L, m2), h = w.hart(L[0]), k = v => w.vlakken.find(x => x.q === v), [x0, y0] = m2([P(30, 3)[1], P(30, 3)[0]]);
+  assert.ok(h.every(q => Math.abs(q.y - y0) < .35), 'de lijn lag er naast, het midden niet: ' + h.map(q => q.y.toFixed(1))); assert.ok(h.every(q => Math.abs(q.h - 3) < .35)); assert.equal(w.binnen(x0, y0, 'w'), true); assert.equal(w.binnen(x0, y0, 'f'), false); assert.equal(w.binnen(x0, y0 + 4), false);
+  const d = w.drie(k(a)); let m = 0; for (let i = 0; i < d.length; i += 6) m += Math.abs((d[i + 2] - d[i]) * (d[i + 5] - d[i + 1]) - (d[i + 4] - d[i]) * (d[i + 3] - d[i + 1])) / 2; assert.ok(Math.abs(m - 360) < 8, String(m));
+  const r = w.rand(k(a)), lang = r.reduce((s, [x, y, u, v]) => s + Math.hypot(u - x, v - y), 0); assert.ok(Math.abs(lang - 126) < 3, 'geen stoeprand dwars over de straat waar twee stukken aansluiten: ' + lang); assert.ok(r.every(([x, y, u, v, nx, ny]) => !w.binnen((x + u) / 2 + nx * .5, (y + v) / 2 + ny * .5, 'w')));
+});
