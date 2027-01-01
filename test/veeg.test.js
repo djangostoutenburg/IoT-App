@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_STUKKEN, WEGEN, code, keren, leesKlaar, leesStukken, magVegen, omtrek, opVolgorde, pakKlaar, pakStukken, rekenen, routeIn, standVan, stuk, vakkenBij, veegRoutes, veger, volgendeDag, wegAdressen, wegdelen } from '../shared/veeg.js';
-import { vlakkenUit, vormVan } from '../shared/vorm.js';
+import { binnenRing, vlakkenUit, vormVan } from '../shared/vorm.js';
 import { binnen } from '../shared/gebied.js';
 import { ALLES, zicht } from '../shared/rechten.js';
 import { dagVan, plusDag } from '../shared/plan.js';
@@ -71,4 +71,11 @@ test('een vlak wordt een lijn door het midden, en lijnen sluiten op elkaar aan',
   const T = { type: 'Polygon', coordinates: [[P(0, 0), P(60, 0), P(60, 6), P(33, 6), P(33, 40), P(27, 40), P(27, 6), P(0, 6), P(0, 0)]] }, t = lijn(stuk('w', 't', vormVan(T))); assert.equal(t.length, 3, 'een splitsing heeft drie takken'); assert.ok(t.flat().some(([x, y]) => Math.abs(x - 30) < 1 && y > 39));
   const a = maak('w', 1, 0, 0, 80, 6), b = maak('w', 2, 40, 6, 5, 50), c = maak('w', 3, 80, 0, 50, 6), f = maak('v', 4, 0, 6, 30, 2), l = [a, b, c, f].map(q => Object.assign(q, { hart: hartlijnen(q.ringen, q.b) })), n = aansluiten(l); assert.ok(n.get(b).flat().map(naar).some(([, y]) => Math.abs(y - 3) < .6), 'de zijstraat loopt door tot op de weg'); assert.deepEqual(n.get(f), f.hart, 'de stoep niet'); const d = [maak('w', 5, 0, 0, 40, 6), maak('w', 6, 40, 0, 2, 6), maak('w', 7, 42, 0, 40, 6)].map(q => Object.assign(q, { hart: hartlijnen(q.ringen, q.b) })), dr = aansluiten(d).get(d[1]).flat().map(naar); assert.ok(dr.every(([x, y]) => Math.abs(y - 3) < .6 && x > 39 && x < 43), 'een drempel ligt in de lijn van de weg');
   const t0 = performance.now(); let k = 0; for (const v of VEEG) for (const q of leesStukken(v[2])) { const h = hartlijnen(q.ringen, q.b); assert.ok(h.length && h.every(r => r.length > 1 && r.every(p => p.every(Number.isFinite)))); k++; } assert.ok((performance.now() - t0) / k < 12, 'vlot genoeg: ' + (performance.now() - t0) / k);
+});
+test('strak: losse stukken van één straat vormen een rechte lijn, en elk stuk houdt zijn eigen deel', async () => {
+  const { hartlijnen, strakNet } = await import('../shared/hartlijn.js'), { VEEG } = await import('../public/demo-veeg.js'), naar = ([a, b]) => [(b - LNG) * KX, (a - LAT) * 111195], h = q => Object.assign(q, { hart: hartlijnen(q.ringen, q.b) });
+  const l = [[0, 0, 40, 6], [40, .5, 30, 5], [70, -.4, 3, 6.4], [73, 0, 50, 6.6]].map((v, i) => h(maak('w', i, ...v))), n = strakNet(l), p = l.map(q => n.get(q).flat().map(naar)); assert.ok(p.flat().every(([, y]) => Math.abs(y - 3) < .6), JSON.stringify(p)); const ys = p.flat().map(q => q[1]), xs = p.flat().map(q => q[0]), hel = (ys.at(-1) - ys[0]) / (xs.at(-1) - xs[0]); assert.ok(p.flat().every(([x, y]) => Math.abs(y - ys[0] - hel * (x - xs[0])) < .05), 'kaarsrecht');
+  for (let i = 1; i < p.length; i++) assert.ok(Math.hypot(p[i][0][0] - p[i - 1].at(-1)[0], p[i][0][1] - p[i - 1].at(-1)[1]) < .1 || Math.hypot(p[i].at(-1)[0] - p[i - 1][0][0], p[i].at(-1)[1] - p[i - 1][0][1]) < .1, 'sluit aan');
+  // Echte wegen: elk stuk heeft een lijn, en die ligt op of vlak bij zijn eigen weg.
+  let binnen = 0, alle = 0; for (const v of VEEG) { const e = leesStukken(v[2]).map(h), m = strakNet(e); for (const q of e) { const r = m.get(q); assert.ok(r.length && r.every(s => s.length > 1 && s.flat().every(Number.isFinite))); for (const s of r) for (const [a, b] of s) { alle++; if (e.some(o => binnenRing(o.ringen[0], [a, b]))) binnen++; } } } assert.ok(binnen / alle > .93, `${binnen} van ${alle} op de weg`);
 });

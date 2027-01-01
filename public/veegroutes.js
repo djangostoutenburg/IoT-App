@@ -4,7 +4,7 @@ import { KLEUREN, inGebieden } from './shared/gebied.js';
 import { dagVan } from './shared/plan.js';
 import { rijder } from './shared/rijden.js';
 import { HERHAAL, MACHINES, MAX_STUKKEN, MAX_TEKST, TEHARD, WEGEN, leesKlaar, leesStukken, magVegen, opVolgorde, pakKlaar, pakStukken, rekenen, standVan, vakkenBij, veger, wegAdressen, wegdelen } from './shared/veeg.js';
-import { aansluiten, hartlijnen } from './shared/hartlijn.js';
+import { hartlijnen, strakNet } from './shared/hartlijn.js';
 import { binnenRing, leesVorm, vlakkenUit } from './shared/vorm.js';
 import { meter, strak, wegennet, zoekRoute } from './shared/weg.js';
 import { LAAG, STADSDEEL, inBeeld, ringen, stuks, vlakVan, zoekNaam } from './gebieden.js';
@@ -37,8 +37,8 @@ export function veegroutes(x) {
     const dik = () => [2, 2.5, 3.2, 4.5, 6, 7.5, 9][Math.max(0, Math.min(6, Math.floor(m.getZoom()) - 13))], smal = { v: .7, z: .8, t: .7, i: .7, p: .7, f: .8 };
     const maten = q => { const { k, uit, dik: extra = 1 } = stijl(q), w = dik() * (smal[q.s] ?? 1) * extra; return [{ color: uit ? '#fff' : donker(k), opacity: uit ? .8 : 1, weight: w + (uit ? 1 : Math.max(1, Math.min(2.6, w * .35))) }, { color: uit ? '#8b978f' : k, opacity: 1, weight: uit ? Math.max(1.5, w * .45) : w }]; }, zet = q => { const o = v.get(q); if (o) maten(q).forEach((s, i) => o[i].setStyle(s)); };
     /** Het rekenen gaat in korte stukjes, zodat de kaart blijft lopen. */
-    const werk = () => { beeld = 0; if (weg()) return; const t = performance.now(); for (const q of wacht) { wacht.delete(q); q.hart ??= hartlijnen(q.ringen, q.b); const [a, b] = maten(q), onder = L.polyline(q.hart, { renderer: onderdoek, pane: 'wegrand', interactive: false, smoothFactor: .6, ...a }).addTo(groep), p = L.polyline(q.hart, { renderer: doek, pane: 'wegen', bubblingMouseEvents: false, interactive: !!klik, smoothFactor: .6, ...b }).addTo(groep); if (klik) p.on('click', () => klik(q)); if (tekst && !x.tel()) p.bindTooltip(() => tekst(q), { sticky: true, className: 'gnaam' }); v.set(q, [onder, p]); if (performance.now() - t > 12) break; } if (wacht.size) beeld = requestAnimationFrame(werk); else { clearTimeout(klok); klok = setTimeout(knoop, 150); } };
-    const knoop = () => { if (weg() || wacht.size) return; for (const [q, l] of aansluiten([...v.keys()])) { const s = l.map(r => r.join()).join(); if (q.net === s && v.get(q).net) continue; q.net = s; const o = v.get(q); o.net = true; for (const p of o) p.setLatLngs(l); } };
+    const werk = () => { beeld = 0; if (weg()) return; const t = performance.now(); for (const q of wacht) { wacht.delete(q); q.hart ??= hartlijnen(q.ringen, q.b); const [a, b] = maten(q), onder = L.polyline(q.hart, { renderer: onderdoek, pane: 'wegrand', interactive: false, smoothFactor: .3, ...a }).addTo(groep), p = L.polyline(q.hart, { renderer: doek, pane: 'wegen', bubblingMouseEvents: false, interactive: !!klik, smoothFactor: .3, ...b }).addTo(groep); if (klik) p.on('click', () => klik(q)); if (tekst && !x.tel()) p.bindTooltip(() => tekst(q), { sticky: true, className: 'gnaam' }); v.set(q, [onder, p]); if (performance.now() - t > 12) break; } if (wacht.size) beeld = requestAnimationFrame(werk); else { clearTimeout(klok); klok = setTimeout(knoop, 200 + v.size / 4); } };
+    const knoop = () => { if (weg() || wacht.size) return; for (const [q, l] of strakNet([...v.keys()])) { const s = l.map(r => r.join()).join(); if (q.net === s && v.get(q).net) continue; q.net = s; const o = v.get(q); o.net = true; for (const p of o) p.setLatLngs(l); } };
     m.on('zoomend', () => { for (const q of v.keys()) zet(q); });
     return { bij(q) { if (v.has(q)) return; v.set(q, null); wacht.add(q); beeld ||= requestAnimationFrame(werk); }, weg(q) { wacht.delete(q); v.get(q)?.forEach(p => p.remove()); v.delete(q); }, zet, alles() { for (const q of v.keys()) zet(q); }, lijst: () => [...v.keys()], leeg() { wacht.clear(); groep.clearLayers(); v.clear(); } };
   }
