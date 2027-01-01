@@ -1,5 +1,5 @@
 // De rondleiding in de demo: elke stap laat het echte scherm zien met uitleg erbij. Zelf klikken in de app kan niet; na de laatste stap gaat het terug naar het inlogscherm.
-import { $, html, icon, put, raw } from './ui.js';
+import { $, html, icon, put, raw, vervang } from './ui.js';
 
 /** Wie voor het eerst inlogt, krijgt dezelfde rondleiding als welkom: beheer (alles) of werk (zonder het beheer). Daarna door naar de eigen app. */
 const WELKOM = new URLSearchParams(location.search).get('welkom'), TERUG = WELKOM ? 'inloggen#klaar' : 'inloggen';
@@ -85,7 +85,7 @@ export function uitleg(x) {
       ${s.eind && WELKOM ? html`<div class="uknop eind"><a class="btn" href="${TERUG}">Naar mijn app</a></div><button type="button" class="ustop" data-u="0">Bekijk de uitleg nog een keer</button>` : s.eind ? html`<div class="uknop eind"><a class="btn" href="inloggen#offerte">${icon('mail', 18)}Offerte of demo aanvragen</a><a class="btn quiet" href="inloggen#prijs">Wat kost het?</a><a class="btn quiet" href="inloggen">Terug naar inloggen</a></div><button type="button" class="ustop" data-u="0">Bekijk de uitleg nog een keer</button>`
         : html`<div class="uknop">${nr > 0 && html`<button type="button" class="btn quiet" data-u="${nr - 1}">Vorige</button>`}<button type="button" class="btn" data-u="${nr + 1}">${nr ? 'Volgende' : 'Start de uitleg'}</button></div><a class="ustop" href="${TERUG}">${WELKOM ? 'Sla de uitleg over' : 'Terug naar inloggen'}</a>`}`);
     $('h2', kaart).focus({ preventScroll: true }); volg(); zetKaart();
-    if (location.hash !== hash) { location.replace(hash); await even(80); } else await even(20); // vervangen, zodat de terugknop de demo verlaat
+    if (location.hash !== hash) { vervang(hash); await even(80); } else await even(20); // vervangen, zodat de terugknop de demo verlaat
     if (ik !== beurt) return; scrollTo(0, 0);
     if (s.doe) try { Promise.resolve(s.doe(x)).catch(() => {}); } catch { /* dan staat alleen het scherm er */ }
     for (let i = 0; i < 25 && s.doel; i++) { doel = zoek(s); if (doel) break; await even(80); if (ik !== beurt) return; }

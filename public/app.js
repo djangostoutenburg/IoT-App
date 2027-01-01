@@ -3,7 +3,7 @@ import { vakkenVan } from './shared/vorm.js';
 import { STAAT, dagenVan, gedaan, primair, taakVan } from './shared/beurt.js';
 import { bijVorm } from './shared/vorm.js';
 import { VOL } from './shared/schatting.js';
-import { meerRijen, rijen, html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, stand, cijfer, herkomst, statusNaam, taak, termijn, elke, nogDagen, ALGEMEEN } from './ui.js';
+import { meerRijen, rijen, html, put, renew, $, icon, badge, mini, ago, until, when, nl, toast, stand, cijfer, herkomst, statusNaam, taak, termijn, elke, nogDagen, merkBlad, ALGEMEEN } from './ui.js';
 import { meter, widget } from './widgets.js';
 import { plot } from './chart.js';
 import { pc } from './pc.js';
@@ -148,7 +148,7 @@ function updateNav() {
 }
 const present = () => Object.keys(TYPES).filter(t => S.devices.some(d => d.type === t));
 function go() {
-  if (!S) return;
+  if (!S) return; merkBlad();
   const [name, id] = location.hash.slice(1).split('-'), v = Object.hasOwn(VIEWS, name) && (!['apparaat', 'navigeer'].includes(name) || byId(id)) && ziet(name) ? name : 'kaart';
   if ((v === 'apparaat' || v === 'navigeer') && byId(id).project !== P.id) choose(byId(id).project);
   map?.stop().remove(); map = null; rijen.n = 200; openId = v === 'apparaat' ? Number(id) : null; document.body.classList.remove('maxed');

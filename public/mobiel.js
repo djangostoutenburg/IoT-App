@@ -3,7 +3,7 @@ import { keurbaar } from './shared/keuring.js';
 import { TYPES, METRICS, KINDS, fmt, heeftCode, rulesFor } from './shared/types.js';
 import { maaibaar } from './shared/maaien.js';
 import { gedaan } from './shared/beurt.js';
-import { meerRijen, rijen, html, put, renew, $, icon, badge, ago, nl, bak, stand, cijfer, herkomst, statusNaam, feiten, ALGEMEEN } from './ui.js';
+import { meerRijen, rijen, html, put, renew, $, icon, badge, ago, nl, bak, kanTerug, stand, cijfer, herkomst, statusNaam, feiten, ALGEMEEN } from './ui.js';
 import { plot } from './chart.js';
 
 export const TEL = matchMedia('(max-width:800px), (max-height:500px) and (pointer:coarse)');
@@ -66,7 +66,7 @@ export function telefoon(x) {
     }
     was = { hier, v };
   }
-  const terug = () => spoor.length ? history.back() : location.hash = was?.v === 'apparaat' ? 'kaart' : 'meer';
+  const terug = () => kanTerug() ? history.back() : location.hash = was?.v === 'apparaat' ? 'kaart' : 'meer';
 
   function nav() {
     const { S, P } = x, open = S.alerts.filter(a => !a.ack_by).length, v = document.body.dataset.scherm;

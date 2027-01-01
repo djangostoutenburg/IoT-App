@@ -75,7 +75,7 @@ export function navigatie(x) {
       if (l.length > 1 && heelBekend) n.rest = sec; toon();
     }
     function naar(nieuw, meteen) {
-      id = nieuw; doel = x.byId(id); direct = meteen; Object.assign(n, { bak: null, lijst: false, dichtbij: false, volg: true }); history.replaceState(null, '', '#navigeer-' + id);
+      id = nieuw; doel = x.byId(id); direct = meteen; Object.assign(n, { bak: null, lijst: false, dichtbij: false, volg: true }); history.replaceState(history.state, '', '#navigeer-' + id);
       if (n.draait) draaiUit(); pins(); n.plek ? reken() : zoekPlek();
     }
     function verder() {

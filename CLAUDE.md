@@ -68,6 +68,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 - Meekijken: het hoofdaccount vraagt, de klant accepteert, allebei kunnen stoppen. Nooit zonder akkoord, tijdelijk, met logboek, en nooit met meer rechten dan die klant. Nieuwe route? Zet hem alleen bewust in `shared/hulp.js`.
 - Het hoofdaccount wordt herkend aan de sha256 van het e-mailadres. Wijzigen? Altijd via `scripts/hoofd.js`: eerst het account om, dan pas de regels. Bestaat het domein nog niet, dan waarschuwt het (keuze van de eigenaar).
 - Facturen: alleen de server schrijft ze, nooit verwijderen maar crediteren, nooit twee voor dezelfde periode. De klant maakt over met het factuurnummer als betaalkenmerk, het hoofdaccount vinkt af; geen betaaldienst. Het wachtwoord van de mail staat in `geheim/` en is voor niemand leesbaar.
+- Sluiten of klaar? Gebruik `sluitNaar`, `terugNaar` of `vervang` uit `ui.js`, niet `location.hash =`: anders opent de terugknop het gesloten scherm weer.
 - Een `//` midden op een lange regel zet de rest uit: controleer met `node --check`.
 
 ## Testen
@@ -77,4 +78,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `gebied` en `veeg` (echte PDOK), `veegrit` en `veeg3d` (beeld vanuit de cabine) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `gebied` en `veeg` (echte PDOK), `veegrit` en `veeg3d` (beeld vanuit de cabine), `veegterug` (terugknop) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

@@ -172,3 +172,15 @@ export function toast(msg) {
 /** Lange lijsten staan in stukken op het scherm: eerst 200, met een knop voor de rest. */
 export const rijen = { n: 200 };
 export const meerRijen = totaal => totaal > rijen.n && html`<div class="meerrijen"><button class="btn quiet" data-act="meerrijen">Toon meer, nog ${(totaal - rijen.n).toLocaleString('nl-NL')}</button></div>`;
+
+/* ---------- terug: elke pagina in de geschiedenis heeft een volgnummer, zodat sluiten echt teruggaat en er geen pagina bovenop legt ---------- */
+let blad = -1; const bladen = [];
+/** Bij elke nieuwe pagina. Een pagina waar je naar teruggaat heeft zijn nummer al. */
+export function merkBlad() { let n = history.state?.blad; if (!Number.isInteger(n)) { n = blad + 1; history.replaceState({ blad: n }, '', location.href); } blad = n; bladen[n] = location.hash; }
+/** Zet een andere pagina op de plek van deze: de terugknop slaat deze dan over. */
+export function vervang(hash) { if (location.hash === hash) return; history.replaceState(history.state, '', hash); setTimeout(() => dispatchEvent(new HashChangeEvent('hashchange'))); }
+export const kanTerug = () => blad > 0;
+/** Terug naar waar je vandaan kwam, of anders naar deze pagina. */
+export const sluitNaar = hash => kanTerug() ? history.back() : vervang(hash);
+/** Terug naar precies deze pagina als je daarvandaan (of via een pagina eronder) kwam, anders komt hij op de plek van deze. */
+export function terugNaar(hash) { let i = blad - 1; while (i >= 0 && bladen[i] !== hash && bladen[i]?.startsWith(hash + '-')) i--; if (i >= 0 && bladen[i] === hash) history.go(i - blad); else vervang(hash); }
