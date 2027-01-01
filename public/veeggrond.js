@@ -12,7 +12,7 @@ export function schilder(ctx, vlakken, bomen, [S, X, Y], x0, y0) {
 }
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
-  let M = null, bron = null, vorm = null, lijnen = [], dubbel = null, nr = 0, doek = null; const VER = 130, harten = new Map();
+  let M = null, bron = null, vorm = null, lijnen = [], dubbel = null, nr = 0, doek = null; const VER = 175, harten = new Map();
   const vakken = async (x0, y0, x1, y1) => { const a = M.terug(x0, y0), b = M.terug(x1, y1); return (await Promise.all(bron.rond([...a, ...b]).map(w => bron.vak(...w)))).filter(v => v?.l?.length); }, raakt = (d, x0, y0, x1, y1) => d[0] < x1 && d[2] > x0 && d[1] < y1 && d[3] > y0;
   const midden = (o, i) => { if (!harten.has(i)) { const h = vorm.hart(o); harten.set(i, h.length > 2 ? vloeiend(h.map(q => [q.x, q.y]), false, 1, 5) : []); } return harten.get(i); };
   onmessage = async ({ data: d }) => {

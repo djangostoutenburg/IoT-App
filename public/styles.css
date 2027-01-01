@@ -636,6 +636,9 @@ body[data-scherm=scherm] #demobalk{top:auto;bottom:18px;left:18px;right:auto;opa
 .btn.quiet:hover{filter:brightness(.97)}
 .kwagen{position:absolute;z-index:1;width:0;height:0;pointer-events:none}.kwagen[hidden]{display:none}.kwagen::before{content:"";position:absolute;left:-29px;top:-34px;width:58px;height:74px;border-radius:50%;background:radial-gradient(closest-side,#0b2d1859,#0b2d1800)}.kwagen i{position:absolute;left:-45px;top:-50px;width:90px;height:110px;transform-origin:45px 50px;scale:1.25;background:url(veegwagen.webp) 0 0/720px 110px no-repeat;will-change:transform}.kwagen.veegt i{animation:kwagen .32s steps(8) infinite}@keyframes kwagen{to{background-position:-720px 0}}@media(prefers-reduced-motion:reduce){.kwagen.veegt i{animation:none}}
 .draait .nik.rijdt,.v-navigeer[data-fase=maaien]:has(.kwagen:not([hidden])) .nik{visibility:hidden}.draait .vvlag{rotate:calc(-1*var(--draai,0deg));scale:var(--klein,1)}
-.v-navigeer:has(#map.draait)::after{content:"";position:absolute;z-index:1;inset:0 0 auto;height:26%;background:linear-gradient(#e6eef2 38%,#e6eef299 62%,#e6eef200);pointer-events:none}
+.v-navigeer:not([data-fase=maaien]):has(#map.draait)::after{content:"";position:absolute;z-index:1;inset:0 0 auto;height:26%;background:linear-gradient(#e6eef2 38%,#e6eef299 62%,#e6eef200);pointer-events:none}
 /* Onderweg: de goten van de echte straat in plaats van de lijn door het midden */
 .leaflet-wegen-pane,.leaflet-wegrand-pane,.leaflet-kanten-pane,.leaflet-goten-pane{transition:opacity .3s}.draait.goten :is(.leaflet-wegen-pane,.leaflet-wegrand-pane,.leaflet-kanten-pane){opacity:0}#map:not(.draait) .leaflet-goten-pane{opacity:0}
+/* Schuine kaart: zonder dit knipt de browser elk tekenvlak bij op lage scherpte en krijgen lijnen en namen kartels */
+#map.draait,#map.draait canvas{overflow:visible!important}#map.draait,#map.draait *{will-change:auto!important}
+.v-navigeer:has(#map.draait){overflow:clip!important}

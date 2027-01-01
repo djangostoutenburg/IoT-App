@@ -142,7 +142,7 @@ export const Names = L.Renderer.extend({
     const pick = (l, layers, fb) => area(this.get, z, l, o.x, o.y, x1, y1, fb).then(ts => ts.flatMap(q => q.t.labels.filter(a => layers.includes(a.layer)).map(a => ({ ...a, q }))));
     Promise.all([pick(lv, ['annotaties'], true), z >= 14 ? pick(nl, ['straatnamen', 'straten'], false) : [], z >= 8 ? pick(water, ['waterlabellijn'], false) : []]).then(all => {
       if (run !== this.run || !this._container) return;
-      const groot = map.schaal ?? 1, el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1) * groot, Math.sqrt((map.draai === undefined ? 14e6 : 5e6) / (size.x * size.y))); // iPhones weigeren een groter doek
+      const groot = map.schaal ?? 1, el = this._container, dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1) * groot, Math.sqrt((map.draai === undefined ? 14e6 : 8e6) / (size.x * size.y))); // iPhones weigeren een groter doek
       el.width = size.x * dpr; el.height = size.y * dpr; el.style.width = size.x + 'px'; el.style.height = size.y + 'px';
       L.DomUtil.setPosition(el, b.min);
       const ctx = el.getContext('2d'); if (!ctx) return; ctx.setTransform(dpr / groot, 0, 0, dpr / groot, 0, 0);
