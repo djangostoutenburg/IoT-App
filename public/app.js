@@ -1,5 +1,5 @@
 import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, fmt, heeftCode, rulesFor } from './shared/types.js';
-import { vakkenVan } from './shared/vorm.js';
+import { delenStand } from './shared/maaien.js';
 import { STAAT, dagenVan, gedaan, primair, taakVan } from './shared/beurt.js';
 import { bijVorm } from './shared/vorm.js';
 import { VOL } from './shared/schatting.js';
@@ -377,7 +377,7 @@ function apparaat(el) {
     if (!gesch) return;
     const x = await api('GET', '/devices/' + id).catch(() => null), el2 = $('#dlog');
     if (!x || !el2 || openId !== id) return;
-    const rows = [...x.visits.map(v => [v.ts, v.kijk ? `${v.by}: vulgraad ingevuld, ${VOL[v.vol].toLowerCase()}` : `${v.by}: ${v.vak ? 'vak ' + (vakkenVan(d.config.vorm).findIndex(q => q.k === v.vak) + 1 || '') + ' ' : ''}${gedaan(d)?.toLowerCase() ?? 'bezocht'}${v.vol == null ? '' : ', was ' + VOL[v.vol].toLowerCase()}`, kiek.knop(v, d.name, gedaan(d) ?? 'Bezocht')]),
+    const rows = [...x.visits.map(v => [v.ts, v.kijk ? `${v.by}: vulgraad ingevuld, ${VOL[v.vol].toLowerCase()}` : `${v.by}: ${v.vak ? (q => q ? (q.naam ?? q.label.toLowerCase()) + ' ' : 'vak ')(delenStand(d).find(q => q.k === v.vak)) : ''}${gedaan(d)?.toLowerCase() ?? 'bezocht'}${v.vol == null ? '' : ', was ' + VOL[v.vol].toLowerCase()}`, kiek.knop(v, d.name, gedaan(d) ?? 'Bezocht')]),
       ...x.alerts.map(a => [a.opened, `${alertText(a)}${a.closed ? ', opgelost' : ''}`])].sort((a, b) => b[0] - a[0]).slice(0, 40);
     renew(el2, rows.length ? rows.map(([ts, s, foto]) => html`<li><span>${s}</span>${foto}<time>${when(ts)}</time></li>`) : html`<li class="empty">Nog niets gebeurd.</li>`);
   }
@@ -535,9 +535,9 @@ const act = {
   },
   // Bij een bak vraagt de app hoe vol hij is; e.vol is gevuld als dat al gevraagd is. kijk: alleen de stand ingevuld, niet geleegd.
   visit: async e => {
-    const id = +e.dataset.id, d = byId(id); let { vol, kijk, vak, heel, nr } = e; if (vol === undefined && d?.type === 'bin') { const a = await straat.vraag(id, { kijk: !!e.dataset.kijk }); if (!a) return; ({ vol, kijk } = a); }
+    const id = +e.dataset.id, d = byId(id); let { vol, kijk, vak, heel, nr, deel } = e; if (vol === undefined && d?.type === 'bin') { const a = await straat.vraag(id, { kijk: !!e.dataset.kijk }); if (!a) return; ({ vol, kijk } = a); }
     const r = await api('POST', `/devices/${id}/visit`, { ...(vak ? { vak, heel } : vol == null ? {} : kijk ? { vol, kijk } : { vol }), ...e.fotos }); if (!kijk && !vak) { doneNow.add(id); setTimeout(() => doneNow.delete(id), 3600e3); }
-    toast(r.later ? LATER : vak ? `Genoteerd: ${d.name}, vak ${nr} gemaaid` : vol == null ? `Genoteerd: ${d.name}, ${(gedaan(d) ?? 'bezocht').toLowerCase()}` : `Genoteerd: ${d.name} ${kijk ? 'is' : 'was'} ${VOL[vol].toLowerCase()}`); if (!r.later || (CLOUD && !S.bewaard)) refresh(); else view?.update?.(); return true;
+    toast(r.later ? LATER : deel ? `Genoteerd: ${deel}, ${gedaan(d).toLowerCase()}` : vak ? `Genoteerd: ${d.name}, vak ${nr} gemaaid` : vol == null ? `Genoteerd: ${d.name}, ${(gedaan(d) ?? 'bezocht').toLowerCase()}` : `Genoteerd: ${d.name} ${kijk ? 'is' : 'was'} ${VOL[vol].toLowerCase()}`); if (!r.later || (CLOUD && !S.bewaard)) refresh(); else view?.update?.(); return true;
   },
   meerrijen: () => { rijen.n += 300; view?.update?.(); },
   deldevice: async e => { await api('DELETE', '/devices/' + e.dataset.id); $('#dialog').close(); toast('Verwijderd'); location.hash = 'kaart'; refresh(); },
@@ -576,7 +576,7 @@ const lees = inlezen({ get S() { return S; }, get P() { return P; }, get view() 
 const brieven = mail({ get S() { return S; }, api, tel: () => TEL.matches });
 const post = aanvragen({ get S() { return S; }, PRE, api, tel: telOp, klant: (...a) => team.klant(...a), zetKlaar: o => team.zetKlaar(o) });
 const geldin = facturen({ get S() { return S; }, api }), klop = pushberichten({ get S() { return S; }, api }), tv = grootscherm({ api, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, ziet, byId });
-const home = thuis({ eigenGebied: () => S.gebieden?.some(g => g.leden.includes(String(S.me.id))) ?? false, get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, problemen: m => straat.opKaart(m) });
+const home = thuis({ eigenGebied: () => S.gebieden?.some(g => g.leden.includes(String(S.me.id))) ?? false, get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, set map(m) { map = m; }, tel: () => TEL.matches, PRE, store, api, can, byId, go, load, etaText, visit: e => act.visit(e), problemen: m => straat.opKaart(m) });
 Object.assign(act, winst.act, tel.act, groot.act, home.act, navi.act, ronde.act, rbord.act, straat.act, plan.act, baas.act, team.act, post.act, brieven.act, hulp.act, lees.act, geldin.act, kiek.act, plaat3.act, duur.act, keur.act, klop.act, tv.act, { terug: () => TEL.matches ? tel.act.terug() : stappen ? history.back() : location.hash = 'kaart' });
 TEL.addEventListener('change', () => { if (S) { shell(); go(); } }); // telefoon gedraaid of venster versmald
 const press = e => e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e));

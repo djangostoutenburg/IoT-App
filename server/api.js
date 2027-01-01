@@ -7,7 +7,7 @@ import { WEKEN, telling, weekVak } from '../shared/gebruik.js';
 import { isFoto, zetFotos } from '../shared/foto.js';
 import { kaartZoom, KINDS, METRICS, TYPES, heeftCode, LIJST } from '../shared/types.js';
 import { bekijkBeurt, gegevens } from '../shared/beurt.js';
-import { vakkenVan } from '../shared/vorm.js';
+import { delenVan } from '../shared/vorm.js';
 import { opgepakt, vakken } from '../shared/toets.js';
 import { LEER, VERS, bekijkBak, isVol } from '../shared/schatting.js';
 import { BEGIN, afstanden, leesCode, meetwijze, offlineAfter, ritme, vast } from '../shared/bord.js';
@@ -360,7 +360,7 @@ export const routes = [
   }],
   ['POST', '/api/devices/:id/visit', 'werk', async ({ user, id, body }) => {
     const vol = body.vol ?? null, kijk = body.kijk === true, d = device(user, id); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was');
-    const vak = body.vak ?? null; need(vak === null || vakkenVan(view(d).config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld');
+    const vak = body.vak ?? null; need(vak === null || delenVan(view(d).config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld');
     need([body.voor, body.na].every(f => !f || isFoto(f)), 'Deze foto kan niet gebruikt worden'); const rij = run('INSERT INTO visits(device,by,ts,vol,kijk,vak,heel) VALUES(?,?,?,?,?,?,?)', d.id, user.name, Date.now(), vol, kijk ? 1 : null, vak, vak && body.heel === true ? 1 : null), foto = await zetFotos(kast(user), 'b' + rij.lastInsertRowid, body); if (foto) run('UPDATE visits SET foto = ? WHERE id = ?', foto, rij.lastInsertRowid); if (d.type !== 'bin' && !vak) run("UPDATE devices SET config = json_set(config, '$.laatst', ?) WHERE id = ?", Date.now(), d.id); if (!kijk || vol < 100) await geleegd(kast(user), d.id);
     changed(user.org);
     return { ok: true };

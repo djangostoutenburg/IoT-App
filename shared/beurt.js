@@ -1,7 +1,7 @@
 // Assets zonder sensor: wanneer is de volgende beurt? De app telt vanaf de laatste keer dat iemand aantikte dat het werk gedaan is.
 import { TAKEN, TYPES } from './types.js';
 import { isBgtLijst } from './bgt.js';
-import { isVorm, vakkenVan } from './vorm.js';
+import { delenVan, isVorm, vakkenVan } from './vorm.js';
 
 const DAG = 864e5;
 export const STAAT = { goed: 'Goed', matig: 'Matig', slecht: 'Slecht' };
@@ -22,6 +22,11 @@ export function gegevens(type, c, need, now = Date.now()) {
   if (c.staat) { need(Object.hasOwn(STAAT, c.staat), 'Kies hoe de asset eraan toe is'); uit.staat = c.staat; }
   if (c.bgt != null) { need(isBgtLijst(c.bgt), 'Dit nummer uit de BGT klopt niet'); uit.bgt = c.bgt; }
   if (c.vorm != null) { need(isVorm(c.vorm), 'De vorm van deze asset klopt niet'); uit.vorm = c.vorm; }
+  if (c.delen != null && uit.vorm) { // een eigen naam of notitie bij een deel, zoals één vak van een grasveld
+    need(typeof c.delen === 'object' && !Array.isArray(c.delen), 'De gegevens van de delen kloppen niet'); const er = new Set(delenVan(uit.vorm).map(d => d.k)), l = [];
+    for (const [k, o] of Object.entries(c.delen)) { if (!er.has(k)) continue; const naam = String(o?.naam ?? '').trim(), notitie = String(o?.notitie ?? '').trim(); need(naam.length <= 80, 'De naam is te lang, houd het onder 80 tekens'); need(notitie.length <= 300, 'De notitie is te lang, houd het onder 300 tekens'); if (naam || notitie) l.push([k, { ...(naam && { naam }), ...(notitie && { notitie }) }]); }
+    need(l.length <= 1000, 'Je kunt bij 1000 delen iets invullen'); if (l.length) uit.delen = Object.fromEntries(l);
+  }
   if (!TYPES[type].taak) return uit;
   if (c.taak != null) { need(Object.hasOwn(TAKEN, c.taak), 'Kies wat er moet gebeuren'); uit.taak = c.taak; }
   if (c.dagen != null) { need(Number.isInteger(c.dagen) && c.dagen >= 1 && c.dagen <= 3650, 'Kies 1 dag tot 10 jaar'); uit.dagen = c.dagen; }
@@ -36,7 +41,8 @@ export const opTijd = (ts, dagen, now = Date.now()) => !ts ? null : !dagen ? 'ok
 /** Alles over één asset zonder sensor. bezoeken: [{ ts, by, vak }]; vak: alleen dat deel van een grasveld. Zelfde vorm als bekijkBak. */
 export function bekijkBeurt(d, { bezoeken = [] } = {}, now = Date.now()) {
   const taak = taakVan(d), dagen = dagenVan(d), c = d.config ?? {}, heel = bezoeken.filter(v => !v.vak).reduce((a, v) => v.ts >= a.ts ? { ts: v.ts, by: v.by } : a, { ts: c.laatst ?? 0 }),
-    vakken = taak === 'maaien' ? vakkenVan(c.vorm).map(({ k }) => ({ k, ...bezoeken.filter(v => v.vak === k).reduce((a, v) => v.ts > a.ts ? { ts: v.ts, by: v.by } : a, heel) })) : [],
+    per = bezoeken.reduce((m, v) => v.vak && v.ts > (m.get(v.vak)?.ts ?? heel.ts) ? m.set(v.vak, { ts: v.ts, by: v.by }) : m, new Map()),
+    vakken = (taak === 'maaien' ? vakkenVan(c.vorm) : per.size ? delenVan(c.vorm) : []).map(({ k }) => ({ k, ...(per.get(k) ?? heel) })),
     vorige = (vakken.length ? Math.min(...vakken.map(v => v.ts)) : heel.ts) || null, begin = vorige ?? c.sinds ?? null;
   const eta = dagen && begin ? begin + dagen * DAG : null, bijna = eta && eta - vooraf(dagen), alerts = [];
   if (eta && now >= bijna) { const laat = now >= eta, t = laat ? eta : bijna; alerts.push({ id: `${d.id}-beurt`, device: d.id, metric: 'beurt', severity: laat ? 'crit' : 'warn', value: null, opened: t, since: t, closed: null }); }

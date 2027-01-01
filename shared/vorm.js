@@ -44,12 +44,14 @@ export const vlakkenUit = (g, max = 14000) => schrijf((g.type === 'MultiPolygon'
 /** Terug naar een lijst delen { soort, ringen: [[[lat, lng], …], …] }, of null. */
 export const leesVorm = (v, max) => isVorm(v, max) ? v.split('!').map(d => ({ soort: d[0], ringen: d.slice(1).split(' ').filter(Boolean).map(open) })) : null;
 const onthoud = new Map();
-/** De losse vakken (vlakken) van een vorm: [{ k, vorm }]. k is een korte vaste code, zodat de app per vak kan bewaren wanneer het gemaaid is. */
-export function vakkenVan(v) {
-  let l = onthoud.get(v); if (l) return l; if (!isVorm(v)) return []; const uit = new Map();
-  for (const d of v.split('!')) if (d[0] === 'V') { let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 16777619); uit.set((h >>> 0).toString(36), d); }
-  l = [...uit].map(([k, vorm]) => ({ k, vorm })); if (onthoud.size > 3000) onthoud.clear(); onthoud.set(v, l); return l;
+/** Alle losse delen van een vorm: [{ k, i, nr, soort, vorm }]. k is een korte vaste code, zodat de app per deel kan bewaren wanneer het gedaan is. i: de plek in de vorm; nr telt per soort. */
+export function delenVan(v) {
+  let l = onthoud.get(v); if (l) return l; if (!isVorm(v)) return []; const uit = new Map(), tel = {};
+  v.split('!').forEach((d, i) => { let h = 2166136261; for (let j = 0; j < d.length; j++) h = Math.imul(h ^ d.charCodeAt(j), 16777619); const k = (h >>> 0).toString(36); if (!uit.has(k)) uit.set(k, { k, i, nr: tel[d[0]] = (tel[d[0]] ?? 0) + 1, soort: d[0], vorm: d }); });
+  l = [...uit.values()]; if (onthoud.size > 3000) onthoud.clear(); onthoud.set(v, l); return l;
 }
+/** Alleen de vlakken, zoals de vakken van een grasveld: [{ k, vorm }]. */
+export const vakkenVan = v => delenVan(v).filter(d => d.soort === 'V').map(({ k, vorm }) => ({ k, vorm }));
 /** Voegt dingen { lat, lng, vorm } samen tot één vorm. */
 export const samen = l => schrijf(l.flatMap(o => (leesVorm(o.vorm) ?? [{ soort: 'P', ringen: [[[o.lat, o.lng]]] }]).map(d => ({ soort: d.soort, ringen: d.ringen.map(r => r.map(([a, b]) => [b, a])) }))), SAMEN);
 /** Ligt dit punt [lat, lng] binnen deze ring? */

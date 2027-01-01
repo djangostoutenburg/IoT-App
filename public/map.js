@@ -1,7 +1,7 @@
 import { icon, html, put, share, toast } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
 import { leesVorm } from './shared/vorm.js';
-import { maaivakken } from './shared/maaien.js';
+import { delenStand, maaivakken } from './shared/maaien.js';
 import { DICHTBIJ, STANDEN, VER, bladeren, hoortBij, schaal, trossen, wx, wy } from './shared/trossen.js';
 import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
@@ -117,13 +117,15 @@ export function markers(map, onClick) {
   map.on('zoomend', () => have.forEach(m => m.node.d && icoon(m)));
   /** De vorm ligt in een eigen laag onder de icoontjes. */
   const vorm = (m, d) => {
-    const v = d.config?.vorm, vakken = v ? maaivakken(d) : [], k = v && v + kleurVan(d) + vakken.map(q => q.stand + '' + q.ts); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = m.vakken = null; if (!v) return;
+    const v = d.config?.vorm, delen = v ? delenStand(d) : [], vakken = delen.length ? delen : v ? maaivakken(d) : [], k = v && v + kleurVan(d) + vakken.map(q => q.stand + '' + q.ts); if (m.vk === k) return; m.vk = k; m.vorm?.remove(); m.vorm = null; if (!v) return;
     if (!doek) { map.createPane('vorm').style.zIndex = 390; doek = L.canvas({ pane: 'vorm', tolerance: 5, padding: .3 }); }
-    // Een grasveld krijgt per vak de kleur van de laatste maaibeurt.
-    if (vakken.length) { m.vakken = vakken.map(q => ({ ...q, laag: vormLaag(q.vorm, vormStijl({ ...d, status: q.stand ?? d.status }), { renderer: doek }) })); const rest = v.split('!').filter(q => q[0] !== 'V').join('!'); m.vorm = L.featureGroup([...m.vakken.map(q => q.laag), rest && vormLaag(rest, vormStijl(d), { renderer: doek })].filter(Boolean)); }
-    else m.vorm = vormLaag(v, vormStijl(d), { renderer: doek });
-    m.vorm?.addTo(map).on('click', () => onClick(d.id));
+    // Elk deel krijgt de kleur van de laatste beurt, en is apart aan te tikken.
+    const klein = delen.length > 60 && { radius: 4, weight: 1 };
+    m.vorm = vakken.length ? L.featureGroup(vakken.map(q => vormLaag(q.vorm, vormStijl({ ...d, status: q.stand ?? d.status }), { renderer: doek, ...(q.soort === 'P' && klein) })?.on('click', () => onClick(d.id, delen.length ? q.k : undefined))).filter(Boolean)) : vormLaag(v, vormStijl(d), { renderer: doek })?.on('click', () => onClick(d.id));
+    m.vorm?.addTo(map); keus?.bringToFront();
   };
+  /** Het gekozen deel krijgt een duidelijke rand. */
+  let keus = null, keusVorm = null; const kiesDeel = v => { if (v === keusVorm) return; keusVorm = v; keus?.remove(); keus = v && doek ? vormLaag(v, s => s === 'P' ? { radius: 9, color: '#0c3d20', weight: 3, fillColor: '#ffc21a', fillOpacity: 1 } : { color: '#eb9c00', weight: s === 'V' ? 4 : 9, fillColor: '#ffc21a', fillOpacity: .55 }, { renderer: doek, interactive: false }) : null; keus?.addTo(map); };
   /* Standaard is elk vlak een knop, net als de rest. Pas als je de knop indrukt zie je de vorm. Een bolletje laat de vormen zien die erin zitten, als het er niet te veel zijn. */
   const getoond = new Map();
   function toonVlakken() {
@@ -163,7 +165,7 @@ export function markers(map, onClick) {
       m.content = c; m.name = naam; m.setIcon(L.divIcon({ className: 'pinwrap', html: c, iconSize: [0, 0] })).setZIndexOffset(t.d ? Z[t.d.status] : 500);
       const e = m.getElement(); if (e) { e.setAttribute('aria-label', naam); if (t.d) e.title = naam; }
     }
-    if (t.d) { const ring = m.getElement()?.querySelector('.ring')?.classList; ring?.toggle('hot', t.d.id === gekozen); ring?.toggle('bijvorm', !alles && t.d.id === gekozen && !!t.d.config?.vorm); m.setZIndexOffset(t.d.id === gekozen ? 900 : Z[t.d.status]); if (alles) vorm(m, t.d); else if (m.vk) { m.vorm?.remove(); m.vk = m.vorm = m.vakken = null; } icoon(m); }
+    if (t.d) { const ring = m.getElement()?.querySelector('.ring')?.classList; ring?.toggle('hot', t.d.id === gekozen); ring?.toggle('bijvorm', !alles && t.d.id === gekozen && !!t.d.config?.vorm); m.setZIndexOffset(t.d.id === gekozen ? 900 : Z[t.d.status]); if (alles) vorm(m, t.d); else if (m.vk) { m.vorm?.remove(); m.vk = m.vorm = null; } icoon(m); }
     return nieuw ? m : null;
   }
   const weg = (id, m) => { m.vorm?.remove(); m.remove(); if (have.get(id) === m) have.delete(id); };
@@ -209,6 +211,7 @@ export function markers(map, onClick) {
     kleurOnder(anders); waarde = showValue; toonVlakken(); teken(true);
   };
   zetLijst.kies = id => { if (id === gekozen) return; gekozen = id; if (id !== null && !uitTros.includes(id)) uitTros = []; toonVlakken(); teken(true); };
+  zetLijst.deel = kiesDeel;
   return zetLijst;
 }
 

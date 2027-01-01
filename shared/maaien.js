@@ -1,6 +1,7 @@
 // Houdt bij welk deel van een grasveld gemaaid is. Het veld is verdeeld in kleine vakjes; elke strook die je rijdt vinkt de vakjes eronder af.
-import { leesVorm, vakkenVan } from './vorm.js';
+import { delenVan, leesVorm, vakkenVan } from './vorm.js';
 import { dagenVan, opTijd, taakVan } from './beurt.js';
+import { TYPES } from './types.js';
 
 /** Vanaf dit deel telt een veld als gemaaid. De rand en de gps zijn nooit precies, dus 100% haal je niet. */
 export const GENOEG = .8;
@@ -11,6 +12,11 @@ export const maaibaar = d => taakVan(d) === 'maaien' && !d.config?.public && vak
 export const fris = (d, ts, now = Date.now()) => !!ts && now - ts < Math.min(3, (dagenVan(d) ?? 3) / 2) * 864e5;
 /** De vakken van een grasveld met wanneer en door wie ze gemaaid zijn: [{ k, nr, vorm, ts, by, stand }]. stand: 'fris', 'ok', 'warn', 'crit' of null. */
 export const maaivakken = (d, now = Date.now()) => taakVan(d) !== 'maaien' ? [] : vakkenVan(d.config?.vorm).map((v, i) => { const { ts = null, by } = (d.beurt?.vakken?.[i]?.k === v.k ? d.beurt.vakken[i] : d.beurt?.vakken?.find(q => q.k === v.k)) ?? {}; return { ...v, nr: i + 1, ts: ts || null, by, stand: fris(d, ts, now) ? 'fris' : opTijd(ts, dagenVan(d), now) }; });
+/** Alle delen van een asset die uit meer stukken bestaat, met wat er per deel bekend is: [{ k, i, nr, soort, vorm, label, naam, notitie, ts, by, stand }]. */
+export function delenStand(d, now = Date.now()) {
+  const l = delenVan(d.config?.vorm); if (l.length < 2) return []; const maai = taakVan(d) === 'maaien', laatst = new Map((d.beurt?.vakken ?? []).map(v => [v.k, v])), eigen = d.config.delen ?? {}, heel = d.config.laatst || null;
+  return l.map(v => { const q = laatst.get(v.k), ts = (q ? q.ts : d.beurt ? heel : null) || null, label = `${maai && v.soort === 'V' ? 'Vak' : TYPES[d.type].label} ${v.nr}`; return { ...v, label, naam: eigen[v.k]?.naam, notitie: eigen[v.k]?.notitie, ts, by: q?.by, stand: !d.beurt ? null : fris(d, ts, now) ? 'fris' : opTijd(ts, dagenVan(d), now) }; });
+}
 
 export function veld(vorm) {
   const vlakken = leesVorm(vorm).filter(p => p.soort === 'V').map(p => p.ringen), alle = vlakken.flatMap(r => r[0]);

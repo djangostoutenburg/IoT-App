@@ -1,7 +1,7 @@
 import { KLEUR, extraRoute, extraStand, geleegd, nieuwBord, volGemeld, zetFotos } from './shared/extra.js';
 import { bekijkBak, isVol } from './shared/schatting.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
-import { vakkenVan } from './shared/vorm.js';
+import { delenVan } from './shared/vorm.js';
 import { heeftCode, isAsset } from './shared/types.js';
 import { teamRoute } from './shared/team.js';
 import { opgepakt, vakken } from './shared/toets.js';
@@ -37,7 +37,7 @@ const table = [
   ['POST', /^\/alerts\/([\w-]+)\/ack$/, id => { (zaken.acks ??= []).push({ alert: id, by: S.me.name, ts: Date.now() }); return ok; }],
   ['GET', /^\/devices\/(\d+)\/series\?(.*)/, (id, q) => { const [span, stap] = duur(q); return vakken(bekijk(dev(id)).punten, 'fill', Date.now() - span, stap); }],
   ['GET', /^\/devices\/(\d+)$/, id => ({ alerts: bekijk(dev(id)).alerts.slice(0, 20), commands: [], visits: structuredClone(visits[id] ?? []) })],
-  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); const d = dev(id), vak = b?.vak ?? null; if (vak !== null && !vakkenVan(d.config.vorm).some(v => v.k === vak)) throw new Error('Dit vak hoort niet meer bij het veld'); const nr = 'b' + next++, foto = await zetFotos(kast, nr, b); (visits[id] ??= []).unshift({ ...(foto && { foto, id: nr }), by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) d.config.laatst = Date.now(); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { const vol = b?.vol ?? null, kijk = b?.kijk === true; if (kijk ? !isVol(vol) : vol !== null && !isVol(vol)) throw new Error('Kies hoe vol de bak was'); const d = dev(id), vak = b?.vak ?? null; if (vak !== null && !delenVan(d.config.vorm).some(v => v.k === vak)) throw new Error('Dit vak hoort niet meer bij het veld'); const nr = 'b' + next++, foto = await zetFotos(kast, nr, b); (visits[id] ??= []).unshift({ ...(foto && { foto, id: nr }), by: S.me.name, ts: Date.now(), vol, ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) d.config.laatst = Date.now(); if (!kijk || vol < 100) await geleegd(kast, +id); return ok; }],
   ['PATCH', /^\/devices\/(\d+)$/, (id, b) => { const d = dev(id); Object.assign(d, b, { config: conf(d.type, { ...d.config, ...b.config }) }); return ok; }],
   ['DELETE', /^\/devices\/(\d+)$/, id => { S.devices = S.devices.filter(d => d.id !== +id); delete visits[id]; zaken.borden = lijst('borden').filter(x => x.device !== +id); return ok; }],
   ['PUT', /^\/org$/, b => { need(DEMO, NIET); need(b.name?.trim(), 'Vul een naam in'); S.org.name = b.name.trim(); ping(); return ok; }],

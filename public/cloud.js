@@ -7,7 +7,7 @@ import { TARIEF, openbaar } from './shared/prijs.js';
 import { FIREBASE, MELD } from './shared/firebase.js';
 import { kaartZoom, METRICS, TYPES, heeftCode, isAsset, LIJST } from './shared/types.js';
 import { bekijkBeurt, gegevens } from './shared/beurt.js';
-import { vakkenVan } from './shared/vorm.js';
+import { delenVan } from './shared/vorm.js';
 import { GEBLOKKEERD, KLEUR, bewonerMelding, extraRoute, extraStand, geleegd, leesBord, nieuwBord, opruimen, volGemeld, zetFotos } from './shared/extra.js';
 import { heeft, isHoofd, rechtenVan, zicht, zonderNamen } from './shared/rechten.js';
 import { abonnementVan, limiet, vol } from './shared/abonnement.js';
@@ -394,7 +394,7 @@ const table = [
     const batch = F.writeBatch(db); codes.forEach(c => batch.delete(F.doc(db, 'sensoren', c))); batch.delete(docIn('devices', id)); briefje(batch, 'd', id); const oud = L.borden.filter(x => x.device === Number(id)); oud.forEach(x => { batch.delete(F.doc(db, 'borden', x.id)); briefje(batch, 'b', x.id); }); await wacht(batch.commit()); oud.forEach(x => meteen('b', x.id)); meteen('d', Number(id));
     codes.forEach(c => { L.reeks.delete(c); winkel('readwrite', k => k.delete(c)); }); return ok;
   }],
-  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('werk'); const vol = b?.vol ?? null, kijk = b?.kijk === true, nr = /^\d{1,17}$/.test(b?.id ?? '') ? b.id : String(nieuwId()); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); const d = vind(L.devices, id), vak = b?.vak ?? null; need(vak === null || vakkenVan(d.config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld'); const foto = await zetFotos(kistje(), nr, b); await zetActie({ ...b, id: nr }, { visit: Number(id), ...(foto && { foto }), ...(vol !== null && { vol }), ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) { const laatst = Math.max(d.config.laatst ?? 0, b?.op ?? Date.now()); await wacht(F.updateDoc(docIn('devices', id), { 'config.laatst': laatst, ...TIJD() })); meteen('d', d.id, { config: { ...d.config, laatst } }); } if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
+  ['POST', /^\/devices\/(\d+)\/visit$/, async (id, b) => { mag('werk'); const vol = b?.vol ?? null, kijk = b?.kijk === true, nr = /^\d{1,17}$/.test(b?.id ?? '') ? b.id : String(nieuwId()); need(kijk ? isVol(vol) : vol === null || isVol(vol), 'Kies hoe vol de bak was'); const d = vind(L.devices, id), vak = b?.vak ?? null; need(vak === null || delenVan(d.config.vorm).some(v => v.k === vak), 'Dit vak hoort niet meer bij het veld'); const foto = await zetFotos(kistje(), nr, b); await zetActie({ ...b, id: nr }, { visit: Number(id), ...(foto && { foto }), ...(vol !== null && { vol }), ...(kijk && { kijk }), ...(vak && { vak, ...(b.heel === true && { heel: true }) }) }); if (d.type !== 'bin' && !vak) { const laatst = Math.max(d.config.laatst ?? 0, b?.op ?? Date.now()); await wacht(F.updateDoc(docIn('devices', id), { 'config.laatst': laatst, ...TIJD() })); meteen('d', d.id, { config: { ...d.config, laatst } }); } if (!kijk || vol < 100) await geleegd(kistje(), Number(id), b?.op); return ok; }],
   ['POST', /^\/alerts\/([\w-]+)\/ack$/, async (id, b) => { mag('werk'); if (L.perk) vind(L.devices, id.split('-')[0]); return zetActie(b, { alert: id }); }],
   ['POST', /^\/projects$/, async (_, b) => {
     mag('project'); need(L.projects.length < limiet(L.info).projects, vol(L.info, 'projects'));

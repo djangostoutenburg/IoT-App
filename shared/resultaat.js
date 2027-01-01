@@ -6,7 +6,7 @@ import { KEURING, keurInstel } from './keuring.js';
 import { maandBegin } from './maandrapport.js';
 import { dagVan } from './plan.js';
 import { ruweKm } from './slim.js';
-import { vakkenVan } from './vorm.js';
+import { delenVan, vakkenVan } from './vorm.js';
 
 const DAG = 864e5, need = (ok, msg) => { if (!ok) throw new Error(msg); }, ZWAAR = Object.keys(KEURING);
 export const TERUG = 180, VENSTER = 30;
@@ -23,7 +23,7 @@ export function standen({ assets, bezoeken, problemen = [], keuringen = [], keur
   const per = l => { const m = new Map(); for (const y of l) m.get(y[0])?.push(y) ?? m.set(y[0], [y]); return m; }, B = per([...bezoeken].sort((a, b) => a[1] - b[1])), P = per(problemen), K = per([...keuringen].sort((a, b) => a[1].localeCompare(b[1]))), inst = keurInstel(keurinst);
   let eerst = nu; for (const [, ts] of bezoeken) if (ts < eerst) eerst = ts; const n = Math.min(TERUG, Math.max(1, Math.floor((nu - eerst) / DAG) + 1)), dagen = Array.from({ length: n }, (_, i) => nu - (n - 1 - i) * DAG), uit = new Map();
   for (const d of assets) {
-    const rij = () => new Uint8Array(n), a = { st: rij(), er: rij(), vies: rij(), stuk: rij(), eng: rij(), keur: rij(), taak: taakVan(d) }, bin = d.type === 'bin', l = B.get(d.id) ?? [], c = d.config ?? {}, om = bin ? null : dagenVan(d), tempo = bin ? d.per_dag ?? (c.vol_dagen ? 100 / c.vol_dagen : null) : null, vakken = a.taak === 'maaien' ? vakkenVan(c.vorm).length : 0, vk = new Map();
+    const rij = () => new Uint8Array(n), a = { st: rij(), er: rij(), vies: rij(), stuk: rij(), eng: rij(), keur: rij(), taak: taakVan(d) }, bin = d.type === 'bin', l = B.get(d.id) ?? [], c = d.config ?? {}, om = bin ? null : dagenVan(d), tempo = bin ? d.per_dag ?? (c.vol_dagen ? 100 / c.vol_dagen : null) : null, vakken = a.taak === 'maaien' ? vakkenVan(c.vorm).length : !bin && l.some(b => b[3]) ? delenVan(c.vorm).length : 0, vk = new Map();
     let i = 0, heel = null, vul = 0; const ks = K.get(d.id) ?? [], begin = [c.laatst, c.sinds].filter(Boolean);
     for (let t = 0; t < n; t++) {
       const nuT = dagen[t]; while (i < l.length && l[i][1] <= nuT) { const [, ts, stand, vak] = l[i++]; if (vak) vk.set(vak, ts); else { heel = ts; vul = stand > 0 ? stand : 0; vk.clear(); } }

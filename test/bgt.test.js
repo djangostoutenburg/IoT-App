@@ -40,3 +40,14 @@ test('bgt: getekend gebied kiest wat erin ligt', async () => {
   assert.equal(inGebied(g, { lat: 52.003, lng: 5.005 }), true); assert.equal(inGebied(g, { lat: 52.009, lng: 5.005 }), false, 'in de deuk'); assert.equal(inGebied(g, { lat: 52.02, lng: 5.005 }), false);
   assert.equal(inGebied(g, { lat: 51.999, lng: 5.005, vorm: v(51.999, 5.002, 52.002, 5.004) }), true, 'half erin'); assert.equal(inGebied(g, { lat: 52.03, lng: 5.03, vorm: v(52.02, 5.02, 52.04, 5.04) }), false);
 });
+
+test('een deel van een samengevoegde asset heeft eigen gegevens en een eigen beurt', async () => {
+  const { delenVan, samen, vormVan } = await import('../shared/vorm.js'), { bekijkBeurt, gegevens } = await import('../shared/beurt.js'), { delenStand } = await import('../shared/maaien.js'), need = (g, t) => { if (!g) throw Error(t); }, nu = Date.now();
+  const vlak = a => ({ vorm: vormVan({ type: 'Polygon', coordinates: [[[a, 52], [a + .001, 52], [a + .001, 52.001], [a, 52]]] }) }), vorm = samen([vlak(5), vlak(5.01), vlak(5.02)]), [a, b, c] = delenVan(vorm);
+  assert.deepEqual([a, b, c].map(d => [d.i, d.nr, d.soort]), [[0, 1, 'V'], [1, 2, 'V'], [2, 3, 'V']]);
+  const g = gegevens('gras', { vorm, delen: { [b.k]: { naam: ' Plein ', notitie: '' }, [c.k]: {}, weg: { naam: 'x' } } }, need); assert.deepEqual(g.delen, { [b.k]: { naam: 'Plein' } });
+  assert.equal(gegevens('gras', { delen: { [b.k]: { naam: 'x' } } }, need).delen, undefined); assert.throws(() => gegevens('gras', { vorm, delen: { [b.k]: { naam: 'x'.repeat(81) } } }, need));
+  const bomen = samen([{ lat: 52, lng: 5 }, { lat: 52.001, lng: 5 }]), [p, q] = delenVan(bomen), d = { id: 1, type: 'tree', config: { taak: 'water', dagen: 7, vorm: bomen, sinds: nu - 864e5 } };
+  const een = bekijkBeurt(d, { bezoeken: [{ ts: nu, by: 'Sam', vak: p.k }] }, nu).d; assert.equal(een.beurt.vorige, null); assert.deepEqual(delenStand({ ...d, ...een }, nu).map(y => [y.label, y.stand, y.by]), [['Boom 1', 'fris', 'Sam'], ['Boom 2', null, undefined]]);
+  assert.equal(bekijkBeurt(d, { bezoeken: [{ ts: nu, by: 'Sam', vak: p.k }, { ts: nu - 5, by: 'Wil', vak: q.k }] }, nu).d.beurt.vorige, nu - 5); // allemaal gedaan: dan telt de hele asset
+});

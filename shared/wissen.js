@@ -10,7 +10,7 @@ export function inRing(ring, devices) {
 }
 const raakt = (ring, [z, w, n, o], q) => { const l = q.vorm ? leesVorm(q.vorm)?.[0].ringen[0] ?? [] : []; return [[q.lat, q.lng], ...l].some(([y, x]) => y >= z && y <= n && x >= w && x <= o) && inGebied(ring, q); };
 /** Een punt in dit deel zelf. */
-function eerste(vorm) {
+export function eerste(vorm) {
   const g = leesVorm(vorm)?.[0]; if (!g) return { lat: NaN, lng: NaN }; const om = r => r.map(([a, b]) => [b, a]);
   const [lng, lat] = g.soort === 'V' ? punt({ type: 'Polygon', coordinates: g.ringen.map(r => om([...r, r[0]])) }) : g.soort === 'L' ? punt({ type: 'LineString', coordinates: om(g.ringen[0]) }) : om(g.ringen[0])[0]; return { lat, lng };
 }
