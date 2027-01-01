@@ -3,7 +3,7 @@ import { icon, html, put, share, toast } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
 import { leesVorm } from './shared/vorm.js';
 import { delenStand, maaivakken } from './shared/maaien.js';
-import { DICHTBIJ, STANDEN, VER, bladeren, hoortBij, schaal, trossen, wx, wy } from './shared/trossen.js';
+import { DICHTBIJ, EIGEN, STANDEN, VER, bladeren, hoortBij, naastElkaar, schaal, trossen, wx, wy } from './shared/trossen.js';
 import { vectorMap, pdok as live, bundled } from './kaart.js';
 const L = window.L;
 // Leaflet wil soms nog één keer tekenen op een kaart die net is weggehaald; dan is er geen doek meer.
@@ -118,6 +118,7 @@ function bolletje(t) {
 export function markers(map, onClick) {
   const have = new Map(), rustig = matchMedia('(prefers-reduced-motion: reduce)'), muis = matchMedia('(hover: hover)').matches;
   let doek, lijst = [], waarde = false, boom = trossen([]), gekozen = null, alles = false, uitTros = [], nu = null, kader = null, waaier = null, los = false;
+  const plekken = new Map(), plekVan = z => plekken.get(z) ?? plekken.set(z, alles ? new Map() : naastElkaar(boom[z], z)).get(z); // per zoom: welke knop iets opschuift
   map.on('unload', () => { los = true; });
   /** Is het vlak zelf goed te zien, dan is het icoon niet nodig. Het komt terug als je uitzoomt of de asset kiest. */
   const icoon = m => { let groot = false; if (m.vorm) { const b = m.vorm.getBounds(), z = map.getZoom(), a = map.project(b.getNorthWest(), z), c = map.project(b.getSouthEast(), z); groot = Math.hypot(c.x - a.x, c.y - a.y) > 26; } m.getElement()?.classList.toggle('metvorm', groot); };
@@ -185,7 +186,7 @@ export function markers(map, onClick) {
   function opent(t) {
     const v = bladeren(t).filter(d => d.config?.vorm); uitTros = v.length > 40 ? [] : v.map(d => d.id); toonVlakken();
     if (t.z >= DICHTBIJ || map.getZoom() >= DICHTBIJ) { waaier = waaier === t ? null : t; return teken(true); }
-    const l = bladeren(t), k = L.latLngBounds(l.map(d => [d.lat, d.lng])), z = Math.min(DICHTBIJ, Math.max(t.z + 1, Math.min(Math.round(map.getZoom()) + 3, map.getBoundsZoom(k, false, L.point(110, 150))))); // in stappen, zodat je de bolletjes uit elkaar ziet vallen
+    const l = bladeren(t), k = L.latLngBounds(l.map(d => [d.lat, d.lng])), g = Math.max(...l.map(maatVan)), z = Math.min(DICHTBIJ, g && !alles ? Math.max(t.z + 1, Math.ceil(Math.log2(EIGEN * 1.01 / 256 / g))) : DICHTBIJ, Math.max(t.z + 1, Math.min(Math.round(map.getZoom()) + 3, map.getBoundsZoom(k, false, L.point(110, 150))))); // in stappen, zodat je de bolletjes uit elkaar ziet vallen
     if (rustig.matches) map.setView(k.getCenter(), z, { animate: false }); else map.flyTo(k.getCenter(), z, { duration: Math.min(1.1, .4 + (z - map.getZoom()) * .1) });
   }
   /** Zet precies neer wat bij deze zoom in beeld hoort. */
@@ -194,7 +195,7 @@ export function markers(map, onClick) {
     if (!alles && nu === z && kader && x0 > kader[0] && x1 < kader[2] && y0 > kader[1] && y1 < kader[3]) return;
     const rx = (x1 - x0) * .3, ry = (y1 - y0) * .3; kader = [x0 - rx, y0 - ry, x1 + rx, y1 + ry]; if (waaier && nu !== z) waaier = null;
     const [a0, b0, a1, b1] = kader, ziet = (t, g = 0) => t.x + g > a0 && t.x - g < a1 && t.y + g > b0 && t.y - g < b1, zie = new Map(); let hier = false;
-    for (const t of boom[z].k) if (ziet(t)) { zie.set(t.id, t); hier ||= t.d?.id === gekozen; } for (const t of boom[z].los) if (ziet(t, t.g)) { zie.set(t.id, t); hier ||= t.d.id === gekozen; }
+    for (const t of boom[z].k) if (ziet(t)) { zie.set(t.id, t); hier ||= t.d?.id === gekozen; } const op = plekVan(z); for (const t of boom[z].los) if (ziet(t, t.g)) { zie.set(t.id, t); hier ||= t.d.id === gekozen; }
     if (gekozen !== null && !hier) { const d = lijst.find(q => q.id === gekozen); if (d) { const t = { id: 'a' + d.id, d, x: wx(d.lng), y: wy(d.lat), n: 1, op: null }; if (ziet(t)) zie.set(t.id, t); } }
     // Staat alles op dezelfde plek, dan komen de assets in een kring om het bolletje te staan.
     const kring = new Map(); if (waaier && zie.has(waaier.id)) { const l = bladeren(waaier).slice(0, 40); l.forEach((d, i) => { const ring = Math.floor(i / 10), in_ = Math.min(10, l.length - ring * 10), h = i % 10 / in_ * 2 * Math.PI - Math.PI / 2 + ring * .3, r = 74 + ring * 58, t = { id: 'a' + d.id, d, op: waaier, x: waaier.x + Math.cos(h) * r / p, y: waaier.y + Math.sin(h) * r / p }; zie.set(t.id, t); kring.set(t.id, map.unproject([t.x * schaal(20), t.y * schaal(20)], 20)); }); }
@@ -204,7 +205,7 @@ export function markers(map, onClick) {
       if (doel) { have.delete(id); m.vorm?.remove(); m.off(); const g = schuif(m, (doel.x - m.node.x) * p, (doel.y - m.node.y) * p, true); if (g) g.onfinish = () => m.remove(); else m.remove(); } else weg(id, m);
     }
     for (const t of zie.values()) {
-      const m = zet(t, kring.get(t.id)); if (!m || !beweeg) continue;
+      const n = op.get(t), m = zet(t, kring.get(t.id) ?? (n && map.unproject([n.x * schaal(20), n.y * schaal(20)], 20))); if (!m || !beweeg) continue;
       const uit = (nu < z || kring.has(t.id)) && hoortBij(t, eerder); if (uit && uit !== t) schuif(m, (uit.x - t.x) * p, (uit.y - t.y) * p); else if (nu > z && t.kids) schuif(m, 0, 0);
     }
     nu = z;
@@ -214,7 +215,7 @@ export function markers(map, onClick) {
   map.on('zoomanim', e => { if (!rustig.matches && Math.round(e.zoom) < nu) krimpt(true); });
   map.on('zoom', () => { if (niveau() !== nu) teken(); }); map.on('move', () => teken()); map.on('zoomend moveend', () => { teken(); if (krimp) krimpt(false); }); map.on('click', () => { if (uitTros.length) { uitTros = []; toonVlakken(); } if (waaier) { waaier = null; teken(true); } });
   const zetLijst = (list, showValue, vlakken = false) => {
-    const anders = vlakken !== alles || list.length !== lijst.length || list.some((d, i) => d !== lijst[i]); if (anders) { alles = vlakken; lijst = [...list]; boom = trossen(lijst, alles ? maatVan : undefined); waaier = null; losOp.clear(); }
+    const anders = vlakken !== alles || list.length !== lijst.length || list.some((d, i) => d !== lijst[i]); if (anders) { alles = vlakken; lijst = [...list]; boom = trossen(lijst, maatVan, alles ? undefined : EIGEN); plekken.clear(); waaier = null; losOp.clear(); }
     kleurOnder(anders); waarde = showValue; toonVlakken(); teken(true);
   };
   zetLijst.kies = id => { if (id === gekozen) return; gekozen = id; if (id !== null && !uitTros.includes(id)) uitTros = []; toonVlakken(); teken(true); };
