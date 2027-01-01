@@ -103,3 +103,9 @@ test('één straat is één lijn: precies die van het wegenbestand, met alle stu
   assert.equal(straten(l, []).rest.length, l.length, 'zonder internet trekken we alles zelf'); const gedekt = new Set(lijnen.flatMap(o => o.q)); assert.ok(l.every(q => gedekt.has(q) || rest.includes(q)), 'elk stuk is te zien');
   const veel = [], wegen = []; for (let i = 0; i < 400; i++) { for (let j = 0; j < 20; j++) veel.push(maak('w', `${i}x${j}`, j * 40, i * 30, 40, 6)); wegen.push(weg('S' + i, i, i + 1e4, [[0, i * 30 + 3], [800, i * 30 + 3]])); } const t = performance.now(), u = straten(veel, wegen); assert.equal(u.rest.length, 0); assert.ok(performance.now() - t < 4000, 'vlot: ' + (performance.now() - t));
 });
+test('3D-beeld: alleen de gebouwen in de buurt, en meters zoals de kaart', async () => {
+  const { meters, vakken } = await import('../public/gebouwen3d.js'), r = Math.PI / 180, vak = (a, b, c, d) => ({ region: [a * r, b * r, c * r, d * r, 0, 9] }), gevraagd = [];
+  const bladen = { top: { root: { boundingVolume: vak(3, 50, 8, 54), children: [{ boundingVolume: vak(5, 52, 5.01, 52.01), content: { uri: 'dichtbij.json' } }, { boundingVolume: vak(6, 53, 6.1, 53.1), content: { uri: 'ver.json' } }] } }, dichtbij: { root: { boundingVolume: vak(5, 52, 5.01, 52.01), children: [{ boundingVolume: vak(5, 52, 5.005, 52.01), content: { uri: 't/1.glb' } }, { boundingVolume: vak(5.008, 52, 5.01, 52.01), content: { uri: 't/2.glb' } }] } } };
+  const l = await vakken(52.005, 5.001, 200, async u => { gevraagd.push(u); return bladen[/dichtbij/.test(u) ? 'dichtbij' : 'top']; }); assert.equal(l.length, 1); assert.match(l[0][0], /gebouwen\/t\/1\.glb$/); assert.equal(gevraagd.length, 2);
+  const [x, y] = meters(52.001, 5.001, [52, 5]); assert.ok(Math.abs(x - 68.5) < .3 && Math.abs(y - 111.3) < .4, `${x} ${y}`);
+});

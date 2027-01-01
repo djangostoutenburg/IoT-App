@@ -120,3 +120,5 @@ body.demo #dialog[open]{inset:0 0 auto;margin:calc(var(--boven) + 10px) auto 0;m
 .rolvoet{bottom:calc(-22px - var(--onder));margin-bottom:calc(-22px - var(--onder));padding-bottom:calc(22px + var(--onder))}
 .plaatsknop+.doen{margin-top:8px}
 .eigenrit{gap:14px;overflow:visible}
+.cabine{bottom:calc(var(--laag,0px) - 26px)}.cabine small{bottom:32px}.nbeeld{left:14px;bottom:calc(var(--laag,0px) + 14px)}.cabine~.nbeeld{bottom:calc(var(--laag,0px) + 44px)}
+.cabine~.nonder :is(.vnote,.note,.maaimeter small),.cabine~.nonder .maaimeter~.btn{display:none}.cabine~.nonder .maaimeter strong{font-size:26px}
