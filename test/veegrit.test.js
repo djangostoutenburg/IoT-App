@@ -21,3 +21,10 @@ test('na een pauze gaat hij verder waar hij was', () => {
   const v = volger(lijnen, m), een = veegrit(lijnen, wegen, m, v).punten.slice(0, 130); for (const q of een) v.punt(...q); const a = v.spoor.at(-1), b = v.spoor.at(-2), twee = veegrit(lijnen, wegen, m, v, a.slice(0, 2), b.slice(0, 2)).punten;
   assert.ok(ver(twee[0], a) < 4, 'zelfde plek'); const r = (u, w) => [(w[1] - u[1]) * kx, (w[0] - u[0]) * 111195], [[c, d], [e, f]] = [r(b, a), r(twee[0], twee[8])]; assert.ok(c * e + d * f > 0, 'zelfde richting'); for (const q of twee) v.punt(q[0], q[1], een.at(-1)[2] + 2 + q[2]); assert.ok(v.deel() > .95);
 });
+test('met de kaart van de grond erbij rijdt hij om en niet door het gras of een huis', async () => {
+  const { rijvlak, GROEN, HUIS, WEG } = await import('../public/rijvlak.js'), vak = (k, a, b, c, d) => ({ k, ringen: [[[a, b], [c, b], [c, d], [a, d]]], doos: [a, b, c, d] }), weg = (...l) => ({ baan: 'RB', klas: 6, pts: l.map(a => p(...a)).map(([a, b]) => [b, a]) });
+  // Recht erdoor staat een huis en ligt gras; de echte weg gaat met een bocht.
+  const { xy } = (await import('../shared/veegrit.js')).plat(lijnen[0].lijn[0]), grond = rijvlak([-60, -120, 600, 320], [vak(GROEN, -60, -120, 600, 320), vak(HUIS, 300, -20, 340, 20), vak(WEG, 0, -3, 200, 3), vak(WEG, 97, 0, 103, 150), vak(WEG, 497, 0, 503, 200), vak(WEG, 197, -63, 203, 3), vak(WEG, 197, -63, 503, -57), vak(WEG, 497, -63, 503, 3)]);
+  const v = volger(lijnen, m), { punten } = veegrit(lijnen, [...wegen, weg([200, 0], [200, -60], [500, -60], [500, 0])], m, v, lijnen[0].lijn[0], null, grond), naast = punten.filter(q => !grond.mag(...xy(q[0], q[1]))); assert.ok(punten.some(q => q[1] > x0 + 450 / kx)); assert.equal(naast.length, 0, `${naast.length} naast de weg`);
+  punten.forEach((q, i) => { if (i) assert.ok(ver(q, punten[i - 1]) < 2.5); });
+});
