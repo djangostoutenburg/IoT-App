@@ -1,4 +1,4 @@
-import { icon, html, put, share, opDag, toast } from './ui.js';
+import { icon, html, put, share, toast } from './ui.js';
 import { fmt, METRICS, TYPES } from './shared/types.js';
 import { leesVorm } from './shared/vorm.js';
 import { maaivakken } from './shared/maaien.js';
@@ -109,19 +109,9 @@ function bolletje(t) {
 }
 /** Alle assets op de kaart. Tekent alleen wat in beeld is, en neemt samen wat te dicht op elkaar staat. Geeft een functie die de lijst zet; .kies(id) houdt één asset altijd los en groot. */
 export function markers(map, onClick) {
-  const have = new Map(), datums = L.layerGroup().addTo(map), rustig = matchMedia('(prefers-reduced-motion: reduce)'), muis = matchMedia('(hover: hover)').matches;
-  let doek, straks, lijst = [], waarde = false, boom = trossen([]), gekozen = null, alles = false, uitTros = [], nu = null, kader = null, waaier = null, los = false;
-  map.on('unload', () => { los = true; cancelAnimationFrame(straks); });
-  /** Op elk grasveld dat groot genoeg in beeld is staat wanneer het gemaaid is. */
-  function wanneer() {
-    datums.clearLayers(); const z = map.getZoom(), b = map.getBounds(); let n = 0; if (z < 15 || map.rijdt) return;
-    for (const m of [...have.values(), ...getoond.values()]) for (const v of m.vakken ?? []) {
-      const k = v.laag.getBounds(); if (n > 80 || !b.intersects(k)) continue; const p = map.project(k.getNorthWest(), z), q = map.project(k.getSouthEast(), z); if (q.x - p.x < (m.vakken.length > 1 ? 92 : 74) || q.y - p.y < 26) continue; n++;
-      const c = v.laag.getCenter?.() ?? k.getCenter(), pin = (m.getElement ? m.getElement()?.querySelector('.hot') : have.has(m.id)) && map.project(c, z).distanceTo(map.project((m.getElement ? m : have.get(m.id)).getLatLng(), z)) < 60, tekst = (m.vakken.length > 1 ? `Vak ${v.nr}: ` : q.x - p.x > 170 ? 'Gemaaid ' : '') + (v.ts ? opDag(v.ts) : 'nog niet'); // onder het gekozen icoon, niet eronder verstopt
-      L.marker(c, { interactive: false, keyboard: false, zIndexOffset: -500, icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0], html: String(html`<span class="maaidag ${v.stand ?? ''} ${pin ? 'lager' : ''}">${v.stand === 'fris' && icon('check', 14)}${tekst}</span>`) }) }).addTo(datums);
-    }
-  }
-  map.on('moveend', wanneer);
+  const have = new Map(), rustig = matchMedia('(prefers-reduced-motion: reduce)'), muis = matchMedia('(hover: hover)').matches;
+  let doek, lijst = [], waarde = false, boom = trossen([]), gekozen = null, alles = false, uitTros = [], nu = null, kader = null, waaier = null, los = false;
+  map.on('unload', () => { los = true; });
   /** Is het vlak zelf goed te zien, dan is het icoon niet nodig. Het komt terug als je uitzoomt of de asset kiest. */
   const icoon = m => { let groot = false; if (m.vorm) { const b = m.vorm.getBounds(), z = map.getZoom(), a = map.project(b.getNorthWest(), z), c = map.project(b.getSouthEast(), z); groot = Math.hypot(c.x - a.x, c.y - a.y) > 26; } m.getElement()?.classList.toggle('metvorm', groot); };
   map.on('zoomend', () => have.forEach(m => m.node.d && icoon(m)));
@@ -208,12 +198,12 @@ export function markers(map, onClick) {
       const m = zet(t, kring.get(t.id)); if (!m || !beweeg) continue;
       const uit = (nu < z || kring.has(t.id)) && hoortBij(t, eerder); if (uit && uit !== t) schuif(m, (uit.x - t.x) * p, (uit.y - t.y) * p); else if (nu > z && t.kids) schuif(m, 0, 0);
     }
-    nu = z; cancelAnimationFrame(straks); straks = requestAnimationFrame(() => !los && map._loaded && map.getPane('mapPane') && wanneer());
+    nu = z;
   }
   // Uitzoomen: de bolletjes krimpen terwijl ze naar elkaar toe gaan, en daarna staat het grotere bolletje er.
   let krimp = false; const krimpt = aan => { krimp = aan; map.getPane('markerPane')?.classList.toggle('krimpt', aan); };
   map.on('zoomanim', e => { if (!rustig.matches && Math.round(e.zoom) < nu) krimpt(true); });
-  map.on('zoom', () => { if (niveau() !== nu) teken(); }); map.on('move', () => teken()); map.on('zoomend moveend', () => { teken(); if (krimp) krimpt(false); }); map.on('click', () => { if (uitTros.length) { uitTros = []; toonVlakken(); wanneer(); } if (waaier) { waaier = null; teken(true); } });
+  map.on('zoom', () => { if (niveau() !== nu) teken(); }); map.on('move', () => teken()); map.on('zoomend moveend', () => { teken(); if (krimp) krimpt(false); }); map.on('click', () => { if (uitTros.length) { uitTros = []; toonVlakken(); } if (waaier) { waaier = null; teken(true); } });
   const zetLijst = (list, showValue, vlakken = false) => {
     const anders = vlakken !== alles || list.length !== lijst.length || list.some((d, i) => d !== lijst[i]); if (anders) { alles = vlakken; lijst = [...list]; boom = trossen(lijst, alles ? maatVan : undefined); waaier = null; losOp.clear(); }
     kleurOnder(anders); waarde = showValue; toonVlakken(); teken(true);
