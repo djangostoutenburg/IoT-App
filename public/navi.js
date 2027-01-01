@@ -28,13 +28,15 @@ function pijl(s) {
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function navigatie(x) {
-  let meedraaien = lees('bor-draai') !== 'uit', nu = null, rit = [], alleen = null; const af = new Map(), benen = new Map(); // rit: alle stops, af: wat al klaar ('leeg') of overgeslagen ('over') is
+  let meedraaien = lees('bor-draai') !== 'uit', nu = null, rit = [], alleen = null, vlot = false; const af = new Map(), benen = new Map(); // rit: alle stops, af: wat al klaar ('leeg') of overgeslagen ('over') is
   const maai = maaischerm(x, { net, vervoer, pijl, afstand });
   function scherm(el, id) {
     if (!rit.includes(id)) { rit = []; alleen = null; af.clear(); }
     // Een grasveld maai je: dan geen route, maar bijhouden wat gemaaid is. Zit het in een ronde met andere assets, dan gewoon de route.
-    if (maaibaar(x.byId(id)) && x.can('werk') && !/-route$/.test(location.hash) && rit.every(i => maaibaar(x.byId(i)))) return maai.scherm(el, id, alleen, rit);
-    let doel = x.byId(id), direct = false;
+    const maait = i => maaibaar(x.byId(i)) && x.can('werk'); if (maait(id) && rit.every(i => maaibaar(x.byId(i)))) return maai.scherm(el, id, alleen, rit);
+    // In een ronde met ook andere stops: bij het gras aangekomen ga je vanzelf maaien, en daarna vanzelf door naar de volgende stop.
+    if (maait(id) && rit.includes(id) && /-maai$/.test(location.hash)) { const straks = () => rit.find(i => i !== id && !af.has(i) && x.byId(i)); return maai.scherm(el, id, alleen, [id], straks() === undefined ? null : () => { af.set(id, 'leeg'); const k = straks(); vlot = true; location.replace('#navigeer-' + k); }); }
+    let doel = x.byId(id), direct = vlot; vlot = false;
     const n = nu = { fase: 'plek', wat: vervoer(), plek: null, route: null, langs: 0, los: 0, volg: true, dood: false, beurt: 0, lijst: false };
     put(el, html`<div id="map"></div><section class="nboven" id="nboven" aria-live="polite"></section><button class="btn nmidden" id="nmidden" data-act="nmidden" hidden>${icon('target', 20)}Volg mij</button><button class="nkompas" id="nkompas" data-act="ndraai" hidden></button><button class="nsluit" id="nsluit" data-act="nstop" aria-label="Navigatie sluiten" hidden>${icon('x', 28)}</button><div class="nsnel" id="nsnel" hidden><b>0</b>km/u</div><section class="nonder" id="nonder"></section>`);
     const map = x.map = makeMap($('#map'), x.S, { zoom: 'topright' });
@@ -232,7 +234,7 @@ export function navigatie(x) {
       const tegen = meting?.v > 3 && meting.koers !== null && n.koers !== null && o.ver > 12 && Math.abs(((meting.koers - n.koers + 540) % 360 + 360) % 360 - 180) > 60; // je bent een andere straat ingereden
       if (o.ver <= marge && !tegen) { n.langs = o.langs; n.los = 0; } else n.los++;
       // De auto in de demo rijdt door tot het eind.
-      if (n.dichtbij && !x.auto || o.ver <= marge && rest() < (x.auto ? 3 : n.wat === 'auto' ? 25 : 12)) { n.fase = 'er'; n.stop = einde(r); rijd(); [wit, witKop, weg, wegKop].forEach(y => y.setLatLngs([])); draaiUit(); klaar(); return; }
+      if (n.dichtbij && !x.auto || o.ver <= marge && rest() < (x.auto ? 3 : n.wat === 'auto' ? 25 : 12)) { n.fase = 'er'; n.stop = einde(r); rijd(); [wit, witKop, weg, wegKop].forEach(y => y.setLatLngs([])); draaiUit(); klaar(); if (rit.length && maait(id) && !klaarMet(doel)) location.replace(`#navigeer-${id}-maai`); return; }
       if (n.los >= 3 && Date.now() - laatst > 6000) { reken(true); return; }
     }
     function gps(g) {
