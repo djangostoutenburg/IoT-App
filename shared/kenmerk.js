@@ -1,6 +1,6 @@
 // Wat een gemeente of aannemer in een bestek over een asset vastlegt: het soort beheer, het kwaliteitsniveau, waar je op moet letten, wie het doet en onder welk bestek.
 import { TYPES } from './types.js';
-import { leesVorm } from './vorm.js';
+import { delenVan, leesVorm } from './vorm.js';
 
 /** Het soort beheer per soort asset: [naam, uitleg, om de hoeveel dagen dat meestal gebeurt]. Die dagen zijn alleen een voorstel. */
 export const BEHEER = {
@@ -37,6 +37,21 @@ export function kenmerken(type, c, need) {
 }
 export const beheerNaam = (type, c) => BEHEER[type]?.[c?.beheer]?.[0];
 export const vinkNamen = (type, c) => { const er = vinkjes(type); return (c?.kenmerk ?? []).map(k => er[k]).filter(Boolean); };
+
+/** Het soort beheer als sleutel, zoals 'gras:bloemrijk'. Zonder keuze: 'gras:'. k: een deel met eigen gegevens. */
+export const soortVan = (d, k) => `${d.type}:${d.config?.delen?.[k]?.beheer ?? d.config?.beheer ?? ''}`;
+/** Alle soorten beheer binnen een asset. Een samengevoegd veld kan er meer hebben. */
+export const soortenVan = d => { const eigen = Object.values(d.config?.delen ?? {}).filter(o => o.beheer); return !eigen.length ? [soortVan(d)] : [...new Set(delenVan(d.config.vorm).map(v => soortVan(d, v.k)))]; };
+export const soortNaam = s => { const [t, b] = s.split(':'); return BEHEER[t]?.[b]?.[0] ?? 'Niet ingevuld'; };
+/** Controleert voor welke soorten een ronde is. Leeg: voor alles. */
+export function leesSoorten(l, need) { if (l == null) return null; need(Array.isArray(l) && l.length <= 20 && l.every(s => { const [t, b, ...r] = String(s).split(':'); return typeof s === 'string' && !r.length && Object.hasOwn(BEHEER, t) && (b === '' || Object.hasOwn(BEHEER[t], b)); }), 'Dit soort beheer kennen we niet'); return l.length ? [...new Set(l)] : null; }
+/** Past een keuze toe op een asset, of op een paar delen ervan. weg: de plekken van de gekozen delen. Geeft wat er in de gegevens verandert, of null. beheer en niveau: undefined is niet wijzigen, null is leegmaken. */
+export function anders({ d, weg }, { beheer, niveau, dagen }) {
+  const o = { ...(beheer !== undefined && { beheer }), ...(niveau !== undefined && { niveau }) }; if (!Object.keys(o).length) return null;
+  const l = d.config.vorm?.split('!') ?? [''], delen = structuredClone(d.config.delen ?? {});
+  if (weg.size >= l.length) { const n = dagen && BEHEER[d.type]?.[beheer]?.[2]; for (const e of Object.values(delen)) for (const k of Object.keys(o)) delete e[k]; return { ...o, ...(n && d.config.taak !== 'geen' && { dagen: n }), ...(d.config.delen && { delen }) }; }
+  const per = new Map(delenVan(d.config.vorm).map(v => [v.vorm, v.k])); for (const i of weg) { const k = per.get(l[i]); if (k) delen[k] = { ...delen[k], ...o }; } return { delen };
+}
 
 const kaal = s => String(s ?? '').normalize('NFD').toLowerCase().replace(/[^a-z]/g, '');
 const ANDERS = { gras: [['bloemrijk', /bloem|kruidenrijk|ecolog/], ['ruw', /ruw/], ['extensief', /extensief/], ['gazon', /gazon|siergras/], ['oever', /oever|talud|slootkant/], ['berm', /berm/], ['speel', /speel|ligweide|trap/], ['intensief', /intensief/]], haag: [['blok', /blok/], ['los', /losgroei|vrijgroei|losse/], ['strak', /strak|geschoren|geknipt|knip|scheer/]], plantvak: [['bos', /bosplants|bosschage/], ['bodem', /bodembedek/], ['wissel', /wissel|eenjarig/], ['rozen', /^roos|rozen/], ['vast', /vasteplant/], ['heester', /heester|struik/], ['kruid', /kruid|inheems/]], tree: [['knot', /knot/], ['lei', /leiboom|leivorm|^lei/], ['vorm', /vormboom|gekandelaberd|^vorm/], ['fruit', /fruit/], ['jong', /jong|nieuweaanplant/], ['bos', /bosboom|bosplants/], ['solitair', /solitair|vrijstaand/], ['laan', /laan/]], bloembak: [['wissel', /wissel|eenjarig/], ['vast', /vast/]], veld: [['kunst', /kunst/], ['gras', /gras/], ['hard', /hard|asfalt|beton/]] };

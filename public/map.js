@@ -62,7 +62,7 @@ export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt, filt
   }
   if (wis) {
     const c = L.control({ position: 'topright' });
-    c.onAdd = () => { const box = L.DomUtil.create('div', 'leaflet-bar'), b = L.DomUtil.create('button', 'mapbtn', box); L.DomEvent.disableClickPropagation(box); b.type = 'button'; b.dataset.knop = 'wis'; b.title = 'Verwijderen met een gebied'; b.setAttribute('aria-label', b.title); put(b, icon('wis', 21)); b.onclick = () => wis(); return box; };
+    c.onAdd = () => { const box = L.DomUtil.create('div', 'leaflet-bar'), b = L.DomUtil.create('button', 'mapbtn', box); L.DomEvent.disableClickPropagation(box); b.type = 'button'; b.dataset.knop = 'wis'; b.title = 'Veranderen of verwijderen met een gebied'; b.setAttribute('aria-label', b.title); put(b, icon('gebied', 21)); b.onclick = () => wis(); return box; };
     c.addTo(map);
   }
   const ro = new ResizeObserver(() => map.invalidateSize()); ro.observe(el);

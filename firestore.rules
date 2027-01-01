@@ -110,7 +110,8 @@ service cloud.firestore {
       // Rondes voor een collega. Een ronde aan een ander geven is een apart recht.
       match /ritten/{id} {
         allow read: if lid(org);
-        allow create: if (recht(org, 'vrij') || recht(org, 'ronde')) && vers() && request.resource.data.keys().hasOnly(['naam', 'project', 'stops', 'dag', 'voor', 'voor_naam', 'by', 'ts', 'status']) && tekst(request.resource.data.naam, 80)
+        allow create: if (recht(org, 'vrij') || recht(org, 'ronde')) && vers() && request.resource.data.keys().hasOnly(['naam', 'project', 'stops', 'soorten', 'dag', 'voor', 'voor_naam', 'by', 'ts', 'status']) && tekst(request.resource.data.naam, 80)
+          && (!('soorten' in request.resource.data) || (request.resource.data.soorten is list && request.resource.data.soorten.size() <= 20))
           && request.resource.data.stops is list && request.resource.data.stops.size() <= 100 && request.resource.data.status == 'open' && (zelf(org, request.resource.data.voor) || recht(org, 'ronde')) && dag();
         allow update: if ((recht(org, 'vrij') || recht(org, 'ronde') || (recht(org, 'werk') && zelf(org, resource.data.voor))) && afgerond())
           || (recht(org, 'ronde') && resource.data.status == 'open' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naam', 'dag', 'voor', 'voor_naam']) && tekst(request.resource.data.naam, 80) && tekst(request.resource.data.voor_naam, 120) && tekst(request.resource.data.voor, 128) && dag())

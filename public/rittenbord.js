@@ -1,6 +1,7 @@
 // Het bord met rondes: per week, met een rij voor elke medewerker en een kolom voor elke dag. Hier geef, verschuif en verwijder je rondes.
 import { dagVan, isDag, maandag, plusDag, ritDag, tussenDagen, weekVan } from './shared/plan.js';
 import { voortgang } from './shared/extra.js';
+import { soortRij } from './kenmerken.js';
 import { TAKEN } from './shared/types.js';
 import { taakVan } from './shared/beurt.js';
 import { rechtenVan } from './shared/rechten.js';
@@ -24,7 +25,7 @@ export function rittenbord(x) {
   const magWeg = r => x.can('ronde|weg') || x.can('vrij') && String(r.voor) === ik();
   const week = () => { const m = maandag(V.dag); return Array.from({ length: 7 }, (_, i) => plusDag(m, i)); };
   /** Een ronde zoals hij op het bord staat. Wat te laat is, schuift door naar vandaag. */
-  const stand = r => { const { klaar: af, over } = voortgang(r, x.S.visits ?? []), dag = ritDag(r), laat = over.length ? Math.max(0, tussenDagen(dag, nu())) : 0; return { r, af, over, dag: laat ? nu() : dag, laat }; };
+  const stand = r => { const { klaar: af, over } = voortgang(r, x.S.visits ?? [], x.byId), dag = ritDag(r), laat = over.length ? Math.max(0, tussenDagen(dag, nu())) : 0; return { r, af, over, dag: laat ? nu() : dag, laat }; };
   /** Welke bakken deze ronde kan overslaan: ze zijn niet vol voor iemand er weer langskomt. Dat is een latere ronde met dezelfde bak, en anders een week later. */
   const kanWachten = i => i.klaar || !baas() ? [] : i.over.filter(id => { const d = x.byId(id); if (d?.type !== 'bin' || d.config.public) return false; const later = (x.S.ritten ?? []).filter(r => r.id !== i.r.id && r.stops.includes(id) && ritDag(r) > i.dag).map(ritDag).sort()[0] ?? plusDag(i.dag, 7); return slimKiezen([d], new Date(later + 'T17:00').getTime()).over.length > 0; });
   const soort = r => { const l = [...new Set(r.stops.map(x.byId).filter(Boolean).map(d => d.type === 'bin' ? 'legen' : d.beurt ? taakVan(d) : 'water'))]; return l.length === 1 ? l[0] : 'klus'; };
@@ -82,7 +83,7 @@ export function rittenbord(x) {
     const r = vind(id); if (!r) throw new Error('Deze ronde is er niet meer'); if (baas()) await haalTeam();
     const i = stand(r), l = r.stops.map(x.byId).filter(Boolean), over = l.some(d => i.over.includes(d.id)), wacht = x.S.me.hulp ? [] : kanWachten(i), rijden = x.can('werk') && (String(r.voor) === ik() || x.can('vrij'));
     put(dlg, html`<header><h2>${r.naam}</h2><button class="iconbtn" data-act="wclose" aria-label="Sluiten">${icon('x')}</button></header><div class="ritblad">
-      <p class="ritwie">${rondje(r.voor_naam)}<span><b>${r.voor_naam}</b><small>${dagNaam(ritDag(r))}${i.laat ? `, ${termijn(i.laat)} te laat` : ''}. ${i.af.length} van ${stops(r.stops.length)} klaar</small></span></p><div class="meter"><i style="width:${i.af.length / r.stops.length * 100}%"></i></div>
+      <p class="ritwie">${rondje(r.voor_naam)}<span><b>${r.voor_naam}</b><small>${dagNaam(ritDag(r))}${i.laat ? `, ${termijn(i.laat)} te laat` : ''}. ${i.af.length} van ${stops(r.stops.length)} klaar</small></span></p>${soortRij(r.soorten)}<div class="meter"><i style="width:${i.af.length / r.stops.length * 100}%"></i></div>
       ${l.length > 0 && html`<div id="ritkaart" class="kleinkaart"></div>`}
       <div class="acts">${rijden && over && html`<button class="btn" data-act="ritstart" data-id="${r.id}">${icon('nav', 18)}${i.af.length ? 'Ga verder' : 'Start de ronde'}</button>`}${x.can('werk|ronde') && (rijden || baas()) && html`<button class="btn ${over && 'quiet'}" data-act="ritklaar" data-id="${r.id}">${icon('check', 18)}Afronden</button>`}${magWeg(r) && html`<button class="btn danger" data-act="rbweg" data-sure data-id="${r.id}">Verwijder</button>`}</div>
       ${wacht.length > 0 && html`<section class="slover"><p><b>${wacht.length}</b><span>${wacht.length === 1 ? 'bak kan' : 'bakken kunnen'} wachten<small>Niet vol voordat er weer iemand langskomt</small></span></p><ul>${wacht.map(x.byId).map(d => html`<li>${d.name}<small>${x.etaText(d) || 'voorlopig niet vol'}</small></li>`)}</ul>${wacht.length < r.stops.length ? html`<button class="btn quiet small" data-act="rbslim" data-id="${r.id}">Haal ${wacht.length === 1 ? 'hem' : 'ze'} uit de ronde</button>` : html`<p class="note">Geen enkele bak hoeft nu geleegd te worden. Kies hieronder een latere dag, of verwijder de ronde.</p>`}</section>`}

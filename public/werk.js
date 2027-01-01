@@ -1,4 +1,6 @@
 // Voor de mensen buiten: problemen met foto, uitgezette rondes en het scannen van een asset.
+import { soortNaam } from './shared/kenmerk.js';
+import { soortRij } from './kenmerken.js';
 import { PROBLEEM, FOTO_MAX, leesBord, problemenVan, voortgang } from './shared/extra.js';
 import { TAKEN, TYPES, heeftCode } from './shared/types.js';
 import { dagVan, ritDag } from './shared/plan.js';
@@ -106,7 +108,7 @@ export function werk(x) {
   const mijn = r => String(r.voor) === String(x.S.me.id);
   function ritten() {
     const l = hier(x.S.ritten).filter(mijn); if (!l.length) return '';
-    return html`<ul class="ritten">${l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? []), n = r.stops.length, laatste = (x.S.visits ?? []).filter(v => klaar.includes(v.device) && v.ts >= r.ts).at(-1);
+    return html`<ul class="ritten">${l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? [], x.byId), n = r.stops.length, laatste = (x.S.visits ?? []).filter(v => klaar.includes(v.device) && v.ts >= r.ts).at(-1);
       return html`<li><div><b>${r.naam}</b><small>${dagNaam(ritDag(r))}, ${klaar.length} van ${n} klaar${laatste ? `, laatste ${ago(laatste.ts)}` : ''}</small><span class="meter"><i style="width:${klaar.length / n * 100}%"></i></span></div>
         ${x.can('werk') && (over.length ? html`<button class="btn small" data-act="ritstart" data-id="${r.id}">${klaar.length ? 'Verder' : 'Start'}</button>` : html`<button class="btn small" data-act="ritklaar" data-id="${r.id}">Afronden</button>`)}</li>`; })}</ul>`;
   }
@@ -114,16 +116,16 @@ export function werk(x) {
   const vanMij = () => (x.S.ritten ?? []).filter(mijn).sort((a, b) => ritDag(a).localeCompare(ritDag(b)));
   function eigen() {
     const l = vanMij(); if (!l.length) return html`<section class="panel"><h2>Er staat geen ronde voor je klaar</h2><p>Krijg je er een toegewezen, dan zie je hem hier.</p></section>`;
-    return l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? []), stops = r.stops.map(x.byId).filter(Boolean), n = r.stops.length;
+    return l.map(r => { const { klaar, over } = voortgang(r, x.S.visits ?? [], x.byId), stops = r.stops.map(x.byId).filter(Boolean), n = r.stops.length;
       return html`<section class="panel"><header><div><h2>${r.naam}</h2><p>${[dagNaam(ritDag(r)), x.S.projects.length > 1 && x.S.projects.find(p => p.id === r.project)?.name, `${klaar.length} van ${n} klaar`].filter(Boolean).join(', ')}</p></div></header><div class="meter"><i style="width:${klaar.length / n * 100}%"></i></div>
         <ol>${stops.map((d, i) => html`<li class="${klaar.includes(d.id) && 'done'}"><i class="stop ${d.status}">${klaar.includes(d.id) ? icon('check', 15) : i + 1}</i><button class="link" data-act="open" data-id="${d.id}">${d.name}</button></li>`)}</ol>
         ${x.can('werk') && (over.some(id => x.byId(id)) ? html`<button class="btn" data-act="ritstart" data-id="${r.id}">${icon('nav', 20)}${klaar.length ? 'Ga verder' : 'Start de ronde'}</button>` : html`<button class="btn" data-act="ritklaar" data-id="${r.id}">${icon('check', 20)}Afronden</button>`)}</section>`; });
   }
-  async function geef(ids) {
+  async function geef(ids, alleen) {
     if (!ids.length) throw new Error('Er zijn geen stops om te geven');
-    const team = await rijders(x), g = x.R.geef, soorten = [...new Set(ids.map(id => x.byId(id)?.type).filter(Boolean))], vandaag = dagVan(Date.now()); N = { stops: ids };
-    open(html`${kop('Ronde uitzetten')}<form data-form="rit"><p>${ids.length} ${ids.length === 1 ? 'stop' : 'stops'} in de volgorde van de route. Je ziet live welke al klaar zijn.</p>
-      <label>Naam<input name="naam" maxlength="80" required value="${soorten.length === 1 ? TYPES[soorten[0]].plural : 'Ronde'} ${x.P.name.length < 40 ? x.P.name : ''}"></label>
+    const team = await rijders(x), g = x.R.geef, soorten = [...new Set(ids.map(id => x.byId(id)?.type).filter(Boolean))], vandaag = dagVan(Date.now()); N = { stops: ids, alleen };
+    open(html`${kop('Ronde uitzetten')}<form data-form="rit"><p>${ids.length} ${ids.length === 1 ? 'stop' : 'stops'} in de volgorde van de route. Je ziet live welke al klaar zijn.</p>${soortRij(alleen)}
+      <label>Naam<input name="naam" maxlength="80" required value="${soorten.length === 1 ? TYPES[soorten[0]].plural : 'Ronde'}${alleen?.length === 1 ? ' ' + soortNaam(alleen[0]).toLowerCase() : ''} ${x.P.name.length < 40 ? x.P.name : ''}"></label>
       <div class="twee"><label>Wanneer?<input type="date" name="dag" required min="${vandaag}" value="${g?.dag >= vandaag ? g.dag : vandaag}"></label>
       <label>Voor wie?<select name="voor">${wieLijst(x, team, g?.voor ?? x.S.me.id)}</select></label></div>${!x.can('ronde') && html`<small>Je mag geen ronde aan een ander geven.</small>`}
       <button class="btn">Uitzetten</button></form>`);
@@ -178,16 +180,16 @@ export function werk(x) {
       pklaar: async e => { const p = vind(e.dataset.id); await x.api('POST', `/problemen/${e.dataset.id}/klaar`, { bewoner: !!p?.bewoner }); x.S.problemen = x.S.problemen.filter(y => y !== p); e.closest('.smeld')?.remove(); toast('Opgelost'); x.view?.update?.(); x.refresh(); },
       pweg: async e => { await x.api('DELETE', `/problemen/${e.dataset.id}${e.dataset.v ? '?bewoner=1' : ''}`); toast('Verwijderd'); x.view.oud?.(); },
       planronde: e => { x.R.keuze = e.dataset.v.split(',').map(Number); x.R.type = x.R.keuze.every(id => x.byId(id)?.type === 'bin') ? 'bin' : 'alles'; x.R.geef = null; location.hash = 'rondes-nieuw'; },
-      ritstart: e => { const r = rit(e.dataset.id), { over } = voortgang(r, x.S.visits ?? []); if (dlg.open) dlg.close(); x.rijd(over.filter(id => x.byId(id))); },
+      ritstart: e => { const r = rit(e.dataset.id), { over } = voortgang(r, x.S.visits ?? [], x.byId); if (dlg.open) dlg.close(); x.rijd(over.filter(id => x.byId(id)), r.soorten); },
       ritklaar: async e => { await x.api('POST', `/ritten/${e.dataset.id}/klaar`); if (dlg.open) dlg.close(); toast('Ronde afgerond'); x.refresh(); },
-      ritgeef: () => geef(x.stops()),
+      ritgeef: () => geef(x.stops(), x.soorten()),
     },
     form: {
       probleem: async f => {
         const id = N.device ?? (f.device ? Number(f.device) : null), r = await x.api('POST', '/problemen', { soort: f.soort, tekst: f.tekst, foto: N.foto, project: x.P.id, ...(id ? { device: id } : N.at) });
         dlg.close(); toast(r.later ? 'Bewaard. Wordt verstuurd zodra er internet is.' : 'Gemeld'); x.refresh();
       },
-      rit: async f => { const u = N.team.find(y => String(y.id) === f.voor); await x.api('POST', '/ritten', { naam: f.naam, stops: N.stops, dag: f.dag, voor: u.id, voor_naam: u.name }); dlg.close(); x.R.keuze = x.R.geef = null; toast(`Ronde uitgezet voor ${u.name}, ${dagNaam(f.dag).toLowerCase()}`); x.naarBord(f.dag); x.refresh(); },
+      rit: async f => { const u = N.team.find(y => String(y.id) === f.voor); await x.api('POST', '/ritten', { naam: f.naam, stops: N.stops, ...(N.alleen && { soorten: N.alleen }), dag: f.dag, voor: u.id, voor_naam: u.name }); dlg.close(); x.R.keuze = x.R.geef = null; toast(`Ronde uitgezet voor ${u.name}, ${dagNaam(f.dag).toLowerCase()}`); x.naarBord(f.dag); x.refresh(); },
     },
   };
 }

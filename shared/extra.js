@@ -11,6 +11,7 @@ import { resultaatRoutes } from './resultaat.js';
 import { nlTijd } from './toets.js';
 import { taakVan, heelKlaar } from './beurt.js';
 import { BUITEN, magGeven } from './gebied.js';
+import { leesSoorten, soortVan } from './kenmerk.js';
 import { bestelRoutes } from './bestel.js';
 import { veegRoutes } from './veeg.js';
 import { kostenRoutes } from './assetkosten.js';
@@ -50,7 +51,9 @@ export const BEWAAR_MELDING = 365 * 864e5;
 export async function opruimen(k) {
   for (const s of ['problemen', 'bewoners']) for (const p of await k.oud(s, Date.now() - BEWAAR_MELDING)) { if (p.foto) await k.weg('fotos', p.id); await k.weg(s, p.id); }
 }
-export const voortgang = (rit, visits) => { const klaar = rit.stops.filter(id => visits.some(v => v.device === id && v.ts >= rit.ts)); return { klaar, over: rit.stops.filter(id => !klaar.includes(id)) }; };
+/** Is de ronde maar voor een paar soorten gras, dan is een samengevoegd veld klaar als die vakken gemaaid zijn. vind: geeft de asset bij een nummer. */
+const deelsKlaar = (rit, d) => { const l = (d?.beurt?.vakken ?? []).filter(v => rit.soorten.includes(soortVan(d, v.k))); return l.length > 0 && l.every(v => v.ts >= rit.ts); };
+export const voortgang = (rit, visits, vind) => { const klaar = rit.stops.filter(id => visits.some(v => v.device === id && v.ts >= rit.ts) || rit.soorten && vind && deelsKlaar(rit, vind(id))); return { klaar, over: rit.stops.filter(id => !klaar.includes(id)) }; };
 
 /** Wat iemand ziet die een geblokkeerde QR-code scant. */
 export const GEBLOKKEERD = 'Deze code is geblokkeerd en werkt niet meer.';
@@ -95,7 +98,7 @@ export const extraRoutes = [
     const l = stops.map(id => k.devices().find(d => d.id === id)); need(l.every(d => d && d.project === l[0].project), 'Deze stops horen niet bij hetzelfde project');
     const naam = tekst(b.naam, 80, 'De naam'); need(naam, 'Geef de ronde een naam');
     need(String(b.voor) === String(k.me.id) || heeft(k.me, 'ronde'), 'Je mag geen ronde aan een ander geven');
-    magGeven(k, b.voor, b.voor_naam, l); const id = k.id(); await k.zet('ritten', id, { naam, project: l[0].project, stops, dag: ritDatum(b.dag ?? dagVan(Date.now())), voor: b.voor, voor_naam: String(b.voor) === String(k.me.id) ? k.me.name : tekst(b.voor_naam, 120, 'De naam'), by: k.me.name, ts: k.NU, status: 'open' });
+    magGeven(k, b.voor, b.voor_naam, l); const id = k.id(), soorten = leesSoorten(b.soorten, need); await k.zet('ritten', id, { naam, project: l[0].project, stops, ...(soorten && { soorten }), dag: ritDatum(b.dag ?? dagVan(Date.now())), voor: b.voor, voor_naam: String(b.voor) === String(k.me.id) ? k.me.name : tekst(b.voor_naam, 120, 'De naam'), by: k.me.name, ts: k.NU, status: 'open' });
     return { id };
   }],
   ['PUT', /^\/ritten\/(\d+)$/, 'ronde', async (k, id, b) => { // naar een andere dag of een andere medewerker

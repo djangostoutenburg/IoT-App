@@ -5,15 +5,18 @@ import { gedaan as klaarwoord } from './shared/beurt.js';
 import { html, put, renew, $, icon, nl, stand, taak, aanBeurt } from './ui.js';
 import { makeMap, drawRoute, fit } from './map.js';
 import { km, volgorde } from './shared/route.js';
+import { BEHEER, soortVan, soortenVan } from './shared/kenmerk.js';
+import { soortKnoppen } from './kenmerken.js';
 import { REDEN, scheelt, slimKiezen } from './shared/slim.js';
 import { VERVOER, bijWeg, einde, strak, tijden, zoekRoute } from './shared/weg.js';
 import { dagNaam } from './rittenbord.js';
 import { duur, net, vervoer } from './navi.js';
 
 /** Zoveel stops passen er in één ronde. */
-const MAX = 80;
+const MAX = 80, VRAAG = { maaien: 'Welk gras wil je maaien?', snoeien: 'Welke wil je snoeien?', overig: 'Welke soorten wil je doen?' };
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function rondrit(x) {
+  const gekozen = {}; // per soort asset welke soorten beheer meegaan, zoals alleen bloemrijk gras
   let plek = null, nu = null; // plek: waar de ronde begint, met soort 'ik', 'kaart' of 'project'
   /** Wie zelf geen ronde mag samenstellen, ziet alleen wat er is toegewezen. */
   function toegewezen(el) {
@@ -25,12 +28,15 @@ export function rondrit(x) {
     if (keuzes.length && !keuzes.some(k => k[0] === R.type)) { R.type = keuzes[0][0]; R.keuze = null; }
     const bin = R.type === 'bin', boom = R.type === 'tree', dag = !bin && !boom, bakken = eigen.filter(d => d.type === 'bin'), kanSlim = bin && bakken.filter(d => d.per_dag != null).length * 2 >= bakken.length, slim = kanSlim && x.store.get('slim').uit !== true, schuif = slim ? 'langs' : dag ? 'dagen' : R.type, n = nu = { slim, dood: false, beurt: 0, sleutel: '', fase: 'plek', stops: [], los: [], kies: false };
     if (plek && plek.project !== x.P.id) plek = null;
+    const type = R.type?.startsWith('s-') && BEHEER[R.type.slice(2)] ? R.type.slice(2) : null, sleutelSoort = `${x.P.id}-${type}`, telling = () => { const m = new Map(); for (const d of eigenNu()) for (const s of soortenVan(d)) m.set(s, (m.get(s) ?? 0) + 1); return [...Object.keys(BEHEER[type]).map(b => `${type}:${b}`), `${type}:`].filter(s => m.has(s)).map(s => [s, m.get(s)]); }, eigenNu = () => x.S.devices.filter(d => d.type === type && !d.config.public && d.beurt?.dagen);
+    /** De gekozen soorten die er nog zijn, of null voor alles. */
+    const alleen = () => { if (!type || R.keuze || !gekozen[sleutelSoort]) return null; const er = new Set(telling().map(y => y[0])), l = gekozen[sleutelSoort].filter(s => er.has(s)); return l.length ? l : null; };
     put(el, html`<section class="stage panel"><div id="map"></div></section><aside class="side panel" id="side">${!x.tel() && html`<a class="rterug" href="#rondes">${icon('back', 18)}Naar de planning</a>`}<h2>Ronde maken</h2>${x.R.geef && html`<p class="rvoor">${icon('mensen', 18)}Voor ${x.R.geef.naam}, ${dagNaam(x.R.geef.dag).toLowerCase()}</p>`}
-      ${keuzes.length > 1 && html`<label class="rwat">Wat ga je doen?<select id="rwat">${keuzes.map(([k, l]) => html`<option value="${k}" ${k === R.type && 'selected'}>${l}</option>`)}</select></label>`}
+      ${keuzes.length > 1 && html`<label class="rwat">Wat ga je doen?<select id="rwat">${keuzes.map(([k, l]) => html`<option value="${k}" ${k === R.type && 'selected'}>${l}</option>`)}</select></label>`}<div id="rsoort"></div>
       ${kanSlim && !R.keuze && html`<div class="seg small slkies"><button data-act="rslim" data-v="1" aria-pressed="${slim}">Slim kiezen</button><button data-act="rslim" data-v="" aria-pressed="${!slim}">Zelf een grens</button></div>`}<div id="ruit"></div><label class="slider"><span id="rl"></span><input id="rs" type="range" min="${slim ? 1 : dag ? 0 : 10}" max="${slim ? 21 : dag ? 60 : bin ? 95 : 50}" step="${dag || slim ? 1 : 5}" value="${R[schuif]}"></label><div id="rover"></div><div id="rb"></div></aside>`);
     const map = x.map = makeMap($('#map'), S); let laag, wekker;
     map.on('unload', () => { n.dood = true; clearTimeout(wekker); });
-    const alle = () => x.S.devices.filter(d => !d.config.public && (dag ? d.beurt?.dagen ? R.type === 'alles' || R.type === 's-' + d.type : R.type === 'alles' && d.type === 'bin' && d.value !== undefined : d.type === R.type && !d.beurt && (slim || d.value !== undefined))), gedaan = d => x.doneNow.has(d.id);
+    const alle = (kies = alleen()) => x.S.devices.filter(d => (!kies || soortenVan(d).some(s => kies.includes(s))) && !d.config.public && (dag ? d.beurt?.dagen ? R.type === 'alles' || R.type === 's-' + d.type : R.type === 'alles' && d.type === 'bin' && d.value !== undefined : d.type === R.type && !d.beurt && (slim || d.value !== undefined))), gedaan = d => x.doneNow.has(d.id);
     /** Wat er moet gebeuren. Is dat meer dan in één ronde past, dan het dichtstbijzijnde. */
     const nodig = () => { const sl = slim && !R.keuze ? slimKiezen(alle(), Date.now() + R.langs * 864e5) : null; n.over = sl?.over ?? []; n.mee = new Map(sl?.mee.map(y => [y.d.id, y.reden])); const l = sl ? sl.mee.map(y => y.d) : R.keuze ? alle().filter(d => R.keuze.includes(d.id)) : alle().filter(d => dag ? aanBeurt(d, R.dagen) : bin ? d.value >= R.bin : d.value <= R.tree); n.meer = R.keuze || l.length <= MAX ? 0 : l.length; return n.meer ? (plek ? l.map(d => [km(plek, d), d]).sort((a, b) => a[0] - b[0]).map(y => y[1]) : l).slice(0, MAX) : l; };
 
@@ -71,6 +77,7 @@ export function rondrit(x) {
       if (n.dood) return;
       const over = alle(), l = nodig(), klaar = l.filter(gedaan), u = n.uitslag;
       renew($('#ruit'), html`${R.keuze && html`<div class="keuzebalk"><span>${R.keuze.length} ${R.keuze.length === 1 ? 'stop' : 'stops'} uit de planning</span><button class="btn quiet small" data-act="rvrij">Zelf kiezen</button></div>`}`);
+      if (type) { const t = telling(); renew($('#rsoort'), R.keuze ? '' : t.some(([s]) => !s.endsWith(':')) ? soortKnoppen(VRAAG[TYPES[type].taak] ?? VRAAG.overig, t, alleen()) : type === 'gras' && html`<p class="note">Vul bij je grasvelden in of het gazon, extensief of bloemrijk is. Dan kun je hier kiezen wat je maait.</p>`); }
       $('.slider').hidden = !!R.keuze; $('#rl').textContent = dag ? R.dagen ? `Alles wat binnen ${R.dagen} ${R.dagen === 1 ? 'dag' : 'dagen'} moet gebeuren` : 'Alleen wat vandaag moet gebeuren' : slim ? `Je komt over ${R.langs} ${R.langs === 1 ? 'dag' : 'dagen'} weer langs` : bin ? `Bakken die ongeveer ${R.bin}% vol zijn of meer` : `Bomen met bodemvocht tot ${R.tree}%`;
       const wacht = n.over, win = wacht.length ? scheelt([...wacht.map(y => y.d), ...l], l) : null;
       let tel = 0; const rij = (d, i) => { const b = u?.benen[i]; tel += b?.sec ?? 0; return html`<li class="${gedaan(d) && 'done'}"><span class="stop ${d.status}">${gedaan(d) ? icon('check', 15) : i + 1}</span><button class="link" data-act="open" data-id="${d.id}"><span><b>${d.name}</b><small>${d.beurt ? `${taak(d)}${stand(d) && ', ' + stand(d).toLowerCase()}` : stand(d)}${b ? `, na ${duur(tel)}` : n.mee.get(d.id) === 'onbekend' ? ', ' + REDEN.onbekend : !d.beurt && x.etaText(d) ? ', ' + x.etaText(d) : ''}</small></span></button>
@@ -101,15 +108,16 @@ export function rondrit(x) {
     map.on('click', e => { if (n.kies) begin(e.latlng, 'kaart'); });
     $('#rs').oninput = e => { R[schuif] = +e.target.value; if (slim) x.store.set('slim', { langs: R.langs }); update(); };
     if ($('#rwat')) $('#rwat').onchange = e => { R.keuze = null; R.type = e.target.value; x.go(); };
-    Object.assign(n, { toon, zoek: () => { plek = null; n.sleutel = ''; zoekPlek(); } });
+    Object.assign(n, { alleen, soort: s => { const l = gekozen[sleutelSoort] ?? []; gekozen[sleutelSoort] = !s ? null : l.includes(s) ? l.filter(y => y !== s) : [...l, s]; update(); }, toon, zoek: () => { plek = null; n.sleutel = ''; zoekPlek(); } });
     fit(map, [x.S.at, ...alle()]);
     if (plek?.soort === 'kaart') update(); else { plek = null; zoekPlek(); }
     return { update };
   }
   const act = {
+    rsoort: e => nu.soort(e.dataset.v),
     rslim: e => { x.store.set('slim', { ...x.store.get('slim'), uit: !e.dataset.v }); x.go(); },
     rkies: () => { nu.kies = !nu.kies; $('#map').classList.toggle('kiest', nu.kies); nu.toon(); if (nu.kies) $('#map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
-    rvrij: () => { x.R.keuze = null; nu.sleutel = ''; x.view?.update?.(); }, rplek: () => nu.zoek(), rrijd: () => x.rijd(nu.stops.filter(d => !x.doneNow.has(d.id)).map(d => d.id)),
+    rvrij: () => { x.R.keuze = null; nu.sleutel = ''; x.view?.update?.(); }, rplek: () => nu.zoek(), rrijd: () => x.rijd(nu.stops.filter(d => !x.doneNow.has(d.id)).map(d => d.id), nu.alleen()),
   };
-  return { scherm, act, stops: () => (nu?.stops ?? []).filter(d => !x.doneNow.has(d.id)).map(d => d.id) };
+  return { scherm, act, soorten: () => nu?.alleen?.() ?? null, stops: () => (nu?.stops ?? []).filter(d => !x.doneNow.has(d.id)).map(d => d.id) };
 }

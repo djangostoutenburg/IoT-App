@@ -17,7 +17,10 @@ export function eerste(vorm) {
 /** Verdeelt de keuze: welke assets gaan helemaal weg, en van welke alleen een paar delen. */
 export function verdeel(keuze) {
   const per = new Map(); for (const o of keuze) (per.get(o.d.id) ?? per.set(o.d.id, { d: o.d, weg: new Set() }).get(o.d.id)).weg.add(o.i);
-  const l = [...per.values()], heel = l.filter(({ d, weg }) => weg.size === delen(d).length).map(y => y.d), deels = l.filter(({ d, weg }) => weg.size < delen(d).length); return { heel, deels, vakken: deels.reduce((n, y) => n + y.weg.size, 0) };
+  const l = [...per.values()]; return { ...splits(l), alles: l };
+}
+function splits(l) {
+  const heel = l.filter(({ d, weg }) => weg.size === delen(d).length).map(y => y.d), deels = l.filter(({ d, weg }) => weg.size < delen(d).length); return { heel, deels, vakken: deels.reduce((n, y) => n + y.weg.size, 0) };
 }
 /** Wat er van een asset overblijft zonder deze delen, klaar om op te slaan. */
 export function rest({ d, weg }) {

@@ -1,6 +1,6 @@
 // Assets zonder sensor: wanneer is de volgende beurt? De app telt vanaf de laatste keer dat iemand aantikte dat het werk gedaan is.
 import { TAKEN, TYPES } from './types.js';
-import { isBgtLijst } from './bgt.js';
+import { DELEN, isBgtLijst } from './bgt.js';
 import { kenmerken } from './kenmerk.js';
 import { delenVan, isVorm, vakkenVan } from './vorm.js';
 
@@ -27,7 +27,7 @@ export function gegevens(type, c, need, now = Date.now()) {
   if (c.delen != null && uit.vorm) { // een eigen naam of notitie bij een deel, zoals één vak van een grasveld
     need(typeof c.delen === 'object' && !Array.isArray(c.delen), 'De gegevens van de delen kloppen niet'); const er = new Set(delenVan(uit.vorm).map(d => d.k)), l = [];
     for (const [k, o] of Object.entries(c.delen)) { if (!er.has(k)) continue; const naam = String(o?.naam ?? '').trim(), notitie = String(o?.notitie ?? '').trim(); need(naam.length <= 80, 'De naam is te lang, houd het onder 80 tekens'); need(notitie.length <= 300, 'De notitie is te lang, houd het onder 300 tekens'); const { beheer, niveau, kenmerk } = kenmerken(type, o ?? {}, need), heeft = { ...(naam && { naam }), ...(notitie && { notitie }), ...(beheer && { beheer }), ...(niveau && { niveau }), ...(kenmerk && { kenmerk }) }; if (Object.keys(heeft).length) l.push([k, heeft]); }
-    need(l.length <= 1000, 'Je kunt bij 1000 delen iets invullen'); if (l.length) uit.delen = Object.fromEntries(l);
+    need(l.length <= DELEN, 'Je kunt bij 5000 delen iets invullen'); if (l.length) uit.delen = Object.fromEntries(l);
   }
   if (!TYPES[type].taak) return uit;
   if (c.taak != null) { need(Object.hasOwn(TAKEN, c.taak), 'Kies wat er moet gebeuren'); uit.taak = c.taak; }

@@ -29,14 +29,14 @@ function pijl(s) {
 
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function navigatie(x) {
-  let stem = lees('bor-stem') !== 'uit', meedraaien = lees('bor-draai') !== 'uit', nu = null, rit = []; const af = new Map(), benen = new Map(); // rit: alle stops, af: wat al klaar ('leeg') of overgeslagen ('over') is
+  let stem = lees('bor-stem') !== 'uit', meedraaien = lees('bor-draai') !== 'uit', nu = null, rit = [], alleen = null; const af = new Map(), benen = new Map(); // rit: alle stops, af: wat al klaar ('leeg') of overgeslagen ('over') is
   const spreek = t => { if (!stem || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith('nl')) ?? null; speechSynthesis.speak(u); };
 
   const maai = maaischerm(x, spreek);
   function scherm(el, id) {
-    if (!rit.includes(id)) { rit = []; af.clear(); }
+    if (!rit.includes(id)) { rit = []; alleen = null; af.clear(); }
     // Een grasveld maai je: dan geen route, maar bijhouden wat gemaaid is. Zit het in een ronde met andere assets, dan gewoon de route.
-    if (maaibaar(x.byId(id)) && x.can('werk') && !/-route$/.test(location.hash) && rit.every(i => maaibaar(x.byId(i)))) return maai.scherm(el, id);
+    if (maaibaar(x.byId(id)) && x.can('werk') && !/-route$/.test(location.hash) && rit.every(i => maaibaar(x.byId(i)))) return maai.scherm(el, id, alleen);
     let doel = x.byId(id), direct = false;
     const n = nu = { fase: 'plek', wat: vervoer(), plek: null, route: null, langs: 0, los: 0, gezegd: new Set(), volg: true, dood: false, beurt: 0, lijst: false };
     put(el, html`<div id="map"></div><section class="nboven" id="nboven" aria-live="polite"></section><button class="btn nmidden" id="nmidden" data-act="nmidden" hidden>${icon('target', 20)}Volg mij</button><button class="nkompas" id="nkompas" data-act="ndraai" hidden></button><button class="nsluit" id="nsluit" data-act="nstop" aria-label="Navigatie sluiten" hidden>${icon('x', 28)}</button><button class="nstil" id="nstil" data-act="nstem" hidden></button><div class="nsnel" id="nsnel" hidden><b>0</b>km/u</div><section class="nonder" id="nonder"></section>`);
@@ -284,5 +284,5 @@ export function navigatie(x) {
     ninfo: () => { nu.info = !nu.info; nu.toon(); }, nlijst: () => { nu.lijst = !nu.lijst; nu.toon(); }, nstem: () => { stem = !stem; schrijf('bor-stem', stem ? 'aan' : 'uit'); stem ? spreek('Stem aan') : window.speechSynthesis?.cancel(); nu.toon(); },
     nleeg: e => nu.leeg(+e.dataset.id),
   };
-  return { scherm, act, ronde: ids => { rit = [...ids]; af.clear(); location.hash = 'navigeer-' + ids[0]; } };
+  return { scherm, act, ronde: (ids, soorten) => { rit = [...ids]; alleen = soorten?.length ? soorten : null; af.clear(); location.hash = 'navigeer-' + ids[0]; } };
 }

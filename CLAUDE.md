@@ -28,7 +28,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Gebieden (wie beheert welk deel) | `gebieden.js` | `gebied.js` (ook de vakjes voor `firestore.rules`) |
 | Veegroutes (wegen kiezen, geven, vegen op gps) | `veegroutes.js` | `veeg.js` (soorten weg, rekenen, routes), `straten.js` (stukken op de lijnen van de navigatie, één straat is één lijn), `hartlijn.js` (zelf een lijn als het wegenbestand de weg niet kent), `spoor.js` (gps: welke kant van de straat is schoon, te snel telt niet; chauffeur en kantoor rekenen met hetzelfde spoor uit `veegsporen`, 90 dagen bewaard); 3D-beeld vanuit de cabine in `cabine.js` (WebGL: luchtfoto, straatwerk en gras, BGT-bomen), `wegvorm.js` (echte vorm en midden van de weg, stoeprand) en `gebouwen3d.js` (gebouwen van PDOK, in een werker); voorbeeld in `demo-veeg.js` en `demo-spoor.js` (maken `scripts/demo-veeg.mjs` en `scripts/demo-spoor.mjs`) |
 | Soort beheer (gazon, extensief, bloemrijk), vinkjes, niveau, uitvoerder, bestek, kleur op de kaart | `kenmerken.js` | `kenmerk.js` (ook per deel in `config.delen`) |
-| Verwijderen met een getekend gebied | `wissen.js` | `wissen.js` |
+| Met een getekend gebied veranderen van soort of verwijderen | `wissen.js` | `wissen.js` |
 | Rondes: weekbord / samenstellen / navigeren | `rittenbord.js` / `ronde.js` / `navi.js` | `extra.js`, `route.js`, `weg.js` |
 | Planning en klussen | `planning.js` | `plan.js`, `beurt.js` |
 | Problemen, scannen, eigen rondes | `werk.js` | `extra.js` |
@@ -79,4 +79,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `bgtwijk`, `vak` (deel van een asset), `gebied` en `veeg` (echte PDOK), `veegrit` en `veeg3d` (beeld vanuit de cabine), `veegterug` (terugknop) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `bgtwijk`, `vak` (deel van een asset), `grasronde` (ronde voor bepaalde soorten gras), `gebied` en `veeg` (echte PDOK), `veegrit` en `veeg3d` (beeld vanuit de cabine), `veegterug` (terugknop) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
