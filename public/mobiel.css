@@ -128,3 +128,5 @@ body.demo #dialog[open]{inset:0 0 auto;margin:calc(var(--boven) + 10px) auto 0;m
 .tgreep{position:absolute;inset:0 0 auto;height:30px;border:0;background:none;padding:0;display:grid;justify-items:center;align-items:start}.tgreep::before{content:"";width:40px;height:5px;margin-top:9px;border-radius:3px;background:#cfd8d2}.tkaart{position:relative;padding-top:28px}
 #tkaart.laag .tkaart>:not(.tgreep,header,.dicht,.tterug){visibility:hidden;transition:visibility 0s .25s}#tkaart.laag header p{opacity:0}
 @media(prefers-reduced-motion:reduce){#tkaart{transition:none}}
+.v-navigeer:has(.nboven .nbord) .leaflet-top{top:calc(150px + var(--boven))}
+body:has([data-fase=maaien] #nboven .nbord) #demobalk.rit{top:calc(var(--boven) + 212px)}

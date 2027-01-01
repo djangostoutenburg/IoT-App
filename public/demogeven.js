@@ -8,7 +8,7 @@ export function demobalk(x) {
   const balk = document.createElement('div'), dlg = $('#dialog'), auto = x.PRE.auto; balk.id = 'demobalk'; document.body.append(balk);
   let vanzelf = false, sinds = 0, stand = ''; // vanzelf: de ronde uit het menu rijdt zelf door, met een tik op Geleegd bij elke bak
   const fase = () => document.body.dataset.scherm === 'navigeer' ? $('#view').dataset.fase : null, zet = () => {
-    const rijdt = fase() === 'rijden'; balk.classList.toggle('rit', !!fase());
+    const rijdt = fase() === 'rijden' || !!document.querySelector('.nbord'); balk.classList.toggle('rit', !!fase());
     renew(balk, html`<button type="button" id="demoknop" data-act="demomenu">${icon('eye', 19)}Demo</button>${rijdt && html`<button type="button" data-act="demopauze" aria-label="${auto.pauze ? 'Rijd verder' : 'Pauze'}">${icon(auto.pauze ? 'speel' : 'pauze', 21)}</button><button type="button" data-act="demovooruit" aria-label="Spoel door tot vlak voor de stop" title="Spoel door tot vlak voor de stop">${icon('vooruit', 21)}</button>`}`);
   };
   zet();

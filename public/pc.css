@@ -36,6 +36,6 @@ dialog{border-radius:24px}.kinds span{border-radius:20px}.login .btn{min-height:
 :is(.v-planning,.v-sensoren){padding-inline:28px!important}
 .bgt{left:20px;top:88px;width:372px}
 :is([data-scherm=gebieden],[data-scherm=veegroutes]) .top{position:absolute;inset:0 0 auto}.gpaneel{left:20px;top:88px;width:392px;max-height:calc(100% - 108px)}:is(.v-gebieden,.v-veegroutes) .leaflet-top{top:84px}:is(.v-gebieden,.v-veegroutes) .leaflet-right{right:10px}
-.zoekt>.szoek{right:20px}.nstil{right:20px;top:302px;width:44px;height:44px;border-radius:14px}
+.zoekt>.szoek{right:20px}
 /* Het kaartje staat naast de knoppen van de kaart, nooit eroverheen. Op een laag scherm is de lijst met vakken korter. */
 #tkaart{right:86px}@media(max-height:720px){#tkaart{bottom:24px}.tkaart{padding:16px 18px}.tkaart .maailijst ul{max-height:64px}}
