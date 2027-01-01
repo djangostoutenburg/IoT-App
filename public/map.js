@@ -72,7 +72,7 @@ export function makeMap(el, state, { all, pad, zoom = 'topleft', zoek, bgt, filt
 /** Tekent een vlak of lijn. Geeft null als de vorm niet te lezen is. */
 export function vormLaag(v, stijl, meer) {
   const g = leesVorm(v); if (!g) return null; const van = s => g.filter(d => d.soort === s), o = s => ({ bubblingMouseEvents: false, ...stijl(s), ...meer }), V = van('V'), l = van('L');
-  const lagen = [V.length && L.polygon(V.map(d => d.ringen), o('V')), l.length && L.polyline(l.map(d => d.ringen[0]), o('L')), ...van('P').map(d => L.circleMarker(d.ringen[0][0], o('P')))].filter(Boolean);
+  const lagen = [V.length && L.polygon(V.map(d => d.ringen), o('V')), l.length && L.polyline(l.map(d => d.ringen[0]), o('L')), ...van('P').map((d, _, l) => L.circleMarker(d.ringen[0][0], { ...o('P'), ...(l.length > 60 && { radius: 4, weight: 1 }) }))].filter(Boolean);
   return lagen.length > 1 ? L.featureGroup(lagen) : lagen[0];
 }
 /** Een laag die per tegel op een doekje tekent. Vlot, ook met duizenden vlakken, maar je kunt er niet op tikken. verf(c, plek, tegel) tekent; plek is { x, y, z }. */

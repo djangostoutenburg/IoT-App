@@ -24,7 +24,7 @@ test('BGT: een vlak of lijn houdt zijn vorm, en ook een heel grote past', async 
   const v = vormVan({ type: 'Polygon', coordinates: [ring, gat] }), [g] = leesVorm(v);
   assert.ok(isVorm(v)); assert.equal(g.soort, 'V'); assert.deepEqual(g.ringen[0], ring.slice(0, -1).map(([a, b]) => [b, a])); assert.equal(g.ringen[1].length, 3);
   assert.deepEqual(leesVorm(vormVan({ type: 'LineString', coordinates: [[-5.1, 52], [5.2, -52.1]] }))[0].ringen, [[[52, -5.1], [-52.1, 5.2]]]);
-  assert.equal(vormVan({ type: 'Point', coordinates: [5, 52] }), null); assert.equal(leesVorm('<b>'), null); assert.ok(!isVorm('V' + 'a'.repeat(20000)));
+  assert.equal(vormVan({ type: 'Point', coordinates: [5, 52] }), null); assert.equal(leesVorm('<b>'), null); assert.ok(!isVorm('V' + 'a'.repeat(260000)));
   const groot = Array.from({ length: 5000 }, (_, i) => { const h = i / 4999 * 2 * Math.PI, r = .005 + .0005 * Math.sin(i); return [5.2 + r * Math.cos(h), 52.3 + r * Math.sin(h)]; }); groot[4999] = groot[0];
   assert.ok(isVorm(vormVan({ type: 'Polygon', coordinates: [groot] })));
   assert.ok(bijVorm(v, { lat: 52.3005, lng: 5.2002 })); assert.ok(!bijVorm(v, { lat: 52.31, lng: 5.2002 }));
@@ -32,7 +32,7 @@ test('BGT: een vlak of lijn houdt zijn vorm, en ook een heel grote past', async 
   const drie = samen([{ vorm: v }, { vorm: vormVan({ type: 'LineString', coordinates: [[5.3, 52.4], [5.31, 52.4]] }) }, { lat: 52.5, lng: 5.4 }]);
   assert.deepEqual(leesVorm(drie).map(d => d.soort), ['V', 'L', 'P']); assert.deepEqual(leesVorm(drie)[0], g); assert.deepEqual(leesVorm(drie)[2].ringen, [[[52.5, 5.4]]]);
   assert.equal(leesVorm(samen([{ vorm: drie }, { lat: 52, lng: 5 }])).length, 4); assert.ok(bijVorm(drie, { lat: 52.45, lng: 5.35 }));
-  const veel = samen(Array(100).fill({ vorm: vormVan({ type: 'Polygon', coordinates: [groot] }) })); assert.ok(veel.length <= 16000 && isVorm(veel) && leesVorm(veel).length === 100);
+  const veel = samen(Array(100).fill({ vorm: vormVan({ type: 'Polygon', coordinates: [groot] }) })); assert.ok(veel.length <= 250000 && isVorm(veel) && leesVorm(veel).length === 100);
 });
 test('bgt: getekend gebied kiest wat erin ligt', async () => {
   const { inGebied, vormVan } = await import('../shared/vorm.js'), g = [[52, 5], [52, 5.01], [52.01, 5.01], [52.005, 5.005], [52.01, 5]]; // met een deuk aan de bovenkant

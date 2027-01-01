@@ -10,7 +10,7 @@ export const maaibaar = d => taakVan(d) === 'maaien' && !d.config?.public && vak
 /** Net gemaaid: dat vak heeft een paar dagen een eigen kleur en telt mee voor deze maaibeurt. */
 export const fris = (d, ts, now = Date.now()) => !!ts && now - ts < Math.min(3, (dagenVan(d) ?? 3) / 2) * 864e5;
 /** De vakken van een grasveld met wanneer en door wie ze gemaaid zijn: [{ k, nr, vorm, ts, by, stand }]. stand: 'fris', 'ok', 'warn', 'crit' of null. */
-export const maaivakken = (d, now = Date.now()) => taakVan(d) !== 'maaien' ? [] : vakkenVan(d.config?.vorm).map((v, i) => { const { ts = null, by } = d.beurt?.vakken?.find(q => q.k === v.k) ?? {}; return { ...v, nr: i + 1, ts: ts || null, by, stand: fris(d, ts, now) ? 'fris' : opTijd(ts, dagenVan(d), now) }; });
+export const maaivakken = (d, now = Date.now()) => taakVan(d) !== 'maaien' ? [] : vakkenVan(d.config?.vorm).map((v, i) => { const { ts = null, by } = (d.beurt?.vakken?.[i]?.k === v.k ? d.beurt.vakken[i] : d.beurt?.vakken?.find(q => q.k === v.k)) ?? {}; return { ...v, nr: i + 1, ts: ts || null, by, stand: fris(d, ts, now) ? 'fris' : opTijd(ts, dagenVan(d), now) }; });
 
 export function veld(vorm) {
   const vlakken = leesVorm(vorm).filter(p => p.soort === 'V').map(p => p.ringen), alle = vlakken.flatMap(r => r[0]);

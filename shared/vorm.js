@@ -1,6 +1,6 @@
 // De vorm van een asset die geen gewoon punt is, zoals een grasveld, een haag of een paar vlakken samen. Bewaard als korte tekst: delen met een ! ertussen.
 // Elk deel begint met V (vlak), L (lijn) of P (punt), daarna per ring de punten, ring na ring met een spatie ertussen.
-const MAX = 4000, SAMEN = 16000, GOED = /^[VLP][?-~ ]{2,}(![VLP][?-~ ]{2,})*$/;
+const MAX = 4000, SAMEN = 25e4, GOED = /^[VLP][?-~ ]{2,}(![VLP][?-~ ]{2,})*$/;
 export const isVorm = (v, max = SAMEN) => typeof v === 'string' && v.length <= max && GOED.test(v);
 /** Alleen vlakken, geen lijnen of punten. */
 export const isVlak = (v, max) => isVorm(v, max) && v.split('!').every(d => d[0] === 'V') && leesVorm(v, max).every(d => d.ringen[0].length > 2 && d.ringen.every(r => r.every(([a, b]) => Math.abs(a) <= 90 && Math.abs(b) <= 180)));
@@ -46,7 +46,7 @@ export const leesVorm = (v, max) => isVorm(v, max) ? v.split('!').map(d => ({ so
 const onthoud = new Map();
 /** De losse vakken (vlakken) van een vorm: [{ k, vorm }]. k is een korte vaste code, zodat de app per vak kan bewaren wanneer het gemaaid is. */
 export function vakkenVan(v) {
-  if (!isVorm(v)) return []; let l = onthoud.get(v); if (l) return l; const uit = new Map();
+  let l = onthoud.get(v); if (l) return l; if (!isVorm(v)) return []; const uit = new Map();
   for (const d of v.split('!')) if (d[0] === 'V') { let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 16777619); uit.set((h >>> 0).toString(36), d); }
   l = [...uit].map(([k, vorm]) => ({ k, vorm })); if (onthoud.size > 3000) onthoud.clear(); onthoud.set(v, l); return l;
 }
