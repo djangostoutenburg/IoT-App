@@ -52,7 +52,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | QR, NFC, 3D-plaatje, huisstijl | `beheer.js`, `nfc.js`, `plaat3d.js`, `bambu.js` | `bord.js` |
 | Assets uit een bestand | `inlezen.js` | `bestand.js` (lezen), `pdflezen.js`, `inlees.js` (kolommen, soorten, plek) |
 | BGT (ook per wijk, buurt of getekend gebied), maaien per vak (gekanteld van achter de maaier `maaier.webp`, banen, dichtstbijzijnde vak, over de weg van veld naar veld; starten, afmelden bij 80% en doorrijden gaan vanzelf), één deel van een samengevoegde asset aanpassen | `bgt.js`, `maaien.js`, `thuis.js` (`deelkaart`) | `bgt.js`, `maaien.js`, `vorm.js` |
-| Demo en rondleiding | `demo.js`, `demogeven.js`, `uitleg.js`, `demorit.js` | |
+| Demo en rondleiding | `demo.js`, `demogeven.js`, `uitleg.js`, `demorit.js`, `besparing.js` (calculator: minder dagen rijden) | `besparing.js` |
 | Pushberichten (welke, naar wie, stille uren) | `pushberichten.js` | `pushkeus.js` (soorten en keuzes), `functions/index.js`, `functions/push.js`. Nieuw bericht? Geef het een `soort` uit `pushkeus.js` |
 
 - `html` maakt tekst vanzelf veilig; `put` tekent, `renew` alleen wat veranderde. Knoppen: `data-act` → `act`, formulieren: `data-form` → `form(f, el)`. `data-sure` vraagt een tweede klik.

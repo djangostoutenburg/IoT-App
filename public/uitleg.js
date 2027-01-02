@@ -1,4 +1,5 @@
 // De rondleiding in de demo: elke stap laat het echte scherm zien met uitleg erbij. Zelf klikken in de app kan niet; na de laatste stap gaat het terug naar het inlogscherm.
+import { besparing } from './besparing.js';
 import { $, html, icon, put, raw, vervang } from './ui.js';
 
 /** Wie voor het eerst inlogt, krijgt dezelfde rondleiding als welkom: beheer (alles) of werk (zonder het beheer). Daarna door naar de eigen app. */
@@ -48,6 +49,7 @@ const STAPPEN = [
   { h: 'Beheer', t: 'Projecten en gemeentes', p: 'Werk je voor meer wijken of gemeentes? Geef elk een eigen project met een eigen kaart en wissel hier.', hash: 'kaart', beheer: true, doel: ['.switch', '.switch, .kop'], een: true },
   { h: 'Beheer', t: 'Wie mag wat', p: 'Geef collega’s een eigen account. Per rol bepaal je precies wat iemand mag, bijvoorbeeld alleen kijken of alleen werk afvinken.', hash: 'gebruikers', beheer: true, doe: () => $('[data-act=gtab][data-v=rollen]')?.click(), doel: '#gvak' },
   { h: 'Beheer', t: 'Helemaal van jullie', p: 'De app werkt op de computer en de telefoon en krijgt jullie eigen naam, kleur en logo. Elke organisatie ziet alleen haar eigen gegevens.', hash: 'kaart', verkoop: true, beeld: overal, midden: true },
+  { h: 'Besparing', t: 'Wat scheelt het jou?', p: 'Minder dagen rijden voor hetzelfde werk. Tik aan hoeveel dagen per week je nu rijdt en hoeveel straks.', hash: 'resultaat', verkoop: true, midden: true, reken: true },
   { h: 'Klaar', t: 'Dit was MijnBOR', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een gratis online demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true, welkom: { t: 'Je kunt beginnen', p: 'Dit was de uitleg. Wil je hem later nog eens zien? Je vindt hem bij Instellingen.' } },
 ];
 const wijze = (...namen) => namen.map(v => $(`[data-act=pwijze][data-v=${v}]`)).find(Boolean)?.click();
@@ -81,9 +83,10 @@ export function uitleg(x) {
     const ik = ++beurt, s = stappen[nr = Math.max(0, Math.min(stappen.length - 1, n))], hash = '#' + (typeof s.hash === 'function' ? s.hash(x) : s.hash), beeld = await s.beeld?.(); if (ik !== beurt) return;
     doel = null; if (dlg.open) dlg.close();
     put(kaart, html`<div class="ukop"><span>${s.h}</span><small>${nr + 1} van ${stappen.length}</small></div><div class="ubalk"><i style="width:${(nr + 1) / stappen.length * 100}%"></i></div>
-      ${beeld}<h2 tabindex="-1">${s.t}</h2><p>${s.p}</p>
+      ${beeld}<h2 tabindex="-1">${s.t}</h2><p>${s.p}</p>${s.reken && html`<div id="ureken"></div>`}
       ${s.eind && WELKOM ? html`<div class="uknop eind"><a class="btn" href="${TERUG}">Naar mijn app</a></div><button type="button" class="ustop" data-u="0">Bekijk de uitleg nog een keer</button>` : s.eind ? html`<div class="uknop eind"><a class="btn" href="inloggen#offerte">${icon('mail', 18)}Offerte of demo aanvragen</a><a class="btn quiet" href="inloggen#prijs">Wat kost het?</a><a class="btn quiet" href="inloggen">Terug naar inloggen</a></div><button type="button" class="ustop" data-u="0">Bekijk de uitleg nog een keer</button>`
         : html`<div class="uknop">${nr > 0 && html`<button type="button" class="btn quiet" data-u="${nr - 1}">Vorige</button>`}<button type="button" class="btn" data-u="${nr + 1}">${nr ? 'Volgende' : 'Start de uitleg'}</button></div><a class="ustop" href="${TERUG}">${WELKOM ? 'Sla de uitleg over' : 'Terug naar inloggen'}</a>`}`);
+    kaart.classList.toggle('rekent', !!s.reken); kaart.scrollTop = 0; if (s.reken) besparing($('#ureken', kaart));
     $('h2', kaart).focus({ preventScroll: true }); volg(); zetKaart();
     if (location.hash !== hash) { vervang(hash); await even(80); } else await even(20); // vervangen, zodat de terugknop de demo verlaat
     if (ik !== beurt) return; scrollTo(0, 0);
@@ -93,7 +96,7 @@ export function uitleg(x) {
     await even(30); if (ik === beurt) zetKaart(volg());
   }
   kaart.addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (b) toon(+b.dataset.u); });
-  addEventListener('keydown', e => { if (e.key === 'ArrowRight') toon(nr + 1); else if (e.key === 'ArrowLeft') toon(nr - 1); });
+  addEventListener('keydown', e => { if (e.target.closest?.('input')) return; if (e.key === 'ArrowRight') toon(nr + 1); else if (e.key === 'ArrowLeft') toon(nr - 1); });
   addEventListener('scroll', volg, { capture: true, passive: true }); addEventListener('resize', () => zetKaart(volg())); setInterval(volg, 250);
   toon(0);
 }

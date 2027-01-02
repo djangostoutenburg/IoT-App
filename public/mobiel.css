@@ -130,3 +130,7 @@ body.demo #dialog[open]{inset:0 0 auto;margin:calc(var(--boven) + 10px) auto 0;m
 @media(prefers-reduced-motion:reduce){#tkaart{transition:none}}
 .v-navigeer:has(.nboven .nbord) .leaflet-top{top:calc(150px + var(--boven))}
 body:has([data-fase=maaien] #nboven .nbord) #demobalk.rit{top:calc(var(--boven) + 212px)}
+.bsuit{padding:13px 16px;border-radius:16px}.bsuit strong{font-size:36px}
+#uitleg.midden.rekent{width:auto}
+#ureken .bsuit{top:-16px}#uitleg.rekent .uknop{bottom:calc(-10px - env(safe-area-inset-bottom,0px));margin:0 -20px;padding:10px 20px calc(12px + env(safe-area-inset-bottom,0px))}
+#dspaar .bsuit{top:74px}
