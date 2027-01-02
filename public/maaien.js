@@ -2,10 +2,12 @@
 import { BREEDTES, GENOEG, afstandTot, banen, maaibaar, maaivakken, veld } from './shared/maaien.js';
 import { soortNaam, soortVan } from './shared/kenmerk.js';
 import { leesVorm } from './shared/vorm.js';
-import { baan as rijbaan, rijder } from './shared/rijden.js';
+import { baan as rijbaan, hoogtemeter, rijder } from './shared/rijden.js';
 import { meter, opLijn, strak, zoekRoute } from './shared/weg.js';
 import { achterna, scherpDoek } from './kantel.js';
 import { html, put, renew, $, icon, nl, opDag, toast } from './ui.js';
+import { haalVoertuig, voertuig } from './voertuig.js';
+import { maaiWat } from './shared/voertuig.js';
 import { makeMap, vormLaag } from './map.js';
 import { soortRij } from './kenmerken.js';
 
@@ -13,14 +15,15 @@ const L = window.L, BEWAAR = 2 * 864e5, HARD = 7, BUUR = 60; // sneller dan 25 k
 const lees = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, schrijf = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* dan alleen voor nu */ } };
 const m2 = v => nl(Math.round(v), 0);
 
-export function maaischerm(x, { net, vervoer, pijl, afstand }) {
+export function maaischerm(x, { net, pijl, afstand }) {
   let nu = null;
   function scherm(el, id, alleen = null, ronde = [], door = null) {
+    haalVoertuig(x.api);
     /** Hoort dit vak bij deze ronde? Een ronde kan voor een paar soorten gras zijn, zoals alleen bloemrijk. */
     const mee_ = v => !alleen || alleen.includes(soortVan(v.d, v.k));
-    const klaarNu = new Map(), klaarMet = v => v.stand === 'fris' || klaarNu.has(v.id) || x.doneNow.has(v.d.id), vakId = (d, k) => d.id + '-' + k, velden = new Map(), rij = rijder();
+    const klaarNu = new Map(), klaarMet = v => v.stand === 'fris' || klaarNu.has(v.id) || x.doneNow.has(v.d.id), vakId = (d, k) => d.id + '-' + k, velden = new Map(), rij = rijder(), hoogte = hoogtemeter();
     const m = nu = { aan: false, breed: BREEDTES.includes(lees('bor-maaibreed')) ? lees('bor-maaibreed') : 1.5, id: null, plek: null, volg: true, fout: null, dood: false, zwak: false, hand: false, ver: null, weg: null, rust: 0, zeker: 0, kies: lees('bor-maaibreed') === null, begonnen: false };
-    put(el, html`<div id="map"></div><section class="nboven" id="nboven" aria-live="polite"></section><button class="btn nmidden" id="nmidden" data-act="mvolg" hidden>${icon('target', 20)}Volg mij</button><section class="nonder maai" id="nonder"></section>`); el.dataset.fase = 'maaien';
+    put(el, html`<div id="map"></div><section class="nboven" id="nboven" aria-live="polite"></section><button class="btn nmidden" id="nmidden" data-act="mvolg" hidden>${icon('target', 20)}Volg mij</button><div class="nsnel" id="nsnel" hidden><b>0</b>km/u</div><section class="nonder maai" id="nonder"></section>`); el.dataset.fase = 'maaien';
     const map = x.map = makeMap($('#map'), x.S, { zoom: 'topright' }); map.createPane('vorm').style.zIndex = 390; map.createPane('maai').style.cssText = 'z-index:391;pointer-events:none';
     const doek = scherpDoek({ pane: 'vorm', tolerance: 5, padding: .3 }), vinken = L.layerGroup().addTo(map); let ik = null, waker = null, beeld = 0, vorig = null, bewaard = 0;
     const lijn = o => L.polyline([], { renderer: doek, interactive: false, smoothFactor: 0, lineCap: 'round', ...o }).addTo(map), baan = lijn({ color: '#0b3d1e', weight: 1.6, opacity: .55, dashArray: '5 6' }), heen = lijn({ color: '#1668e8', weight: 4, dashArray: '1 8' }), wegKant = lijn({ color: '#fff', weight: 11 }), wegLijn = lijn({ color: '#1668e8', weight: 7 });
@@ -64,7 +67,7 @@ export function maaischerm(x, { net, vervoer, pijl, afstand }) {
     async function route(opnieuw) {
       const v = velden.get(m.id), a = m.aan && m.plek && v && over(v) ? ver(v) : null; if (!a || a.m <= BUUR && !opnieuw) { stopWeg(); return; } if (m.weg?.id === v.id && !opnieuw) return;
       const w = { id: v.id, r: null, langs: 0, i: 0, plek: null, los: 0, t: Date.now() }; if (!opnieuw) stopWeg(); m.weg = opnieuw ? Object.assign(m.weg ?? w, { t: w.t }) : w;
-      const r = await zoekRoute(net, { lat: m.plek[0], lng: m.plek[1] }, { lat: a.punt[0], lng: a.punt[1] }, vervoer()).then(strak).catch(() => null); if (m.dood || !m.aan || m.weg?.id !== v.id || m.id !== v.id) return;
+      const r = await zoekRoute(net, { lat: m.plek[0], lng: m.plek[1] }, { lat: a.punt[0], lng: a.punt[1] }, maaiWat(voertuig())).then(strak).catch(() => null); if (m.dood || !m.aan || m.weg?.id !== v.id || m.id !== v.id) return;
       if (!r || r.punten.length < 2) { m.weg.geen = true; return toon(); } // dan blijft de stippellijn staan
       const b = rijbaan(r.punten); m.weg = { ...w, r, op: b.op, plek: r.punten[0] }; rij.route(b); langs(); rit(); toon();
     }
@@ -81,7 +84,7 @@ export function maaischerm(x, { net, vervoer, pijl, afstand }) {
     /** Alleen in de demo: daar rijdt een nagedane maaier eerst de route en dan de banen. */
     function rit() {
       if (!x.auto || !m.plek) return; const v = velden.get(m.id), w = m.weg; if (!m.aan || !v || klaarMet(v) || w && !w.r && !w.er && !w.geen) return x.auto.rijd(null);
-      x.auto.rijd(w?.r ? w.r.punten : [[m.plek[1], m.plek[0]], ...banen(v.vorm, m.breed, m.plek).flat().map(([a, b]) => [b, a])], w?.r ? 'auto' : 'maaien');
+      x.auto.rijd(w?.r ? w.r.punten : [[m.plek[1], m.plek[0]], ...banen(v.vorm, m.breed, m.plek).flat().map(([a, b]) => [b, a])], w?.r ? 'maaier' : 'maaien');
     }
     /** De vakjes van een veld, met wat er eerder al gemaaid was. Pas maken als het nodig is. */
     function vakjes(v) {
@@ -118,12 +121,12 @@ export function maaischerm(x, { net, vervoer, pijl, afstand }) {
       if (m.dood) return; const v = velden.get(m.id); if (!v) return;
       const g = vakjes(v), onderweg = !!m.weg?.r, zo = m.aan && Date.now() < m.rust, klaar = klaarMet(v), p = Math.floor(g.deel * 100), ver0 = m.plek && !g.binnen(m.plek) ? Math.max(1, ver(v).m) : 0, zover = ver0 > 950 ? `${nl(ver0 / 1000, 1)} km` : `${Math.ceil(ver0 / 5) * 5} meter`, ding = v.van > 1 ? 'vak' : 'veld';
       const rest = [...velden.values()].filter(q => q !== v && mee_(q) && !klaarMet(q) && (q.d.id === v.d.id || (ronde.length ? ronde.includes(q.d.id) : beurt(q)))), van = m.plek ? L.latLng(m.plek) : midden0(v), ver2 = q => midden0(q).distanceTo(van) + (q.d.id === v.d.id ? 0 : 1e6), na = rest.sort((a, b) => ver2(a) - ver2(b))[0], zelf = [...velden.values()].filter(q => q.d.id === v.d.id && mee_(q));
-      const zin = m.fout ?? (!mee_(v) ? `${soortNaam(soortVan(v.d, v.k))} hoort niet bij deze ronde` : klaar ? `${v.van > 1 ? 'Dit vak' : 'Dit veld'} is gemaaid, ${opDag(klaarNu.get(v.id) ?? v.ts ?? Date.now())}${zo && na && !door ? `. Je gaat zo door naar ${na.d.id === v.d.id ? `vak ${na.nr}` : na.naam}` : m.aan && !na ? door ? '. Je rijdt zo door' : ronde.length ? '. De ronde is klaar' : '. Al het gras dat aan de beurt was is klaar' : ''}` : m.weg?.r ? `Nog ${afstand(m.weg.r.meters - m.weg.langs)} rijden` : m.aan && m.weg && !m.weg.er && !m.weg.geen ? 'De route wordt berekend' : m.zwak ? 'Je gps is nu te onnauwkeurig om te meten' : !m.aan ? p ? 'Gepauzeerd' : ver0 > 5 ? m.hand ? `Dit ${ding} is ${zover} bij je vandaan` : `Dit ${ding} is het dichtst bij je, ${zover}` : 'Druk op start en ga maaien' : m.plek && g.binnen(m.plek) ? m.hard ? 'Je rijdt te hard om te meten' : 'Je maait nu' : ver0 > 5 ? `Rijd naar het ${ding}, nog ${zover}` : 'Rijd het veld op');
+      const zin = m.fout ?? (!mee_(v) ? `${soortNaam(soortVan(v.d, v.k))} hoort niet bij deze ronde` : klaar ? `${v.van > 1 ? 'Dit vak' : 'Dit veld'} is gemaaid, ${opDag(klaarNu.get(v.id) ?? v.ts ?? Date.now())}${zo && na && !door ? `. Je gaat zo door naar ${na.d.id === v.d.id ? `vak ${na.nr}` : na.naam}` : m.aan && !na ? door ? '. Je rijdt zo door' : ronde.length ? '. De ronde is klaar' : '. Al het gras dat aan de beurt was is klaar' : ''}` : m.weg?.r ? m.weg.r.meters - m.weg.langs < 20 ? 'Je bent er bijna' : `Nog ${afstand(m.weg.r.meters - m.weg.langs)} rijden` : m.aan && m.weg && !m.weg.er && !m.weg.geen ? 'De route wordt berekend' : m.zwak ? 'Je gps is nu te onnauwkeurig om te meten' : !m.aan ? p ? 'Gepauzeerd' : ver0 > 5 ? m.hand ? `Dit ${ding} is ${zover} bij je vandaan` : `Dit ${ding} is het dichtst bij je, ${zover}` : 'Druk op start en ga maaien' : m.plek && g.binnen(m.plek) ? m.hard ? 'Je rijdt te hard om te meten' : 'Je maait nu' : ver0 > 5 ? `Rijd naar het ${ding}, nog ${zover}` : 'Rijd het veld op');
       renew($('#nonder'), html`<header><div>${v.van > 1 && html`<small class="nstop">Vak ${v.nr}${alleen ? '' : ` van ${v.van}`}, ${zelf.filter(klaarMet).length}${alleen ? ` van ${zelf.length}` : ''} klaar</small>`}<h2>${v.d.name}</h2><p role="status">${zin}</p>${soortRij(alleen)}</div><button class="iconbtn" data-act="nstop" aria-label="Maaien sluiten">${icon('x', 24)}</button></header>
         ${!onderweg && html`<div class="maaimeter ${klaar && 'klaar'}"><strong>${klaar && !p ? icon('check', 40) : p + '%'}</strong><div><div class="maaibalk" role="progressbar" aria-label="Gemaaid" aria-valuenow="${klaar && !p ? 100 : p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${klaar && !p ? 100 : p}%"></i><b></b></div><small>${klaar ? `${m2(g.m2)} m²` : `${m2(g.m2 * g.deel)} van ${m2(g.m2)} m². Bij 80% is het klaar`}</small></div></div>`}
         ${!klaar && (!m.aan || m.kies && !x.auto && p < 2) && html`<div class="maaibreed"><span id="mbl">Maaibreedte in meters</span><div class="seg" role="group" aria-labelledby="mbl">${BREEDTES.map(b => html`<button type="button" data-act="mbreed" data-v="${b}" aria-pressed="${b === m.breed}">${nl(b, b % 1 ? 1 : 0)}</button>`)}</div></div>`}
         <div class="nacts">${klaar ? na && !zo && html`<button class="btn" data-act="mveld" data-id="${na.id}">Volgende: ${na.d.id === v.d.id ? `vak ${na.nr}` : na.naam}</button>` : html`<button class="btn ${m.aan && 'quiet'}" data-act="maan">${m.aan ? onderweg ? 'Stop navigatie' : 'Pauze' : ver0 > BUUR ? 'Navigeer erheen' : p ? 'Verder maaien' : 'Start met maaien'}</button>${(p > 0 || m.aan) && html`<button class="btn quiet" data-act="mklaar">${Date.now() < m.zeker ? 'Zeker?' : 'Nu al klaar'}</button>`}`}</div>`);
-      $('#nmidden').hidden = m.volg || !m.aan; wijs();
+      $('#nmidden').hidden = m.volg || !m.aan; $('#nsnel').hidden = !m.aan; $('#nsnel').classList.toggle('hard', !!m.hard && !onderweg); wijs();
     }
 
     /* ---------- meten ---------- */
@@ -145,12 +148,12 @@ export function maaischerm(x, { net, vervoer, pijl, afstand }) {
       if (dichtbij() && m.aan) { route(); rit(); } else if (m.aan && !m.weg && over(velden.get(m.id)) && ver(velden.get(m.id)).m > BUUR) { route(); rit(); } if (m.weg) langs(); if (!m.begonnen && c.accuracy < 100) { m.begonnen = true; if (!m.aan && over(velden.get(m.id))) m.wissel(); } if (eerst && !m.aan) begin(); toon();
     }
     function lus(t) {
-      beeld = 0; if (m.dood) return; beeld = requestAnimationFrame(lus); const r = rij.stap(t); if (!r) return; const p = [r.plek[1], r.plek[0]];
+      beeld = 0; if (m.dood) return; beeld = requestAnimationFrame(lus); const r = rij.stap(t); if (!r) return; const p = [r.plek[1], r.plek[0]]; if (!(t - m.snelT < 400)) { m.snelT = t; $('#nsnel b').textContent = Math.round(r.v * 3.6); }
       if (!ik) ik = L.marker(p, { icon: L.divIcon({ className: 'pinwrap', html: '<span class="nik"></span>', iconSize: [0, 0] }), zIndexOffset: 900, interactive: false }).addTo(map); else ik.setLatLng(p);
       const e = ik._icon?.firstChild; if (e) { e.classList.toggle('wijst', r.koers !== null); if (r.koers !== null) e.style.setProperty('--k', r.koers.toFixed(0) + 'deg'); }
       if (m.aan && m.volg) { // van achter de maaier. Sta je nog stil, dan kijk je naar het veld toe
         let k = r.koers; if (k === null) { const v = velden.get(m.id), a = v && ver(v), b = a?.m > 2 ? a.punt : v && midden0(v), q = Array.isArray(b) ? b : b && [b.lat, b.lng]; k = q ? Math.atan2((q[1] - p[1]) * Math.cos(p[0] * Math.PI / 180), q[0] - p[0]) * 180 / Math.PI : 0; }
-        const f = Math.max(.55, Math.min(1.1, m.breed * .34)).toFixed(2); if (f !== m.maat) el.style.setProperty('--maaier', m.maat = f); const weg = !!m.weg?.r; return mee.beeld(p, k, t, !weg, weg ? 18 : 20);
+        const f = Math.max(.55, Math.min(1.1, m.breed * .34)).toFixed(2); if (f !== m.maat) el.style.setProperty('--maaier', m.maat = f); const weg = !!m.weg?.r, hoog = hoogte(weg ? 'maaiweg' : 'maai', r.v, t); return mee.beeld(p, k, t, !weg, hoog);
       }
       mee.uit(); if (!m.aan || !m.volg || map._animatingZoom || map.touchZoom?._zooming || map._panAnim?._inProgress) return;
       const s = map.latLngToContainerPoint(p), [a, b, c, d] = vrij(); // de kaart schuift pas als je bij de rand komt, zo blijft het beeld rustig

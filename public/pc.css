@@ -39,3 +39,4 @@ dialog{border-radius:24px}.kinds span{border-radius:20px}.login .btn{min-height:
 .zoekt>.szoek{right:20px}
 /* Het kaartje staat naast de knoppen van de kaart, nooit eroverheen. Op een laag scherm is de lijst met vakken korter. */
 #tkaart{right:86px}@media(max-height:720px){#tkaart{bottom:24px}.tkaart{padding:16px 18px}.tkaart .maailijst ul{max-height:64px}}
+[data-fase=maaien] .nsnel{bottom:104px}

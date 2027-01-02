@@ -34,10 +34,10 @@ const GREEP = ['dragging', 'touchZoom', 'scrollWheelZoom', 'doubleClickZoom'];
 
 /**
  * map: de Leaflet-kaart in #map. el: het scherm eromheen. plaats(): [x, y, breedte, hoogte] waar de wagen op het scherm staat. los(): wordt geroepen als iemand de kaart zelf versleept.
- * beeld(p, koers, t, veegt): één beeld van de rit. uit(): weer plat met het noorden boven.
+ * beeld(p, koers, t, veegt, wens): één beeld van de rit. wens: hoe dichtbij, mag tussen twee niveaus in liggen. uit(): weer plat met het noorden boven.
  */
 export function achterna(map, el, { plaats, los, zoom = 19, soort = '', rustig = .4, scheefst = 50 }) {
-  const VEEGT = 1.9, RIJDT = 1.55, // hoeveel de kaart vergroot staat: onder het vegen wat dichterbij
+  const RIJDT = 1.55, // hoeveel de kaart minstens vergroot staat
     vlak = map.getContainer(), wagen = document.createElement('div'); wagen.className = 'kwagen ' + soort; wagen.hidden = true; wagen.innerHTML = '<i></i>'; vlak.after(wagen); const gewoon = map.mouseEventToContainerPoint;
   let aan = false, groot = RIJDT, hoek = 0, a = 0, P = 1000, r = 0, zijkant = 0, voor = 0, achter = 0, maatOud = '', vorig = 0, bij = null, gemeld = 0, getekend = 0, namen = 0, gezet = 999, gezetG = 1, doeken = [];
   function maat() {
@@ -56,8 +56,8 @@ export function achterna(map, el, { plaats, los, zoom = 19, soort = '', rustig =
       if (!aan) { aan = true; hoek = koers === null ? 0 : -koers; a = 0; vorig = t; gezet = 999; getekend = 999; map.draai = 0; map.schaal = groot; map.zicht = zicht; map.doos = doos; map.mouseEventToContainerPoint = tik; map.stop(); GREEP.forEach(g => map[g]?.disable()); map.eachLayer(l => { if (l instanceof L.Canvas && l.options.padding > .06) { doeken.push([l, l.options.padding]); l.options.padding = .06; } }); map.setView(p, zoom, { animate: false }); maat(); vlak.classList.add('draait'); wagen.hidden = false; map.fire('kantel'); } // kleinere tekenvlakken: een telefoon kan geen hele grote aan
       const dt = Math.min(.1, Math.max(0, (t - vorig) / 1000)); vorig = t; let d = koers === null ? 0 : ((-koers - hoek + 540) % 360 + 360) % 360 - 180; hoek += d * (1 - Math.exp(-dt / rustig)); a += (SCHUIN - a) * (1 - Math.exp(-dt / .35)); if (SCHUIN - a < .05) a = SCHUIN;
       // Van hoogte wisselen zonder sprong: de kaart gaat een niveau op of neer en de vergroting vangt dat op.
-      const z = map.getZoom(), hop = n => { groot *= 2 ** -n; bij = null; map.setView(p, z + n, { animate: false }); }; if (z > wens) hop(-1); else if (z < wens && groot > RIJDT * 1.96) hop(1);
-      groot += ((veegt ? VEEGT : RIJDT) * 2 ** Math.max(0, wens - map.getZoom()) - groot) * (1 - Math.exp(-dt / .9)); map.schaal = groot; vlak.style.transform = stand(a, P, hoek, groot); map.draai = hoek * rad; if (Math.abs(hoek - gezet) > .4 || Math.abs(groot - gezetG) > .01) { gezet = hoek; gezetG = groot; el.style.setProperty('--draai', hoek.toFixed(1) + 'deg'); el.style.setProperty('--klein', (1 / groot).toFixed(3)); }
+      if (vlak.dataset.hoogte !== String(wens)) vlak.dataset.hoogte = wens; const z = map.getZoom(), hop = n => { groot *= 2 ** -n; bij = null; map.setView(p, z + n, { animate: false }); }; if (z > wens + .1) hop(-1); else if (wens >= z + 1 && groot > RIJDT * 1.96) hop(1);
+      groot += (RIJDT * 2 ** Math.max(0, wens - map.getZoom()) - groot) * (1 - Math.exp(-dt / .9)); map.schaal = groot; vlak.style.transform = stand(a, P, hoek, groot); map.draai = hoek * rad; if (Math.abs(hoek - gezet) > .4 || Math.abs(groot - gezetG) > .01) { gezet = hoek; gezetG = groot; el.style.setProperty('--draai', hoek.toFixed(1) + 'deg'); el.style.setProperty('--klein', (1 / groot).toFixed(3)); }
       const scheef = koers === null ? 0 : ((koers + hoek + 540) % 360 + 360) % 360 - 180; wagen.firstChild.style.transform = `rotate(${Math.max(-scheefst, Math.min(scheefst, scheef)).toFixed(1)}deg)`; wagen.classList.toggle('veegt', !!veegt);
       if (!map._animatingZoom) { const q = map.project(p, map.getZoom()).subtract(map.getPixelOrigin()); L.DomUtil.setPosition(map._mapPane, L.point(r, r).subtract(q)); if (t - gemeld > 120) { gemeld = t; map.fire('move'); } if (!bij) bij = q; else if (q.distanceTo(bij) > 60) { bij = q; map.fire('moveend'); } }
       const s = Math.abs(hoek - getekend); if (s > 14 && t - namen > 350 || s > 4 && t - namen > 800) { getekend = hoek; namen = t; map.fire('draai'); }

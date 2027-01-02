@@ -32,6 +32,8 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 | Soort beheer (gazon, extensief, bloemrijk), vinkjes, niveau, uitvoerder, bestek, kleur op de kaart | `kenmerken.js` | `kenmerk.js` (ook per deel in `config.delen`) |
 | Met een getekend gebied veranderen van soort of verwijderen | `wissen.js` | `wissen.js` |
 | Rondes: weekbord / samenstellen / navigeren | `rittenbord.js` / `ronde.js` / `navi.js` | `extra.js`, `route.js`, `weg.js` |
+| Inzoomen bij snelheid (auto, veegwagen en maaier elk eigen stappen) en de snelheidsmeter | `navi.js`, `maaien.js`, `veegroutes.js`, `kantel.js` | `rijden.js` (`HOOGTE`, `hoogtemeter`) |
+| Over welke wegen de veegwagen (50 of 80) en de maaier (fietspad) mogen, bij Instellingen | `voertuig.js` | `voertuig.js` (`instel/voertuig`), `liever` in `weg.js` |
 | Planning en klussen | `planning.js` | `plan.js`, `beurt.js` |
 | Problemen, scannen, eigen rondes | `werk.js` | `extra.js` |
 | Prijzen, calculator | `prijzen.js`, `kosten.js` | `prijs.js`, `abonnement.js` |

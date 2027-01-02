@@ -30,8 +30,25 @@ export function opLijn(pts, p, van = 0, tot = pts.length - 1) {
 /* ---------- wegen ---------- */
 // Baansoorten waar je niet mag komen: fiets- en voetpad, busbaan, calamiteitendoorgang, ruiterpad, vliegveld en voet- of fietsveer.
 const DICHTVOOR = { auto: new Set(['FP', 'VP', 'BUS', 'CADO', 'RP', 'VV', 'VDF', 'VDV']), fiets: new Set(['BUS', 'CADO', 'VV', 'RP']), lopen: new Set(['BUS', 'CADO', 'VV']) };
+for (const k of ['maaier', 'maaierweg', 'veeg', 'veeg80', 'veegpad', 'veeg80pad']) { DICHTVOOR[k] = new Set(DICHTVOOR.auto); if (k === 'maaier' || k.endsWith('pad')) DICHTVOOR[k].delete('FP'); }
+const isAuto = wat => wat !== 'fiets' && wat !== 'lopen', TRAAG = { maaier: 25, maaierweg: 25, veeg: 45, veeg80: 62, veegpad: 45, veeg80pad: 62 }, PADDICHT = 700;
+/** Hoe graag een maaier of veegwagen hier rijdt: 1 is graag, 3 is liever drie keer zo lang omrijden. De echte maximumsnelheid is alleen van rijkswegen openbaar, dus we gaan af op de soort weg.
+    maaier: over het fietspad, anders door rustige straten. veeg: alle wegen in de kom, een provinciale weg (vaak 80) alleen als het niet anders kan. veeg80: ook de 80-wegen.
+    veegpad en veeg80pad: naar een fietspad dat geveegd moet worden. Alleen vlak bij het begin en het eind (dicht) mag de veegwagen dan over een fietspad. */
+function liever(e, wat, dicht) {
+  const druk = e.beheer === 'P' || e.klas <= 4;
+  if (wat === 'maaier') return e.baan === 'FP' ? 1 : druk ? 5 : e.klas === 5 ? 2.5 : e.klas === 6 ? 1.6 : 1.2;
+  if (wat === 'maaierweg') return druk ? 3 : 1;
+  if (e.baan === 'FP') return dicht(e) ? 1 : Infinity;
+  return !wat.startsWith('veeg80') ? e.beheer === 'P' ? 6 : e.beheer === 'W' && e.klas <= 4 ? 2 : 1 : 1;
+}
 /** Snelheid in km/u, of 0 als je hier niet mag komen. */
 function snelheid(e, wat) {
+  const traag = TRAAG[wat]; if (!traag) return basis(e, wat); if (DICHTVOOR[wat].has(e.baan)) return 0;
+  if (e.beheer === 'R' && (!wat.startsWith('veeg80') || e.klas <= 1)) return 0; // de snelweg nooit, een andere rijksweg alleen met de 80-versie
+  return e.baan === 'FP' ? wat === 'maaier' ? 20 : 15 : Math.min(traag, basis(e, 'auto'));
+}
+function basis(e, wat) {
   if (DICHTVOOR[wat].has(e.baan)) return 0;
   const groot = e.beheer === 'R' && e.klas <= 2 || e.baan === 'OPR' || e.baan === 'AFR';
   if (wat === 'lopen') return groot ? 0 : e.baan[0] === 'V' && e.baan[1] === 'D' ? 3 : 5;
@@ -97,7 +114,7 @@ export const einde = r => ({ lat: r.punten.at(-1)[1], lng: r.punten.at(-1)[0], v
 export async function zoekRoute(net, a, b, wat = 'auto') {
   const van = [a.lng, a.lat], naar = [b.lng, b.lat], ver = km(a, b);
   if (ver > 150) throw new Error('Deze plek is te ver weg voor navigatie in de app');
-  const lang = ver > LANG && wat === 'auto';
+  const lang = ver > LANG && (wat === 'auto' || wat.startsWith('veeg80'));
   for (const straal of lang ? DICHT : [Infinity]) { const r = await zoek(net, van, naar, wat, straal, ver, a.vast); if (r) return r; }
   if (a.vast) return zoekRoute(net, { ...a, vast: false }, b, wat); // een doodlopende eenrichtingsweg
   throw new Error('Er is geen route gevonden');
@@ -110,7 +127,8 @@ async function zoek(net, van, naar, wat, straal, ver, vast) {
   if (lang) for (const p of [van, naar]) for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) { net.vooruit([p[0] + dx * FIJN[0], p[1] + dy * FIJN[1]], FIJN); net.vooruit([p[0] + dx * GROF[0] / 2, p[1] + dy * GROF[1] / 2], GROF); }
   const [om, eind] = await Promise.all([opstap(net, van, wat), opstap(net, naar, wat)]), begin = vast ? om.filter(q => q.ver < om[0].ver + 1) : om;
   if (!begin.length || !eind.length) throw new Error(`Er is geen weg gevonden bij ${begin.length ? 'de bestemming' : 'je locatie'}`);
-  const loop = m => m / 1.2, sjouw = m => loop(m) * (wat === 'auto' ? 2.5 : 1), tempo = e => snelheid(e, wat) / 3.6, top = (wat === 'lopen' ? 5 : wat === 'fiets' ? 16 : lang ? 80 : 62) / 3.6;
+  const dicht = e => [e.pts[0], e.pts.at(-1)].some(p => meter(p, naar) < PADDICHT || meter(p, van) < PADDICHT);
+  const loop = m => m / 1.2, sjouw = m => loop(m) * (isAuto(wat) ? 2.5 : 1), tempo = e => snelheid(e, wat) / 3.6 / (TRAAG[wat] ? liever(e, wat, dicht) : 1), top = (wat === 'lopen' ? 5 : wat === 'fiets' ? 16 : TRAAG[wat] ?? (lang ? 80 : 62)) / 3.6;
   const heur = pt => meter(pt, naar) / top;
 
   const kost = new Map(), via = new Map(), klaar = new Set(), rij = hoop();
@@ -131,7 +149,7 @@ async function zoek(net, van, naar, wat, straal, ver, vast) {
       if (heur(kn.pt) * top > 3000) for (const pt of [[kn.pt[0] + dx, kn.pt[1]], [kn.pt[0], kn.pt[1] + dy]]) net.vooruit(pt, fijn(pt) ? FIJN : GROF);
       await nodig; }
     for (const { d, heen, t: extra } of doel.get(k) ?? []) if (t + extra < best.t) best = { t: t + extra, k, d, heen };
-    const druk = wat === 'auto' && kn.w.length > 2 ? 3 : 0;
+    const druk = isAuto(wat) && kn.w.length > 2 ? 3 : 0;
     for (const e of kn.w) {
       const heen = e.a === k, buur = heen ? e.b : e.a; if (klaar.has(buur) || !mag(e, wat, heen)) continue;
       const v = tempo(e); if (v) zet(buur, t + e.len / v + druk, { k, e, heen });
@@ -157,7 +175,8 @@ async function zoek(net, van, naar, wat, straal, ver, vast) {
   while (delen.length > 1 && lengte(delen.at(-1).pts) < 8) delen.pop();
   const punten = [delen[0].pts[0]]; let m = 0;
   for (const d of delen) { d.op = m; for (const p of d.pts.slice(1)) punten.push(p); m += d.len = lengte(d.pts); }
-  return { punten, meters: m, sec: best.t - loop(start.ver) - sjouw(slot.ver) + (slot.ver > 25 ? loop(slot.ver) : 0), voet: slot.ver, stappen: aanwijzingen(net, delen, wat, m), wat };
+  const rijdt = TRAAG[wat] ? delen.reduce((n, d) => n + d.len / (snelheid(d.e, wat) / 3.6), 0) : best.t - loop(start.ver) - sjouw(slot.ver);
+  return { punten, meters: m, hard: Math.round(delen.reduce((n, d) => n + ((wat === 'veeg' || wat === 'veegpad') && d.e.beheer === 'P' ? d.len : 0), 0)), fietspad: Math.round(delen.reduce((n, d) => n + (d.e.baan === 'FP' ? d.len : 0), 0)), sec: rijdt + (slot.ver > 25 ? loop(slot.ver) : 0), voet: slot.ver, stappen: aanwijzingen(net, delen, wat, m), wat };
 }
 /** Reistijden in seconden tussen alle plekken, over de wegen die al zijn opgehaald. Niet bereikbaar: null. */
 export async function tijden(net, plekken, wat = 'auto') {
@@ -220,17 +239,18 @@ function aanwijzingen(net, delen, wat, totaal) {
       i = j - 1; continue;
     }
     if (d.e.rotonde) continue;
-    const h = hoek(inkoers(d.pts), uitkoers(v.pts)), ander = keuzes(i), naam = naamNa(i + 1), zelfde = naam && naam === (d.e.naam || uit.at(-1).naam), erbij = naam ? `, ${naam}` : '';
-    if (wat === 'auto' && v.e.baan !== d.e.baan && (v.e.baan === 'OPR' || v.e.baan === 'AFR' && d.e.baan !== 'OPR')) {
+    const h = hoek(inkoers(d.pts), uitkoers(v.pts)), ander = keuzes(i), pad = TRAAG[wat] && v.e.baan === 'FP' && d.e.baan !== 'FP', naam = pad ? 'Fietspad' : naamNa(i + 1), zelfde = naam && naam === (d.e.naam || uit.at(-1).naam), erbij = naam ? `, ${naam}` : '';
+    if (isAuto(wat) && v.e.baan !== d.e.baan && (v.e.baan === 'OPR' || v.e.baan === 'AFR' && d.e.baan !== 'OPR')) {
       const later = delen.slice(i + 1).find(x => x.e.baan !== v.e.baan && x.e.naam)?.e.naam;
       uit.push({ op, soort: 'schuin', hoek: h || 20, naam: later ?? naam, tekst: v.e.baan === 'OPR' ? `Neem de oprit${later ? ' naar ' + later : ''}` : `Neem de afrit${later ? ' naar ' + later : ''}` }); continue;
     }
     const a = Math.abs(h);
     if (!ander.length && (zelfde || !naam || a < 50)) continue; // de weg buigt gewoon mee
     if (a < 30) {
+      if (pad) { uit.push({ op, soort: 'schuin', hoek: h, naam, tekst: 'Rijd rechtdoor het fietspad op' }); continue; }
       // Rechtdoor hoeft niemand te horen, behalve bij een splitsing.
       const naast = ander.map(e => hoek(inkoers(d.pts), uitkoers(e.a === knoop(d) ? e.pts : [...e.pts].reverse()))).filter(x => Math.abs(x) < 32);
-      if (naast.length && wat === 'auto' && !zelfde) { const links = h < naast[0]; uit.push({ op, soort: 'schuin', hoek: links ? -20 : 20, naam, tekst: `Houd ${links ? 'links' : 'rechts'} aan${erbij}` }); }
+      if (naast.length && isAuto(wat) && !zelfde) { const links = h < naast[0]; uit.push({ op, soort: 'schuin', hoek: links ? -20 : 20, naam, tekst: `Houd ${links ? 'links' : 'rechts'} aan${erbij}` }); }
       continue;
     }
     if (zelfde && a < 50) continue;

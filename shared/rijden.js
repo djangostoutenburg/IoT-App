@@ -61,17 +61,27 @@ export function rijder() {
   };
 }
 
-/** Hoe ver ingezoomd: dichterbij in de straat en bij een bocht, verder weg als je harder rijdt. Altijd een heel niveau, want alleen dan is de kaart niet opgerekt en dus scherp.
-    nu: het niveau van dit moment, zodat de kaart niet heen en weer springt rond een grens. */
-export function kijkhoogte(wat, v, bocht = Infinity, nu = 17) {
-  if (wat !== 'auto') return wat === 'lopen' ? 18 : 17;
-  const kmu = v * 3.6;
-  if (kmu > (nu <= 15 ? 80 : 90)) return 15;
-  return kmu < (nu >= 17 ? 42 : 34) || bocht < (nu >= 17 ? 230 : 160) ? 17 : 16;
+/** Per voertuig: hoe dicht de kaart erop staat, tot welke snelheid (km/u). Stilstaan is dichtbij, hard rijden verder weg. Het gewone werktempo valt binnen één stap, zodat de kaart onder het werk rustig blijft.
+    auto: de prullenbakkenauto, hele niveaus omdat de kaart dan het scherpst is. */
+const HOOGTE = {
+  auto: [[18, 15], [17, 38], [16, 85], [15, Infinity]], fiets: [[18, 9], [17, Infinity]], lopen: [[18, Infinity]],
+  veeg: [[19.7, 3], [19.25, 13], [18.6, 24], [18, Infinity]], maai: [[20.7, 2.5], [20.1, 13], [19.4, 19], [18.7, 28], [18, Infinity]],
+  maaiweg: [[18.8, 5], [18.3, 20], [17.7, Infinity]], // met de maaier over de weg naar het volgende veld: dan wil je de bocht zien aankomen
+};
+/** nu: het niveau van dit moment. Dichterbij gaat pas ruim onder de grens, zodat de kaart niet heen en weer springt. bocht: meters tot de volgende bocht, in de auto. */
+export function kijkhoogte(wat, v, bocht = Infinity, nu) {
+  const l = HOOGTE[wat] ?? HOOGTE.auto, kmu = v * 3.6; let i = l.findIndex(q => q[0] === nu); if (i < 0) i = l.findIndex(q => kmu <= q[1]);
+  while (kmu > l[i][1]) i++; while (i && kmu < l[i - 1][1] * .8) i--;
+  return l[i][0] === 16 && bocht < (nu >= 17 ? 230 : 160) ? 17 : l[i][0];
+}
+/** Hetzelfde voor onderweg: een korte hapering in de gps telt niet, en na een stap blijft de kaart even staan. Geeft het niveau voor dit beeld, t in milliseconden. */
+export function hoogtemeter() {
+  let nu, glad = null, was = 0, sinds = 0;
+  return (wat, v, t, bocht) => { const dt = Math.max(0, (t - was) / 1000); was = t; glad = glad === null || dt > 3 ? v : glad + (v - glad) * (1 - Math.exp(-dt / .8)); const z = kijkhoogte(wat, glad, bocht, nu); if (z !== nu && (nu === undefined || t - sinds > 2000)) { nu = z; sinds = t; } return nu; };
 }
 
 /* ---------- de nagedane auto in de demo (public/demorit.js) ---------- */
-const MAX = { auto: 12.5, fiets: 5, lopen: 1.6, maaien: 3 }, REM = 1.8, OPTREK = 2; // meter per seconde (45 km/u in de auto) en meter per seconde kwadraat
+const MAX = { auto: 12.5, fiets: 5, lopen: 1.6, maaien: 3, maaier: 7.5 }, REM = 1.8, OPTREK = 2; // meter per seconde (45 km/u in de auto) en meter per seconde kwadraat
 /** Rijdt een lijn af: remt voor bochten en rijdt rustig naar het eind. stap(dt) geeft waar je dan bent. */
 export function bestuurder(punten, wat = 'auto') {
   const weg = baan(punten), maait = wat === 'maaien', max = MAX[wat] ?? MAX.auto; let s = 0, v = 0;

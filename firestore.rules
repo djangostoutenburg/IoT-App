@@ -187,6 +187,11 @@ service cloud.firestore {
         allow get: if recht(org, 'zanalyse');
         allow create, update: if beheert(org) && loopt() && request.resource.data.keys().hasOnly(['uur', 'soorten']) && request.resource.data.soorten is map && request.resource.data.soorten.size() <= 60;
       }
+      // Over welke wegen de veegwagen en de maaier mogen. Iedereen rijdt ermee, alleen de beheerder kiest.
+      match /instel/voertuig {
+        allow get: if lid(org);
+        allow create, update: if beheert(org) && loopt() && request.resource.data.keys().hasOnly(['veeg', 'maai']) && request.resource.data.veeg in [50, 80] && request.resource.data.maai in ['fietspad', 'weg'];
+      }
       // Toestellen die pushberichten krijgen. Iedereen ziet alleen zijn eigen toestellen.
       match /push/{id} {
         allow get: if eigen(org) && (resource == null || resource.data.uid == request.auth.uid);

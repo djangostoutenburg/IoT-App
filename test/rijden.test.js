@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { baan, bestuurder, kijkhoogte, rijder } from '../shared/rijden.js';
+import { baan, bestuurder, hoogtemeter, kijkhoogte, rijder } from '../shared/rijden.js';
 import { meter, strak } from '../shared/weg.js';
 
 // Eerst 700 meter naar het noorden, dan rechtsaf.
@@ -33,6 +33,14 @@ test('rijden: van de route af en terug zonder sprong, stil is stil, en zonder sn
 test('rijden: zoomt in bij een bocht en uit op de snelweg', () => {
   assert.equal(kijkhoogte('auto', 28, undefined, 16), 15); assert.equal(kijkhoogte('auto', 8), 17); assert.equal(kijkhoogte('auto', 13), 16); assert.equal(kijkhoogte('auto', 13, 50, 16), 17);
   assert.deepEqual([kijkhoogte('auto', 10.5, undefined, 17), kijkhoogte('auto', 10.5, undefined, 16)], [17, 16], 'springt niet heen en weer');
+});
+
+test('elk voertuig zoomt met zijn eigen snelheid', () => {
+  const l = (wat, ...kmu) => kmu.map(k => kijkhoogte(wat, k / 3.6));
+  assert.deepEqual(l('auto', 0, 30, 60, 100), [18, 17, 16, 15]); assert.deepEqual(l('veeg', 0, 8, 20, 40), [19.7, 19.25, 18.6, 18]); assert.deepEqual(l('maai', 0, 4, 11, 16, 25, 40), [20.7, 20.1, 20.1, 19.4, 18.7, 18]); assert.deepEqual(l('maaiweg', 0, 15, 25), [18.8, 18.3, 17.7]);
+  for (const wat of ['auto', 'veeg', 'maai', 'maaiweg']) { let z = 99; for (let k = 0; k < 120; k++) { const y = kijkhoogte(wat, k / 3.6, undefined, z); assert.ok(y <= z); z = y; } }
+  const h = hoogtemeter(); let t = 0; const rij = (kmu, sec) => { let z; for (const eind = t + sec * 1000; t < eind; t += 16) z = h('maai', kmu / 3.6, t); return z; };
+  assert.equal(rij(0, 3), 20.7); assert.equal(rij(8, 4), 20.1); assert.equal(rij(0, .3), 20.1, 'een hapering telt niet'); assert.equal(rij(8, 2), 20.1); assert.equal(rij(30, 6), 18); assert.equal(rij(0, 8), 20.7);
 });
 
 test('de auto in de demo: remt voor de bocht, springt niet en komt aan', () => {

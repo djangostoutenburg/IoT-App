@@ -8,7 +8,7 @@ import { SCHUIN, diep, kijkvak, reikt, stand as schuin, straal } from './kantel.
 import { fijneLijn, makeMap } from './map.js';
 import { maaischerm } from './maaien.js';
 import { maaibaar } from './shared/maaien.js';
-import { baan, kijkhoogte, rijder } from './shared/rijden.js';
+import { baan, hoogtemeter, rijder } from './shared/rijden.js';
 import { VERVOER, einde, looplijn, meter, opLijn, strak, wegennet, zoekRoute } from './shared/weg.js';
 
 export const net = wegennet(), vervoer = () => VERVOER[lees(KEUS)] ? lees(KEUS) : 'auto';
@@ -30,7 +30,7 @@ function pijl(s) {
 /** x geeft toegang tot de toestand en functies van app.js. */
 export function navigatie(x) {
   let meedraaien = lees('bor-draai') !== 'uit', nu = null, rit = [], alleen = null, vlot = false; const af = new Map(), benen = new Map(); // rit: alle stops, af: wat al klaar ('leeg') of overgeslagen ('over') is
-  const maai = maaischerm(x, { net, vervoer, pijl, afstand });
+  const maai = maaischerm(x, { net, pijl, afstand });
   function scherm(el, id) {
     const net1 = vanNet(); if (net1) { rit = (net1.rit ?? []).filter(i => x.byId(i)); alleen = net1.alleen ?? null; af.clear(); for (const [i, v] of net1.af ?? []) af.set(i, v); vlot = !!net1.rijdt; } // de telefoon had de app gesloten: verder waar je was
     nu = null; onderweg(() => !/^#navigeer-/.test(location.hash) || nu?.fase === 'af' ? null : { rit, alleen, af: [...af], rijdt: !nu || !!nu.gestart });
@@ -47,7 +47,7 @@ export function navigatie(x) {
     // De knoppen horen niet mee te draaien met de kaart.
     const knoppen = document.createElement('div'); knoppen.className = 'leaflet-container leaflet-touch nknoppen'; knoppen.append($('.leaflet-control-container', $('#map'))); $('#map').after(knoppen);
     const pinnen = L.layerGroup().addTo(map), later = L.layerGroup().addTo(map), lagen = L.layerGroup().addTo(map), [wit, witKop, weg, wegKop] = ['m-kant', 'm-kant', 'm-weg', 'm-weg'].map((c, i) => fijneLijn([], { className: c, interactive: false, smoothFactor: i % 2 ? 0 : .3 }).addTo(lagen)), voet = L.polyline([], { className: 'm-voet', interactive: false }).addTo(lagen);
-    const rij = rijder(); let ik = null, waker = null, wacht = null, laatst = 0, lijn = null, beeld = 0, kop = null, meting = null; // lijn: de route om over te rijden
+    const rij = rijder(), hoogte = hoogtemeter(); let ik = null, waker = null, wacht = null, laatst = 0, lijn = null, beeld = 0, kop = null, meting = null; // lijn: de route om over te rijden
 
     const meetlat = new ResizeObserver(() => el.style.setProperty('--laag', $('#nonder')?.offsetHeight ? $('#nonder').offsetHeight + 'px' : 'var(--onder, 0px)') ?? (n.draait && maat())); meetlat.observe($('#nonder'));
 
@@ -150,7 +150,7 @@ export function navigatie(x) {
       map.setView(hier(), map.getZoom(), { animate: false }); n.bij = null;
     }
     function draaiAan() {
-      if (n.draait) return; n.draait = true; n.kantel = 0; n.hoek ??= 0; map.draai = 0; n.maat = null; n.getekend = 0; n.scheef = null; n.Z = null; n.eigenZ = null; n.basis = n.wat === 'lopen' ? 18 : 17; n.namenG = 1;
+      if (n.draait) return; n.draait = true; n.kantel = 0; n.hoek ??= 0; map.draai = 0; n.maat = null; n.getekend = 0; n.scheef = null; n.Z = null; n.eigenZ = null; n.basis = hoogte(n.wat, rij.snelheid, performance.now()); n.namenG = 1;
       map.stop(); map.setView(hier(), n.basis, { animate: false }); GREEP.forEach(g => map[g]?.disable()); maat(); Object.assign(map, kijkvak(() => ({ ...n.reikt, hoek: n.hoek, groot: map.schaal ?? 1 }), 1)); map.fire('draai'); map.fire('moveend'); vlak.classList.add('draait');
     }
     function draaiUit() {
@@ -183,8 +183,9 @@ export function navigatie(x) {
     function camera(r, p, dt, t) {
       const k = r.koers ?? -n.hoek; n.scheef ??= ((n.hoek + k + 540) % 360 + 360) % 360 - 180; n.scheef *= Math.exp(-dt / .35);
       const d = ((n.scheef - k - n.hoek + 540) % 360 + 360) % 360 - 180; n.hoek += d;
-      const s = r.s === null ? null : n.route.stappen.find(y => y.op > r.s), Z = n.eigenZ ?? kijkhoogte(n.wat, r.v, s && s.soort !== 'doel' ? s.op - r.s : undefined, n.basis);
-      n.Z = n.Z === null ? Math.max(n.basis, Z) : n.Z + (Z - n.Z) * (1 - Math.exp(-dt / .6)); if (Math.abs(Z - n.Z) < .015) n.Z = Z;
+      const s = r.s === null ? null : n.route.stappen.find(y => y.op > r.s), Z = n.eigenZ ?? hoogte(n.wat, r.v, t, s && s.soort !== 'doel' ? s.op - r.s : undefined);
+      n.Z = n.Z === null ? Math.max(n.basis, Z) : n.Z + (Z - n.Z) * (1 - Math.exp(-dt / .8)); if (Math.abs(Z - n.Z) < .015) n.Z = Z;
+      if (vlak.dataset.hoogte !== String(Z)) vlak.dataset.hoogte = Z;
       const basis = n.Z < n.basis - .05 ? Math.floor(n.Z) : n.Z >= n.basis + .97 ? Math.floor(n.Z + .03) : n.basis;
       if (basis !== n.basis && !map._animatingZoom) { n.basis = basis; n.zelf = true; map.setView(p, basis, { animate: false }); n.zelf = false; n.bij = null; }
       const groot = map.schaal = Math.max(1, 2 ** (n.Z - n.basis)), m = map.getSize();

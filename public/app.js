@@ -1,5 +1,6 @@
 import { straksVers, versBlijven } from './vers.js';
 import { hervat } from './hervat.js';
+import { haalVoertuig, voertuigVak, zetVoertuig } from './voertuig.js';
 import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, fmt, heeftCode, rulesFor } from './shared/types.js';
 import { delenStand } from './shared/maaien.js';
 import { BEHEER, beheerNaam, maten, vinkNamen } from './shared/kenmerk.js';
@@ -339,10 +340,11 @@ function instellingen(el) {
     ${stijl && html`<section class="panel"><h2>Organisatie</h2><form data-form="org"><label>Naam<input name="name" value="${S.org.name}" required></label>
       ${!CLOUD && !PRE?.vrij && admin && html`<label>Webhook voor meldingen<input name="webhook_url" type="url" placeholder="https://…" value="${S.org.webhook_url ?? ''}"><small>Nieuwe meldingen gaan hier als JSON heen, met een tekstveld dat Slack direct begrijpt.</small></label>`}
       <div class="acts"><button class="btn">Opslaan</button>${!CLOUD && !PRE?.vrij && admin && html`<button type="button" class="btn quiet" data-act="hooktest">Stuur testbericht</button>`}</div></form></section>`}
+    ${admin && html`<section class="panel" id="voertuigen">${voertuigVak()}</section>`}
     ${baas.rapportVak()}${stijl && baas.stijlVak()}${baas.pushVak()}
     ${!PRE && html`<section class="panel"><h2>Uitleg</h2><p>Loop stap voor stap door de app, met voorbeeldgegevens. Er verandert niets aan jullie eigen gegevens.</p><div class="acts"><a class="btn quiet" href="${uitlegLink()}">${icon('eye', 19)}Bekijk de uitleg</a></div></section>`}
     ${!PRE?.vrij && html`<section class="panel"><h2>Wachtwoord wijzigen</h2><form data-form="password"><label>Huidig wachtwoord<input name="current" type="password" autocomplete="current-password" required></label><label>Nieuw wachtwoord<input name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="btn">Wijzigen</button></form></section>`}</div>`);
-  baas.naInstellingen();
+  baas.naInstellingen(); if (admin) haalVoertuig(api).then(() => { const v = $('#voertuigen', el); if (v && !v.contains(document.activeElement)) put(v, voertuigVak()); });
   return {};
 }
 const secret = (v, note) => html`<div class="secret"><code>${v}</code><button type="button" class="btn small" data-act="copy" data-v="${v}">Kopieer</button></div><small>${note}</small>`;
@@ -569,7 +571,7 @@ const groot = pc({ get S() { return S; }, get P() { return P; }, get view() { re
 const straat = werk({ get S() { return S; }, get P() { return P; }, get view() { return view; }, get map() { return map; }, R, api, can, byId, refresh, rijd: (ids, s) => navi.ronde(ids, s), stops: () => ronde.stops(), soorten: () => ronde.soorten(), naarBord: dag => rbord.naar(dag), opKaart: id => home.act.opkaart({ dataset: { id } }), visit: e => act.visit(e) });
 const plan = planner({ get S() { return S; }, get P() { return P; }, get view() { return view; }, tel: () => TEL.matches, R, api, can, byId, load, go, foto: (...a) => kiek.knop(...a), visit: e => act.visit(e), open: openDevice, opKaart: id => home.act.opkaart({ dataset: { id } }) });
 const baas = beheer({ get S() { return S; }, get P() { return P; }, PRE, CLOUD, api, can, byId, refresh, load, store, schil: () => { shell(); go(); } });
-const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, auto: PRE?.auto, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
+const navi = navigatie({ get S() { return S; }, get view() { return view; }, set map(m) { map = m; }, tel: () => TEL.matches, auto: PRE?.auto, api, R, doneNow, can, byId, visit: e => act.visit(e), vraag: id => straat.vraag(id, { rijdt: true }) });
 const rbord = rittenbord({ get S() { return S; }, get P() { return P; }, tel: () => TEL.matches, R, api, can, byId, refresh, etaText });
 const ronde = rondrit({ store, go, get view() { return view; }, get S() { return S; }, get P() { return P; }, set map(m) { map = m; }, tel: () => TEL.matches, R, doneNow, can, etaText, bord: el => rbord.scherm(el), eigen: () => { const v = bezem.kort(); return [v, v && !(S.ritten ?? []).some(r => String(r.voor) === String(S.me.id)) ? '' : straat.eigen()]; }, open: openDevice, rijd: (ids, s) => navi.ronde(ids, s) });
 const team = gebruikers({ get S() { return S; }, PRE, api, can, load, kijkAls });
@@ -602,6 +604,7 @@ const form = {
   login: async f => { const r = await api('POST', '/login', f); if (!r?.nieuw) return binnen(); tijdelijk = f.password; return start(); },
   eerste: async f => { await api('POST', '/password', { current: f.current ?? tijdelijk, password: f.password }); tijdelijk = ''; await start(); },
   register: async f => { await api('POST', '/register', f); binnen(); },
+  voertuig: async f => { await zetVoertuig(api, f); toast('Opgeslagen. Geldt vanaf de volgende rit'); },
   org: async f => { await api('PUT', '/org', f); toast('Opgeslagen'); },
   password: async (f, el) => { await api('POST', '/password', f); el.reset(); toast('Wachtwoord gewijzigd'); },
   project: async (f, el) => {

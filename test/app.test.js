@@ -302,6 +302,16 @@ test('asset zonder sensor: plaatsen, aan de beurt, gedaan en melden', async () =
   const m = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Amsterdam' }).slice(0, 7); assert.deepEqual((await c('GET', `/api/maand?project=${p}&maand=${m}`)).data.werk, [{ type: 'speeltoestel', taak: 'schoon', aantal: 1, assets: 1 }]);
 });
 
+test('veegwagen: de 50-versie mijdt 80-wegen en rijkswegen, de 80-versie niet', async () => {
+  const { wegennet, zoekRoute } = await import('../shared/weg.js'), { voertuigVan, veegWat, maaiWat } = await import('../shared/voertuig.js');
+  // Recht over een grotere weg, of met een bocht door het dorp.
+  const P = { 1: [5.2, 52.3], 2: [5.21, 52.3], 3: [5.205, 52.3035], 4: [5.196, 52.3], 5: [5.214, 52.3] }, w = (id, a, b, naam, extra) => ({ properties: { wvk_id: id, jte_id_beg: a, jte_id_end: b, stt_naam: naam, bst_code: 'RB', frc: '5', fow: '3', wegbehsrt: 'G', rijrichtng: 'B', wegnr_hmp: '', ...extra }, geometry: { type: 'MultiLineString', coordinates: [[P[a], P[b]]] } });
+  const rijd = (groot, wat, dorp = true) => zoekRoute(wegennet(async () => ({ features: [w(1, 1, 2, 'Grote weg', groot), w(4, 4, 1, 'Begin'), w(5, 2, 5, 'Eind'), ...dorp ? [w(2, 1, 3, 'Dorp west'), w(3, 3, 2, 'Dorp oost')] : []], links: [] })), { lat: 52.3, lng: 5.1965 }, { lat: 52.3, lng: 5.2135 }, wat), over = r => r.meters > 1300, N = { wegbehsrt: 'P', frc: '3' }, A = { wegbehsrt: 'R', frc: '1' }, R = { wegbehsrt: 'R', frc: '2' };
+  assert.ok(over(await rijd(N, 'veeg'))); assert.ok(!over(await rijd(N, 'veeg80'))); assert.ok(over(await rijd(R, 'veeg'))); assert.ok(!over(await rijd(R, 'veeg80'))); assert.ok(over(await rijd(A, 'veeg80')), 'nooit de snelweg'); assert.ok(!over(await rijd({ frc: '4' }, 'veeg')), 'een 50-weg mag gewoon');
+  const moet = await rijd(N, 'veeg', false); assert.ok(moet.hard > 600, 'kan het niet anders, dan met een waarschuwing'); await assert.rejects(rijd(A, 'veeg', false));
+  assert.ok(over(await rijd(N, 'maaier'))); assert.deepEqual(voertuigVan({ veeg: '80', maai: 'x' }), { veeg: 80, maai: 'fietspad' }); assert.equal(veegWat(voertuigVan(null)), 'veeg'); assert.equal(maaiWat({ maai: 'weg' }), 'maaierweg');
+});
+
 test('navigatie: eenrichtingsweg, bocht en rotonde', async () => {
   const { wegennet, zoekRoute } = await import('../shared/weg.js');
   // Klein stratenplan rond (5.2, 52.3); 0.001 graad is ongeveer 68 meter opzij en 111 meter omhoog.
@@ -315,6 +325,7 @@ test('navigatie: eenrichtingsweg, bocht en rotonde', async () => {
   assert.ok((await zoekRoute(net(), { lat: 52.3, lng: 5.2059 }, { lat: 52.3, lng: 5.2005 }, 'auto')).meters < 400); // met de rijrichting mee
   assert.ok((await zoekRoute(net(), { lat: 52.3, lng: 5.2005 }, { lat: 52.3, lng: 5.2055 }, 'auto')).meters > 900); // ertegenin moet je om
   assert.ok((await zoekRoute(net(), van, naar, 'fiets')).stappen.some(s => s.naam === 'Fietspad')); // de auto mag daar niet in
+  const maai = await zoekRoute(net(), van, naar, 'maaier'); assert.ok(maai.fietspad > 500, 'de maaier neemt het fietspad'); assert.equal((await zoekRoute(net(), van, naar, 'maaierweg')).fietspad, 0);
   const n = net(), { tijden } = await import('../shared/weg.js'), t = await tijden(n, [van, naar], 'auto'); // zelfde uitkomst als de losse route
   assert.ok(Math.abs(t[0][1] - auto.sec) < 8 && t[1][0] > 0 && t[0][0] === 0);
   await assert.rejects(zoekRoute(net(), van, { lat: 50.8, lng: 5.7 }, 'auto'), /te ver weg/);
