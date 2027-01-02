@@ -49,7 +49,7 @@ const STAPPEN = [
   { h: 'Beheer', t: 'Projecten en gemeentes', p: 'Werk je voor meer wijken of gemeentes? Geef elk een eigen project met een eigen kaart en wissel hier.', hash: 'kaart', beheer: true, doel: ['.switch', '.switch, .kop'], een: true },
   { h: 'Beheer', t: 'Wie mag wat', p: 'Geef collega’s een eigen account. Per rol bepaal je precies wat iemand mag, bijvoorbeeld alleen kijken of alleen werk afvinken.', hash: 'gebruikers', beheer: true, doe: () => $('[data-act=gtab][data-v=rollen]')?.click(), doel: '#gvak' },
   { h: 'Beheer', t: 'Helemaal van jullie', p: 'De app werkt op de computer en de telefoon en krijgt jullie eigen naam, kleur en logo. Elke organisatie ziet alleen haar eigen gegevens.', hash: 'kaart', verkoop: true, beeld: overal, midden: true },
-  { h: 'Besparing', t: 'Wat scheelt het jou?', p: 'Minder dagen rijden voor hetzelfde werk. Tik aan hoeveel dagen per week je nu rijdt en hoeveel straks.', hash: 'resultaat', verkoop: true, midden: true, reken: true },
+  { h: 'Besparing', t: 'Wat scheelt het jou?', p: 'Minder dagen rijden voor hetzelfde werk. Kies het aantal dagen en vul je eigen kosten in.', hash: 'resultaat', verkoop: true, midden: true, reken: true },
   { h: 'Klaar', t: 'Dit was MijnBOR', p: 'Je hebt alles gezien. Wil je er meer over weten? Vraag een offerte aan, of een gratis online demo. Je zit nergens aan vast.', hash: 'kaart', midden: true, eind: true, welkom: { t: 'Je kunt beginnen', p: 'Dit was de uitleg. Wil je hem later nog eens zien? Je vindt hem bij Instellingen.' } },
 ];
 const wijze = (...namen) => namen.map(v => $(`[data-act=pwijze][data-v=${v}]`)).find(Boolean)?.click();
