@@ -12,6 +12,13 @@ const hertekenen = L.Canvas.prototype._redraw; L.Canvas.include({ _redraw() { if
 const weggooien = L.Canvas.prototype._destroyContainer; L.Canvas.include({ _destroyContainer() { const c = this._container; weggooien.call(this); c.width = c.height = 0; } });
 L.GridLayer.addInitHook(function () { this.on('tileunload', ({ tile: t }) => { if (t instanceof HTMLCanvasElement) t.width = t.height = 0; }); });
 
+// Op de schuine kaart is het vlak veel groter dan het scherm. Lijnen tekenen we dan alleen in het stuk dat je ziet.
+const gebied = L.Renderer.prototype._update, schuifmee = L.Renderer.prototype._updateTransform, opDraai = K => { const e = K.prototype.getEvents; K.include({ getEvents() { return { ...e.call(this), draai: this._update }; } }); };
+L.Renderer.include({
+  _update() { gebied.call(this); const m = this._map; if (m.doos && this.options.padding >= 0) { const d = m.doos(150); this._bounds = L.bounds(m.containerPointToLayerPoint(d.min).round(), m.containerPointToLayerPoint(d.max).round()); } },
+  _updateTransform(c, z) { if (this._map.doos && z === this._zoom && this.options.padding >= 0) L.DomUtil.setPosition(this._container, this._bounds.min); else schuifmee.call(this, c, z); },
+}); opDraai(L.SVG); opDraai(L.Canvas);
+
 const PRE = window.borPreview?.kaart && window.borPreview; let source; // de demo gebruikt gewoon de echte kaart
 const PHOTO = 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg';
 

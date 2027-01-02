@@ -1,4 +1,5 @@
-import { versBlijven } from './vers.js';
+import { straksVers, versBlijven } from './vers.js';
+import { hervat } from './hervat.js';
 import { GROEPEN, KINDS, TAKEN, TYPES, METRICS, PLANS, fmt, heeftCode, rulesFor } from './shared/types.js';
 import { delenStand } from './shared/maaien.js';
 import { BEHEER, beheerNaam, maten, vinkNamen } from './shared/kenmerk.js';
@@ -694,14 +695,14 @@ async function start(vooraf) {
   if (!PRE && !S.bewaard && !S.me.hulp && nieuweling()) return;
   if (!PRE?.demo) gescand(false); if (POORT) history.replaceState(null, '', location.pathname.replace(/inloggen\/?$/, '') + location.hash);
   if (PRE?.demo) history.replaceState(null, '', '#kaart');
-  shell(); go(); if (PRE?.vrij) demobalk({ PRE, act, R, get S() { return S; }, ronde: ids => navi.ronde(ids) }); else if (PRE?.demo) import('./uitleg.js').then(u => u.uitleg({ get S() { return S; }, act }));
+  hervat(S.me.id); shell(); go(); if (PRE?.vrij) demobalk({ PRE, act, R, get S() { return S; }, ronde: ids => navi.ronde(ids) }); else if (PRE?.demo) import('./uitleg.js').then(u => u.uitleg({ get S() { return S; }, act }));
   if (!S.bewaard) live(); post.start(); hulp.start(); hulpbalk(); net(); const over = dagenOver(S.me.tot); if (over !== null && over > 0 && over <= 14 && can('beheerder')) toast(`Je abonnement loopt over ${over} ${over === 1 ? 'dag' : 'dagen'} af`);
 }
 /** Zonder internet: laat de bewaarde stand zien en ververs zodra er weer verbinding is. */
 let rij = 0;
 function net() { if (S && verlopen(S.me.tot) && navigator.onLine) { $('#net').hidden = false; $('#net').textContent = 'Het abonnement is afgelopen. Je kunt alleen kijken.'; return; } $('#net').hidden = !CLOUD || !S || (navigator.onLine && !S.bewaard); $('#net').textContent = rij ? `Geen internet. ${rij} ${rij === 1 ? 'actie wacht' : 'acties wachten'} tot er weer verbinding is.` : 'Geen internet. Je ziet de laatst bewaarde stand.'; }
 addEventListener('bor-rij', e => { const klaar = rij && !e.detail && navigator.onLine; rij = e.detail; net(); if (klaar) toast('Alles is verstuurd'); });
-addEventListener('offline', net); addEventListener('online', () => S?.bewaard ? location.reload() : net());
+addEventListener('offline', net); addEventListener('online', () => { net(); if (S?.bewaard) straksVers(); });
 if (CLOUD && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Bewaren voor zonder internet:', e.message));
 versBlijven(); start();
 setInterval(() => S && view?.update?.(), 60e3); // "x min geleden" bijhouden

@@ -72,11 +72,11 @@ async function openen(l, ref, ikke) {
   // Legingen veranderen niet meer. Wat deze browser al heeft, wordt niet opnieuw opgehaald.
   const eerder = await winkel('readonly', k => k.get('acties')), acties = new Map(eerder?.org === l.org ? eerder.l.map(a => [a.id, a]) : []), vanaf = Math.max(Date.now() - LEER, ...[...acties.values()].map(a => a.ts - 36e5));
   // heel: pas klaar als de lijst compleet is. Firestore geeft het begin soms al door.
-  const volg = (naam, bron, zet, heel = false) => new Promise((klaar, nee) => l.stop.push(F.onSnapshot(bron, { includeMetadataChanges: heel }, s => {
+  const volg = (naam, bron, zet, heel = false) => new Promise((klaar, nee) => { const luister = () => l.stop.push(F.onSnapshot(bron, { includeMetadataChanges: heel }, s => {
     if (heel && l[naam] && !s.docChanges().length) { if (!s.metadata.fromCache) klaar(); return; }
     l[naam] = zet(s); if (!heel || !s.metadata.fromCache) klaar();
     if (l.alles) naam === 'sensoren' ? bijwerken(l).then(() => ping()) : ping();
-  }, e => { nee(e); if (l.helpt) return verlaat(); if (l.alles) { sluit(); F.signOut(auth).finally(() => location.reload()); } })));
+  }, e => { nee(e); if (l.helpt) return verlaat(); if (l.alles && L === l && !/permission-denied|unauthenticated/.test(e.code)) return void setTimeout(() => L === l && luister(), 8000); /* een storing: blijf open en luister zo weer */ if (l.alles) { sluit(); F.signOut(auth).finally(() => location.reload()); } })); luister(); });
   const lijst = s => s.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), id: Number(d.id) || d.id }));
   l.klaar = wacht(Promise.all([
     // Een andere rol of een uitgezet account werkt meteen, ook als de app al open is.

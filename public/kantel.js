@@ -13,6 +13,23 @@ export function scherpDoek(opties) {
     _updateTransform(c, z) { if (this._map.doos && z === this._zoom) L.DomUtil.setPosition(this._container, this._bounds.min); else L.Canvas.prototype._updateTransform.call(this, c, z); } }); // anders schuift de laag weg bij het wisselen van hoogte
   return new Doek(opties);
 }
+/** Wat zie je van de schuine kaart? st(): { r, hoek, groot, P, zijkant, voor, achter }, in beeldpunten vanaf de wagen. klein: de kleinste vergroting. */
+export function kijkvak(st, klein) {
+  return {
+    /** Is dit punt van de kaart (vanaf de wagen) te zien, met rand eromheen? Zo tekenen en bewaren we geen stukken die toch buiten beeld liggen. */
+    zicht(x, y, rand) { const { hoek, groot, P, zijkant, voor, achter } = st(), h = -hoek * rad, X = (x * Math.cos(h) + y * Math.sin(h)) * groot, Y = (x * Math.sin(h) - y * Math.cos(h)) * groot, m = rand * groot; return Y < voor + m && Y > -achter - m && Math.abs(X) < zijkant * (P + Math.max(0, Y) * Math.sin(SCHUIN * rad)) / P + m; },
+    /** Het stuk kaart dat je ziet, als rechthoek. Wat daarbuiten ligt tekenen we niet: zo kan de rest veel scherper. */
+    doos(rand) { const { r, hoek, P, zijkant, voor, achter } = st(), h = hoek * rad, b = (P + voor * Math.sin(SCHUIN * rad)) / P * zijkant, B = L.bounds([[-b, voor], [b, voor], [-zijkant, -achter], [zijkant, -achter]].map(([X, Y]) => { const x = X / klein, y = -Y / klein; return L.point(r + x * Math.cos(h) + y * Math.sin(h), r - x * Math.sin(h) + y * Math.cos(h)); })); return L.bounds(B.min.subtract([rand, rand]), B.max.add([rand, rand])); },
+  };
+}
+/** Hoe ver je kijkt: opzij, vooruit en achteruit. */
+export const reikt = (cx, cy, W, H, P) => ({ zijkant: Math.max(cx, W - cx), voor: plat(0, cy, SCHUIN, P)[1], achter: -plat(0, cy - H, SCHUIN, P)[1] });
+/** bij, weg: hoeveel beeldpunten buiten beeld een vak erbij komt en weer weg mag. Een laag met losse vakken die op de schuine kaart alleen bewaart wat je ziet. Een iPhone heeft maar weinig geheugen voor tekenvlakken: is het vol, dan start hij de hele app opnieuw op. Nieuwe vakken komen er eerder bij dan ze weggaan, anders knippert de rand. */
+export const alleenZicht = (bij, weg = bij) => ({
+  _ziet(c, rand) { const map = this._map, s = this.getTileSize().x, p = L.point(c.x + .5, c.y + .5).multiplyBy(s).subtract(map.getPixelOrigin()).add(map._getMapPanePos()).subtract(map.getSize().divideBy(2)); return map.zicht(p.x, p.y, s * .71 + rand); },
+  _isValidTile(c) { return L.GridLayer.prototype._isValidTile.call(this, c) && (!this._map.zicht || this._ziet(c, bij)); },
+  _update(c) { const map = this._map; if (!map) return; if (map.zicht) for (const t of Object.values(this._tiles)) if (t.coords.z === this._tileZoom && !this._ziet(t.coords, weg)) t.current = false; L.GridLayer.prototype._update.call(this, c); if (map.zicht) { for (const t of Object.values(this._tiles)) if (t.coords.z === this._tileZoom && !this._ziet(t.coords, weg)) t.current = false; this._pruneTiles(); } },
+});
 const GREEP = ['dragging', 'touchZoom', 'scrollWheelZoom', 'doubleClickZoom'];
 
 /**
@@ -24,14 +41,11 @@ export function achterna(map, el, { plaats, los, zoom = 19, soort = '', rustig =
     vlak = map.getContainer(), wagen = document.createElement('div'); wagen.className = 'kwagen ' + soort; wagen.hidden = true; wagen.innerHTML = '<i></i>'; vlak.after(wagen); const gewoon = map.mouseEventToContainerPoint;
   let aan = false, groot = RIJDT, hoek = 0, a = 0, P = 1000, r = 0, zijkant = 0, voor = 0, achter = 0, maatOud = '', vorig = 0, bij = null, gemeld = 0, getekend = 0, namen = 0, gezet = 999, gezetG = 1, doeken = [];
   function maat() {
-    const [cx, cy, W, H] = plaats(), k = [cx, cy, W, H].map(Math.round).join(); if (k === maatOud) return; maatOud = k; P = diep(H); r = Math.ceil(straal(cx, cy, W, H, SCHUIN, P, true) / RIJDT) + 8; zijkant = Math.max(cx, W - cx); voor = plat(0, cy, SCHUIN, P)[1]; achter = -plat(0, cy - H, SCHUIN, P)[1]; Object.assign(vlak.style, { inset: 'auto', left: cx - r + 'px', top: cy - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' }); wagen.style.left = cx + 'px'; wagen.style.top = cy + 'px'; const c = map.getCenter(); map.invalidateSize({ pan: false, animate: false }); map.setView(c, map.getZoom(), { animate: false }); bij = null;
+    const [cx, cy, W, H] = plaats(), k = [cx, cy, W, H].map(Math.round).join(); if (k === maatOud) return; maatOud = k; P = diep(H); r = Math.ceil(straal(cx, cy, W, H, SCHUIN, P, true) / RIJDT) + 8; ({ zijkant, voor, achter } = reikt(cx, cy, W, H, P)); Object.assign(vlak.style, { inset: 'auto', left: cx - r + 'px', top: cy - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' }); wagen.style.left = cx + 'px'; wagen.style.top = cy + 'px'; const c = map.getCenter(); map.invalidateSize({ pan: false, animate: false }); map.setView(c, map.getZoom(), { animate: false }); bij = null;
   }
   /** Een tik op de schuine kaart hoort bij het punt dat je onder je vinger ziet. */
   const tik = e => { const [cx, cy] = plaats(), b = el.getBoundingClientRect(), [x, y] = plat(e.clientX - b.left - cx, cy - (e.clientY - b.top), a, P), h = -hoek * rad, g = map.schaal || 1, [u, v] = [x / g, -y / g]; return L.point(r + u * Math.cos(h) - v * Math.sin(h), r + u * Math.sin(h) + v * Math.cos(h)); };
-  /** Is dit punt van de kaart (in beeldpunten vanaf de wagen) te zien, met rand eromheen? Zo tekenen we geen stukken die toch buiten beeld liggen. */
-  const zicht = (x, y, rand) => { const h = -hoek * rad, X = (x * Math.cos(h) + y * Math.sin(h)) * groot, Y = (x * Math.sin(h) - y * Math.cos(h)) * groot, m = rand * groot; return Y < voor + m && Y > -achter - m && Math.abs(X) < zijkant * (P + Math.max(0, Y) * Math.sin(SCHUIN * rad)) / P + m; };
-  /** Het stuk kaart dat je ziet, als rechthoek in beeldpunten van de kaart. Wat daarbuiten ligt tekenen we niet: zo kan de rest veel scherper. */
-  const doos = rand => { const h = hoek * rad, b = (P + voor * Math.sin(SCHUIN * rad)) / P * zijkant, B = L.bounds([[-b, voor], [b, voor], [-zijkant, -achter], [zijkant, -achter]].map(([X, Y]) => { const x = X / RIJDT, y = -Y / RIJDT; return L.point(r + x * Math.cos(h) + y * Math.sin(h), r - x * Math.sin(h) + y * Math.cos(h)); })); return L.bounds(B.min.subtract([rand, rand]), B.max.add([rand, rand])); };
+  const { zicht, doos } = kijkvak(() => ({ r, hoek, groot, P, zijkant, voor, achter }), RIJDT);
   function uit() {
     if (!aan) return; aan = false; maatOud = ''; map.mouseEventToContainerPoint = gewoon; delete map.draai; delete map.schaal; delete map.zicht; delete map.doos; vlak.classList.remove('draait'); vlak.removeAttribute('style'); wagen.hidden = true; for (const [d, p] of doeken) d.options.padding = p; doeken = []; el.style.setProperty('--draai', '0deg'); el.style.setProperty('--klein', 1); const c = map.getCenter(); map.stop(); map.invalidateSize({ pan: false, animate: false }); map.setView(c, Math.min(18, map.getZoom()), { animate: false }); GREEP.forEach(g => map[g]?.enable()); map.fire('draai'); map.fire('kantel');
   }

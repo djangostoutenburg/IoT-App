@@ -1,5 +1,6 @@
 // Het scherm Veegroutes: kies wijken of teken een gebied, zie alle wegen die er liggen (BGT), klik aan wat je wilt vegen, en geef de route aan een collega.
 // Onderweg houdt de gps bij welke stukken schoon zijn. De planner kijkt live mee. Regels en rekenwerk staan in shared/veeg.js.
+import { onderweg, verder } from './hervat.js';
 import { KLEUREN, inGebieden } from './shared/gebied.js';
 import { dagVan } from './shared/plan.js';
 import { rijder } from './shared/rijden.js';
@@ -265,6 +266,7 @@ export function veegroutes(x) {
     const r = vind(id); if (!r || !magVegen(x.S.me, r)) { vervang('#veegroutes'); return null; }
     // Hetzelfde volledige scherm als de navigatie, met het paneel onderin.
     el.className = 'v-navigeer'; el.dataset.fase = 'maaien'; document.body.dataset.scherm = 'navigeer'; vak = null; put(el, html`<div id="map"></div><button class="btn nmidden" id="nmidden" data-v="volg" hidden>${icon('target', 20)}Volg mij</button><section class="nonder veegt" id="nonder"></section>`); bouwKaart();
+    const reed = verder()?.rijdt; // had de telefoon de app gesloten, dan gaat het vegen vanzelf door
     const nr = ++beurt, onder = $('#nonder'), sleutel = 'bor-veeg-' + r.id, rij = rijder(), meetlat = new ResizeObserver(() => { el.style.setProperty('--laag', onder.offsetHeight + 'px'); mee?.maat(); }); let mee = null; meetlat.observe(onder);
     let kaart = null, v = null, aan = false, plek = null, vorig = null, volg = true, zwak = false, hard = false, fout = '', ik = null, beeld = 0, waker = null, wacht = null, stuurKlok = null, vuil = false, begin = r.beurt?.begin ?? null, lijn = null, wijst = false, doel = -1, laatsteRoute = 0, zoekt = false, spel = null, eind = false, notitie = '', dood = false, bezig = false, tempo = 1, goot = null, doelPlek = null, vlag = null, begint = null, pad = null; 
     const laag = wegenLaag(q => { const schoon = !!v?.klaar.has(q.i); return { k: NOG, schoon }; }, l => { const klaar = l.every(q => v.klaar.has(q.i)); for (const q of l) { klaar ? v.klaar.delete(q.i) : v.klaar.add(q.i); laag.zet(q); } veranderd(); });
@@ -328,6 +330,7 @@ export function veegroutes(x) {
     function overzien() { const b = L.latLngBounds(hoekenVan(kaart.stukken)), [a, y, c, d] = vrij(), s = map.getSize(); if (plek && map.distance(plek, b.getCenter()) < 3000) b.extend(plek); map.fitBounds(b, { paddingTopLeft: [a + 24, y + 24], paddingBottomRight: [s.x - c + 24, s.y - d + 24], maxZoom: 18, animate: false }); }
     const wakker = async () => { if (aan && document.visibilityState === 'visible') waker = await navigator.wakeLock?.request('screen').catch(() => null); else if (document.visibilityState !== 'visible') stuur(); };
     document.addEventListener('visibilitychange', wakker); map.on('dragstart', () => { if (aan || spel) { volg = false; toon(); } });
+    onderweg(() => dood ? null : { rijdt: aan });
     if (navigator.geolocation) wacht = navigator.geolocation.watchPosition(gps, e => { if (plek && e.code !== 1) return; fout = e.code === 1 ? 'MijnBOR mag je locatie niet gebruiken. Zet locatie aan in je browser, of tik zelf aan wat schoon is.' : 'Je locatie is niet gevonden. Je kunt ook zelf aantikken wat schoon is.'; toon(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }); else fout = 'Dit apparaat kan je locatie niet bepalen. Tik zelf aan wat schoon is.';
     map.on('unload', () => { dood = true; goot?.weg(); goot = null; stuur(); cancelAnimationFrame(spel?.beeld); cancelAnimationFrame(beeld); meetlat.disconnect(); if (wacht !== null) navigator.geolocation.clearWatch(wacht); waker?.release?.(); document.removeEventListener('visibilitychange', wakker); });
     kaartVan(r).then(k => {
@@ -335,7 +338,7 @@ export function veegroutes(x) {
       // Eerst de lijnen, dan pas het spoor: dat telt per kant van een straat.
       laag.klaarMet = async lijnen => {
         if (v || dood) return; let s = hierOp && hierOp.begin === begin ? leesSpoor(hierOp.spoor) : []; if (r.beurt) { const d = await x.api('GET', `/veegroutes/${r.id}/spoor`).catch(() => null); if (dood) return; const l = d?.spoor ? leesSpoor(d.spoor) : []; if ((l.at(-1)?.[2] ?? 0) > (s.at(-1)?.[2] ?? 0)) s = l; }
-        const w = volger(lijnen, r.machine, heb); w.speel(s); v = w; laag.kanten(v); laag.alles(); toon(); if (!aan) overzien(); try { goot ??= goten(map, lijnen, v, r.machine); } catch { /* een oud toestel: dan zie je de lijnen op de gewone kaart */ }
+        const w = volger(lijnen, r.machine, heb); w.speel(s); v = w; laag.kanten(v); laag.alles(); if (reed && !aan && !x.PRE) doe.wissel(); toon(); if (!aan) overzien(); try { goot ??= goten(map, lijnen, v, r.machine); } catch { /* een oud toestel: dan zie je de lijnen op de gewone kaart */ }
       };
       for (const q of k.stukken) laag.bij(q); toon(); overzien();
     }).catch(e => { fout = navigator.onLine ? e.message : 'Hiervoor heb je internet nodig'; toon(); });

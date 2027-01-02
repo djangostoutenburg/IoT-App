@@ -23,6 +23,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 |---|---|---|
 | Menu, routes, inloggen, kaartpagina's | `app.js` | `server/api.js`, `cloud.js` |
 | Zelf verversen bij een nieuwe versie (niet tijdens rijden of invullen) | `vers.js` | `scripts/sw.js` |
+| Verder rijden nadat de telefoon de app sloot | `hervat.js` (in `navi.js`, `veegroutes.js`, `app.js`) | |
 | Telefoon / computer | `mobiel.js`, `mobiel.css` / `pc.js`, `pc.css` | |
 | Kaart en route tekenen | `map.js`, `kaart.js`, `thuis.js` (kaartje omlaag schuiven: `schuif.js`); `kantel.js`: schuine kaart van achter de wagen (vegen en navigatie, `veegwagen.webp` is het plaatje van de wagen) | |
 | Rollen, gebruikers, bedrijven | `gebruikers.js` | `rechten.js`, `team.js` |
@@ -73,7 +74,7 @@ Wat overal geldt staat in `shared/`; routes zijn daar `[methode, regex, recht, f
 - Sluiten of klaar? Gebruik `sluitNaar`, `terugNaar` of `vervang` uit `ui.js`, niet `location.hash =`: anders opent de terugknop het gesloten scherm weer.
 - De navigatie heeft bewust geen stem meer.
 - Een `//` midden op een lange regel zet de rest uit: controleer met `node --check`.
-- Een iPhone heeft maar 256 tot 384 MB voor alle canvassen samen en tekent daarboven niets (fout). Nieuwe kaartlaag? Klein houden en `width = 0` bij het weghalen; `map.js` doet dat voor Leaflet.
+- Een iPhone heeft maar 256 tot 384 MB voor alle canvassen samen en tekent daarboven niets (fout). Nieuwe kaartlaag? Klein houden en `width = 0` bij het weghalen; `map.js` doet dat voor Leaflet. Is het vol, dan start de app midden in de rit opnieuw op: op de schuine kaart dus alleen bewaren wat je ziet (`alleenZicht` en `kijkvak` in `kantel.js`), en nooit verversen tijdens een rit (`straksVers` in `vers.js`, niet zelf `location.reload`).
 
 ## Testen
 ```
@@ -82,4 +83,4 @@ scripts/scherm.sh rondes-pc rondes-tel        # schermen, tegelijk, alleen foute
 npm run test:firebase                         # alleen als firestore.rules is gewijzigd
 node scripts/firebase.js && npm run preview   # maakt web/ en preview/, nodig voor uitleg-pc
 ```
-Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `bgtwijk`, `vak` (deel van een asset), `grasronde` (ronde voor bepaalde soorten gras), `maaien` (met nagebootste gps), `gebied` en `veeg` (echte PDOK), `veegrit` (met nagebootste gps), `veegterug` (terugknop), `veegdemo` (het voorbeeld in de demo, eerst `npm run preview`) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.
+Schermtests: `rollen`, `rondes`, `offerte`, `tickets`, `hulp`, `inlezen`, `mail`, `wissen`, `facturen` (ook groot scherm), `klanten` (plaatjes, kosten, foto's, afhaken), `keuren` (ook maandrapport en slimme ronde), `resultaat`, `pushberichten`, `bgt`, `bgtwijk`, `vak` (deel van een asset), `grasronde` (ronde voor bepaalde soorten gras), `maaien` (met nagebootste gps), `hervat` (app sluit midden in een rit, en het geheugen), `gebied` en `veeg` (echte PDOK), `veegrit` (met nagebootste gps), `veegterug` (terugknop), `veegdemo` (het voorbeeld in de demo, eerst `npm run preview`) met `-pc` of `-tel`, en `uitleg-pc` (doet beide). Afdrukken staan in `/tmp/bor-scherm`.

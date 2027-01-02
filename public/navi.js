@@ -3,7 +3,8 @@ import { TYPES, fmt } from './shared/types.js';
 import { gedaan as klaarwoord } from './shared/beurt.js';
 import { km, volgorde } from './shared/route.js';
 import { html, put, renew, raw, $, icon, nl, herkomst, stand, toast, aanBeurt } from './ui.js';
-import { SCHUIN, diep, stand as schuin, straal } from './kantel.js';
+import { onderweg, verder as vanNet } from './hervat.js';
+import { SCHUIN, diep, kijkvak, reikt, stand as schuin, straal } from './kantel.js';
 import { fijneLijn, makeMap } from './map.js';
 import { maaischerm } from './maaien.js';
 import { maaibaar } from './shared/maaien.js';
@@ -31,6 +32,8 @@ export function navigatie(x) {
   let meedraaien = lees('bor-draai') !== 'uit', nu = null, rit = [], alleen = null, vlot = false; const af = new Map(), benen = new Map(); // rit: alle stops, af: wat al klaar ('leeg') of overgeslagen ('over') is
   const maai = maaischerm(x, { net, vervoer, pijl, afstand });
   function scherm(el, id) {
+    const net1 = vanNet(); if (net1) { rit = (net1.rit ?? []).filter(i => x.byId(i)); alleen = net1.alleen ?? null; af.clear(); for (const [i, v] of net1.af ?? []) af.set(i, v); vlot = !!net1.rijdt; } // de telefoon had de app gesloten: verder waar je was
+    nu = null; onderweg(() => !/^#navigeer-/.test(location.hash) || nu?.fase === 'af' ? null : { rit, alleen, af: [...af], rijdt: !nu || !!nu.gestart });
     if (!rit.includes(id)) { rit = []; alleen = null; af.clear(); }
     // Een grasveld maai je: dan geen route, maar bijhouden wat gemaaid is. Zit het in een ronde met andere assets, dan gewoon de route.
     const maait = i => maaibaar(x.byId(i)) && x.can('werk'); if (maait(id) && rit.every(i => maaibaar(x.byId(i)))) return maai.scherm(el, id, alleen, rit);
@@ -141,17 +144,17 @@ export function navigatie(x) {
     const vlak = $('#map'), GREEP = ['dragging', 'touchZoom', 'scrollWheelZoom', 'doubleClickZoom'];
     function maat() {
       const W = el.clientWidth, H = el.clientHeight, o = $('#nonder').getBoundingClientRect(), e = el.getBoundingClientRect(), laag = x.tel() ? bodem() - e.top : H;
-      const cx = x.tel() ? W / 2 : (o.right - e.left + W) / 2, cy = 150 + Math.max(60, laag - 150) * .7, r = straal(cx, cy, W, H); n.diep = diep(H);
+      const cx = x.tel() ? W / 2 : (o.right - e.left + W) / 2, cy = 150 + Math.max(60, laag - 150) * .7, r = straal(cx, cy, W, H); n.diep = diep(H); n.reikt = { r, P: n.diep, ...reikt(cx, cy, W, H, n.diep) };
       if (n.maat === `${cx},${cy},${r}`) return; n.maat = `${cx},${cy},${r}`;
       Object.assign(vlak.style, { inset: 'auto', left: cx - r + 'px', top: cy - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' }); map.invalidateSize({ pan: false, animate: false });
       map.setView(hier(), map.getZoom(), { animate: false }); n.bij = null;
     }
     function draaiAan() {
-      if (n.draait) return; n.draait = true; n.kantel = 0; n.hoek ??= 0; map.draai = 0; n.getekend = 0; n.scheef = null; n.Z = null; n.eigenZ = null; n.basis = n.wat === 'lopen' ? 18 : 17; n.namenG = 1;
-      map.stop(); map.setView(hier(), n.basis, { animate: false }); GREEP.forEach(g => map[g]?.disable()); maat(); vlak.classList.add('draait');
+      if (n.draait) return; n.draait = true; n.kantel = 0; n.hoek ??= 0; map.draai = 0; n.maat = null; n.getekend = 0; n.scheef = null; n.Z = null; n.eigenZ = null; n.basis = n.wat === 'lopen' ? 18 : 17; n.namenG = 1;
+      map.stop(); map.setView(hier(), n.basis, { animate: false }); GREEP.forEach(g => map[g]?.disable()); maat(); Object.assign(map, kijkvak(() => ({ ...n.reikt, hoek: n.hoek, groot: map.schaal ?? 1 }), 1)); map.fire('draai'); map.fire('moveend'); vlak.classList.add('draait');
     }
     function draaiUit() {
-      if (!n.draait) return; n.draait = false; n.maat = null; n.hoek = 0; delete map.draai; delete map.schaal; n.bij = null; vlak.classList.remove('draait'); vlak.removeAttribute('style'); el.style.setProperty('--draai', '0deg'); el.style.setProperty('--klein', 1);
+      if (!n.draait) return; n.draait = false; n.maat = null; n.hoek = 0; delete map.draai; delete map.schaal; delete map.zicht; delete map.doos; n.bij = null; vlak.classList.remove('draait'); vlak.removeAttribute('style'); el.style.setProperty('--draai', '0deg'); el.style.setProperty('--klein', 1);
       map.stop(); map.invalidateSize({ pan: false, animate: false }); GREEP.forEach(g => map[g]?.enable()); volgMij(); map.fire('draai');
     }
     /** Waar je op het scherm staat: de vloeiende plek onderweg, anders de laatste meting. */
@@ -262,7 +265,7 @@ export function navigatie(x) {
     Object.assign(n, {
       leeg, sla, eerst(i) { af.delete(i); if (rit.length && !rit.includes(i)) rit.splice(Math.max(0, rit.indexOf(id)) + (af.has(id) ? 1 : 0), 0, i); naar(i, true); }, dicht() { n.bak = null; toon(); },
       allemaal() { const l = [doel, ...ookVol().slice(0, 24)]; af.clear(); rit = [id, ...volgorde(l.map(a => l.map(b => km(a, b)))).map(k => l[k].id)]; pins(); toon(); vooruit(); heel(); },
-      start() { n.fase = 'rijden'; n.volg = true; n.lijst = n.info = false; meet(); if (n.fase === 'rijden') { wakker(); toon(); n.nu = null; n.eigenZ = null; rij.begin(n.koers); rij.route(lijn); kop = null; meting = { v: null, koers: null, t: performance.now() }; voed(); zetIk(n.koers); volgMij(); rol(); rijd(); } else toon(); },
+      start() { n.gestart = true; n.fase = 'rijden'; n.volg = true; n.lijst = n.info = false; meet(); if (n.fase === 'rijden') { wakker(); toon(); n.nu = null; n.eigenZ = null; rij.begin(n.koers); rij.route(lijn); kop = null; meting = { v: null, koers: null, t: performance.now() }; voed(); zetIk(n.koers); volgMij(); rol(); rijd(); } else toon(); },
       draai() { meedraaien = !meedraaien; schrijf('bor-draai', meedraaien ? 'aan' : 'uit'); n.volg = true; if (!meedraaien) draaiUit(); toon(); },
       kies(v) { n.wat = v; schrijf(KEUS, v); n.plek ? reken() : toon(); },
       opnieuw() { n.plek && !n.vast ? reken() : zoekPlek(); }, midden() { n.volg = true; n.eigenZ = null; if (!meedraaien) volgMij(); toon(); }, toon,

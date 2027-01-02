@@ -1,6 +1,7 @@
 // Tekent de kaart van Nederland uit lijnen in plaats van plaatjes. Daardoor is hij op elk zoomniveau
 // en op elk scherm scherp. Bron: BRT Achtergrondkaart (PDOK) en het Nationaal Wegenbestand.
 import { decode, walk } from './mvt.js';
+import { alleenZicht } from './kantel.js';
 const L = window.L;
 
 const LEVELS = [7, 9, 11, 14]; // van deze niveaus halen we vakken; daartussen en daarboven schalen we
@@ -112,6 +113,7 @@ const straks = () => document.hidden ? setTimeout(werk, 30) : requestAnimationFr
 const opBeurt = f => { wachtrij.push(f); if (!bezig) { bezig = true; straks(); } };
 
 export const Ground = L.GridLayer.extend({
+  ...alleenZicht(110, 230),
   // Ook tijdens het vegen bijladen, en alvast een rand (vooruit, in pixels) buiten beeld.
   options: { tileSize: 512, maxZoom: 21, updateWhenZooming: false, updateWhenIdle: false, updateInterval: 100, keepBuffer: 2, vooruit: 200 },
   initialize(get, o) { this.get = get; L.setOptions(this, o); },
