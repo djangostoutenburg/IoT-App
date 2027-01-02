@@ -4,10 +4,12 @@ import { CO2_LITER } from './resultaat.js';
 /** kost en eenheid: wat één wagen kost zonder brandstof en personeel. liter: diesel per wagen per dag. weken: hoeveel weken per jaar dit werk er is. */
 export const WERK = {
   bak: { label: 'Prullenbakken legen', icon: 'bin', aan: true, nu: 5, straks: 3, wagens: 1, mensen: 1, wagen: 'Prullenbakauto', kost: 0, eenheid: 'dag', liter: 0, weken: 52, hoe: 'De app weet hoe snel elke bak vol raakt. Je rijdt alleen nog langs bakken die aan de beurt zijn.' },
-  veeg: { label: 'Straten vegen', icon: 'veeg', aan: true, nu: 3, straks: 2, wagens: 1, mensen: 1, wagen: 'Veegwagen', kost: 0, eenheid: 'dag', liter: 0, weken: 52, hoe: 'De route ligt vast en je ziet welke kant al schoon is. Zo rijd je geen straat dubbel.' },
+  veeg: { label: 'Straten vegen', icon: 'veeg', aan: false, nu: 3, straks: 2, wagens: 1, mensen: 1, wagen: 'Veegwagen', kost: 0, eenheid: 'dag', liter: 0, weken: 52, hoe: 'De route ligt vast en je ziet welke kant al schoon is. Zo rijd je geen straat dubbel.' },
   gras: { label: 'Gras maaien', icon: 'gras', aan: false, nu: 3, straks: 2, wagens: 1, mensen: 1, wagen: 'Maaier', kost: 0, eenheid: 'dag', liter: 0, weken: 30, hoe: 'De app wijst vanzelf de weg naar het volgende veld en onthoudt wat al gemaaid is.' },
 };
 export const SAMEN = { loon: 0, uren: 8, diesel: 0 };
+/** Alleen de wagen: personeel en brandstof tellen dan niet mee, ook niet als ze eerder zijn ingevuld. */
+export const alleenWagen = s => ({ ...s, loon: 0, diesel: 0 });
 /** Alleen als iemand er zelf om vraagt, en dan staat erbij dat het een voorbeeld is. */
 export const VOORBEELD = { samen: { loon: 45, diesel: 1.8 }, bak: { kost: 150, liter: 15 }, veeg: { kost: 300, liter: 35 }, gras: { kost: 120, liter: 15 } };
 const getal = (v, max) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : 0; };
